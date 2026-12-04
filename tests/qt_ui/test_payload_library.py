@@ -25,6 +25,7 @@ def dialog(app: Any, library: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 
     airframe: Any = SimpleNamespace(
         dcs_id=library.plane.id,
+        supports_payload=lambda pylons: AircraftType.supports_payload(airframe, pylons),
         display_name="Test aircraft",
         dcs_unit_type=library.plane,
     )

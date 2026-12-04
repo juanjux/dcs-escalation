@@ -1,0 +1,7 @@
+name: PoBIT AGM-88E/F/J
+type: ARM
+fallback: AGM-88C HARM
+clsids:
+  - "{POBIT_F16V_AGM88E}"
+  - "{POBIT_F16V_AGM88F}"
+  - "{POBIT_F16V_SIAW}"

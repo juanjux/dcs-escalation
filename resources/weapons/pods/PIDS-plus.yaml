@@ -1,0 +1,4 @@
+name: PIDS+
+type: JAMMER
+clsids:
+  - "{F16V_pids_plus_EWNS}"

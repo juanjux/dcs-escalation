@@ -526,7 +526,7 @@ class QFlightCreator(QDialog):
         # "Set as default" button) wins over the "Escalation <task>" name
         # conventions, mirroring Loadout.default_for_task_and_aircraft.
         override = (
-            get_default_loadout_override(ac_type.dcs_unit_type.id, task)
+            get_default_loadout_override(ac_type.payload_key, task)
             if self.is_ownfor
             else None
         )

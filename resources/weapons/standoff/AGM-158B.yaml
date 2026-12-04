@@ -3,5 +3,6 @@ range: 200  # nm - stand-off launch range
 year: 2014
 fallback: AGM-154C JSOW
 clsids:
+  - "{POBIT_F16V_AGM158}"
   - "{B21_AGM-158B*4}"   # 4 x AGM-158B JASSM-ER ALCM
   - "{B21_AGM-158B}"   # AGM-158B JASSM-ER (single; carried by the F-15EX mod)

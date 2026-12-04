@@ -40,6 +40,13 @@ fuel:
 variants:
   F-16CM Fighting Falcon (Block 50): {}
   F-2A: {}
+  F-16V PoBIT:
+    introduced: null
+    description: >-
+      The PoBIT mod upgrades the DCS F-16C Block 50 in place. Optional modules
+      add weapons, conformal tanks, the AUX landing drag chute and the PIDS+
+      missile warning and jammer installation. Enable the corresponding modules
+      in the PoBIT installer before flying with those stores.
 radios:
   intra_flight: AN/ARC-222
   inter_flight: AN/ARC-164

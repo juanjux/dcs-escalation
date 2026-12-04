@@ -15,6 +15,8 @@ from dcs.unitpropertydescription import UnitPropertyDescription
 from dcs.unittype import FlyingType
 from dcs.weapons_data import weapon_ids
 
+from pydcs_extensions import f16_pobit
+
 from game.ato import FlightType
 from game.dcs.afaccapabilities import capabilities_for
 from game.data.units import UnitClass
@@ -313,6 +315,19 @@ class AircraftType(UnitType[Type[FlyingType]]):
     def register(cls, unit_type: AircraftType) -> None:
         cls._by_name[unit_type.variant_id] = unit_type
         cls._by_unit_type[unit_type.dcs_unit_type].append(unit_type)
+
+    @property
+    def payload_key(self) -> str:
+        """Escalation's key for variant-specific payload choices and defaults."""
+        return self.variant_id if self.variant_id == f16_pobit.VARIANT else self.dcs_id
+
+    def supports_payload(self, pylons: dict[int, Any]) -> bool:
+        if self.dcs_id != f16_pobit.DCS_ID:
+            return True
+        return f16_pobit.compatible_payload(
+            self.variant_id == f16_pobit.VARIANT,
+            ((p.get("num", n), p["CLSID"]) for n, p in pylons.items()),
+        )
 
     @property
     def flyable(self) -> bool:

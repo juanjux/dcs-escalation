@@ -190,15 +190,24 @@ def _forced_task_assign(game: Game, side: str, specs):
 
 def _build_loadout(aircraft, task: FlightType, spec):
     """Build a Loadout from a FlightSpec.loadout: a named loadout or {pylon: clsid} map."""
+    from dcs.planes import F_16C_50
     from game.ato.loadouts import Loadout
     from game.data.weapons import Weapon
 
     if isinstance(spec, dict):
+        if aircraft.dcs_unit_type is F_16C_50 and not aircraft.supports_payload(
+            {int(n): {"CLSID": c} for n, c in spec.items()}
+        ):
+            raise ValueError(f"incompatible stores for {aircraft.display_name}")
         pylons = {int(num): Weapon.with_clsid(clsid) for num, clsid in spec.items()}
         return Loadout("Custom (AI)", pylons, date=None, is_custom=True)
     payload = aircraft.dcs_unit_type.loadout_by_name(str(spec))
     if payload is None:
         raise ValueError(f"no loadout named {spec!r} for {aircraft.display_name}")
+    if aircraft.dcs_unit_type is F_16C_50 and not aircraft.supports_payload(
+        {n: {"CLSID": p["clsid"]} for n, p in payload}
+    ):
+        raise ValueError(f"incompatible stores for {aircraft.display_name}")
     return Loadout(
         str(spec),
         {i: Weapon.with_clsid(d["clsid"]) for i, d in payload},

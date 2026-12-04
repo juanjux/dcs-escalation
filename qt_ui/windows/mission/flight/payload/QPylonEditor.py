@@ -2,13 +2,15 @@ import logging
 import operator
 from typing import Optional
 
-from PySide6.QtWidgets import QComboBox, QWidget, QHBoxLayout, QPushButton
+from PySide6.QtWidgets import QComboBox, QWidget, QHBoxLayout, QPushButton, QMessageBox
 from PySide6.QtGui import QIcon
 from PySide6.QtCore import Qt, Signal
 
 from game import Game
 from game.ato.flight import Flight
 from game.ato.flightmember import FlightMember
+from pydcs_extensions import f16_pobit
+
 from game.ato.loadouts import Loadout
 from game.data.weapons import Pylon, Weapon
 from qt_ui.blocksignals import block_signals
@@ -130,6 +132,26 @@ class QPylonEditor(QWidget):
 
     def on_pylon_change(self) -> None:
         selected: Optional[Weapon] = self.weapon_combo.currentData()
+        if self.flight.unit_type.dcs_unit_type.id == f16_pobit.DCS_ID:
+            stations = {
+                n: {"CLSID": w.clsid}
+                for n, w in self.flight_member.loadout.pylons.items()
+                if w is not None and n != self.pylon.number
+            }
+            if selected is not None:
+                stations[self.pylon.number] = {"CLSID": selected.clsid}
+            if not self.flight.unit_type.supports_payload(stations):
+                QMessageBox.warning(
+                    self,
+                    "Incompatible stores",
+                    "PIDS+ cannot be combined with LAU-88 on stations 3 and 7.",
+                )
+                current = self.flight_member.loadout.pylons.get(self.pylon.number)
+                with block_signals(self.weapon_combo):
+                    self.weapon_combo.setCurrentIndex(
+                        self.weapon_combo.findData(current)
+                    )
+                return
         self.flight_member.loadout.pylons[self.pylon.number] = selected
 
         # Clear settings when weapon changes

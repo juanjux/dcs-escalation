@@ -296,7 +296,7 @@ class QLoadoutEditor(QWidget):
             )
             return
         payload_name = self.flight_member.loadout.name
-        ac_id = self.flight.unit_type.dcs_unit_type.id
+        ac_id = self.flight.unit_type.payload_key
         task = self.flight.flight_type
         reply = QMessageBox.question(
             QWidget(),
@@ -332,7 +332,7 @@ class QLoadoutEditor(QWidget):
             get_default_loadout_override,
         )
 
-        ac_id = self.flight.unit_type.dcs_unit_type.id
+        ac_id = self.flight.unit_type.payload_key
         task = self.flight.flight_type
         current = get_default_loadout_override(ac_id, task)
         if current is None:

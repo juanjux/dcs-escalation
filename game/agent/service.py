@@ -186,6 +186,10 @@ def validate_payload(
             errors[num] = f"airframe has no pylon {num}"
         elif not pylons[num].can_equip(weapon):
             errors[num] = f"pylon {num} does not accept {weapon.name}"
+    if not errors and not aircraft.supports_payload(
+        {int(n): {"CLSID": c} for n, c in (payload or {}).items()}
+    ):
+        errors[15] = "PIDS+ is incompatible with LAU-88 on stations 3 and 7"
     return {
         "ok": not errors,
         "aircraft": aircraft.display_name,

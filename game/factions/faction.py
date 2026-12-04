@@ -34,6 +34,7 @@ from game.dcs.groundunittype import GroundUnitType
 from game.dcs.shipunittype import ShipUnitType
 from game.dcs.unittype import UnitType
 from pydcs_extensions import inject_F15I, eject_F15I, eject_F4E, inject_F4E
+from pydcs_extensions import f16_pobit
 from pydcs_extensions.f16i_idf.f16i_idf import inject_F16I, eject_F16I
 
 if TYPE_CHECKING:
@@ -378,6 +379,8 @@ class Faction:
             # so the settings can be applied again on load, if needed
             self.mod_settings = mod_settings
 
+        self.__dict__.pop("all_aircrafts", None)
+
         # aircraft
         if not mod_settings.a4_skyhawk:
             self.remove_aircraft("A-4E-C")
@@ -456,6 +459,11 @@ class Faction:
             eject_F16I()
         else:
             inject_F16I()
+        if mod_settings.f16_pobit:
+            if AircraftType.named("F-16CM Fighting Falcon (Block 50)") in self.aircraft:
+                self.aircraft.add(AircraftType.named(f16_pobit.VARIANT))
+        else:
+            self.remove_aircraft_by_name(f16_pobit.VARIANT)
         # F-4E expanded weapons mod
         if not mod_settings.f4e_expanded_weapons:
             eject_F4E()

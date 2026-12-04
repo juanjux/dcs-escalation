@@ -1,0 +1,4 @@
+name: AIM-120D
+fallback: AIM-120C
+clsids:
+  - "{POBIT_F16V_AIM120D}"
