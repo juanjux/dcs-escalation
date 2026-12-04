@@ -1,0 +1,7 @@
+name: GBU-53/B StormBreaker
+fallback: GBU-39 SDB
+clsids:
+  - "{F16V_BRU61_1*GBU53}"
+  - "{F16V_BRU61_2*GBU53}"
+  - "{F16V_BRU61_3*GBU53}"
+  - "{F16V_BRU61_4*GBU53}"

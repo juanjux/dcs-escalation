@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Iterator, Optional, TYPE_CHECKING, Type, Dict, Any
 
 from dcs.unittype import FlyingType
+from pydcs_extensions import f16_pobit
 
 from game.ato.flighttype import FlightType
 from game.data.weapons import Pylon, Weapon, WeaponType
@@ -277,7 +278,10 @@ class Loadout:
         # }
         payloads = aircraft.dcs_unit_type.load_payloads()
         for payload in payloads.values():
-            if not cls.valid_payload(payload["pylons"]):
+            if not cls.valid_payload(payload["pylons"]) or (
+                aircraft.dcs_unit_type.id == f16_pobit.DCS_ID
+                and not aircraft.supports_payload(payload["pylons"])
+            ):
                 msg = f'Incompatible loadout for {aircraft} skipped: {payload["name"]}'
                 logging.warning(msg)
                 continue
@@ -387,6 +391,11 @@ class Loadout:
             flight.unit_type.dcs_unit_type,
             flight.package.target,
             use_player_override=flight.blue.is_blue,
+            variant=(
+                flight.unit_type
+                if flight.unit_type.dcs_unit_type.id == f16_pobit.DCS_ID
+                else None
+            ),
         )
 
     @classmethod
@@ -397,6 +406,7 @@ class Loadout:
         target: Optional[MissionTarget] = None,
         *,
         use_player_override: bool = False,
+        variant: Optional[AircraftType] = None,
     ) -> Loadout:
         # This is cached, but must be called before loadout_by_name will work. A
         # malformed or unsupported payload .lua (e.g. from a third-party mod)
@@ -418,7 +428,9 @@ class Loadout:
         # If its payload is missing or invalid we fall through to the conventions.
         names = list(cls.default_loadout_names_for(task))
         override = (
-            get_default_loadout_override(dcs_unit_type.id, task)
+            get_default_loadout_override(
+                variant.payload_key if variant else dcs_unit_type.id, task
+            )
             if use_player_override
             else None
         )
@@ -433,6 +445,14 @@ class Loadout:
                 if target:
                     payload = cls.adjust_payload_for_target(payload, target)
                 pylons = {i: {"CLSID": d["clsid"]} for i, d in payload}
+                if (
+                    dcs_unit_type.id == f16_pobit.DCS_ID
+                    and not f16_pobit.compatible_payload(
+                        variant is not None and variant.variant_id == f16_pobit.VARIANT,
+                        ((n, p["CLSID"]) for n, p in pylons.items()),
+                    )
+                ):
+                    continue
                 if not cls.valid_payload(pylons):
                     aircraft = dcs_unit_type.id
                     msg = f"Incompatible loadout for {aircraft} skipped: {name}"

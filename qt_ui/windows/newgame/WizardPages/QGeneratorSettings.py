@@ -126,6 +126,9 @@ class GeneratorOptions(QtWidgets.QWizardPage):
         self.registerField("uh_60l", self.uh_60l)
         self.f4bc_phantom = QtWidgets.QCheckBox()
         self.registerField("f4bc_phantom", self.f4bc_phantom)
+        self.f16_pobit = QtWidgets.QCheckBox()
+        self.registerField("f16_pobit", self.f16_pobit)
+
         self.f4e_expanded_weapons = QtWidgets.QCheckBox()
         self.registerField("f4e_expanded_weapons", self.f4e_expanded_weapons)
         self.f9f_panther = QtWidgets.QCheckBox()
@@ -290,6 +293,7 @@ class GeneratorOptions(QtWidgets.QWizardPage):
             ("F-15EX / F-15EX (CFTs) / F-15IA (v3.0 by Spino)", self.f15ex),
             ("F-15I Ra'am (v1.0 by IDF Mods Project)", self.f_15_idf),
             ("F-16I Sufa & F-16D (v3.6 by IDF Mods Project)", self.f_16_idf),
+            ("F-16V PoBIT (v2.95)", self.f16_pobit),
             ("F-22A Raptor (v2.1.0)", self.f22_raptor),
             ("F-35A/B/C Lightning II (v2.9.2.103 FC3 EFM)", self.vsnf35),
             ("F-4B/C Phantom II (2.8.7.204)", self.f4bc_phantom),
@@ -371,6 +375,7 @@ class GeneratorOptions(QtWidgets.QWizardPage):
         self.e7a_wedgetail.setChecked(s.get("e7a_wedgetail", False))
         self.uh_60l.setChecked(s.get("uh_60l", False))
         self.f4bc_phantom.setChecked(s.get("f4bc_phantom", False))
+        self.f16_pobit.setChecked(s.get("f16_pobit", False))
         self.f4e_expanded_weapons.setChecked(s.get("f4e_expanded_weapons", False))
         self.f15d_baz.setChecked(s.get("f15d_baz", False))
         self.f_15_idf.setChecked(s.get("f_15_idf", False))

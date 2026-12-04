@@ -3,6 +3,7 @@ range: 40  # nm - stand-off launch range
 year: 2005
 fallback: AGM-154A JSOW
 clsids:
+  - "{POBIT_F16V_AGM154C}"
   - "{B2_AGM-154C*8}"   # B2 AGM-154C*8
   - "Herc_Ammo_AGM_154C_missiles"   # Ammo AGM-154C*10 [10648lb]
   - "{9BCC2A2B-5708-4860-B1F1-053A18442067}"   # AGM-154C - JSOW Unitary BROACH

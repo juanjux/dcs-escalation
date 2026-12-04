@@ -294,12 +294,20 @@ class PayloadLibrary:
             if old in aircraft.load_payloads():
                 return  # Another source still supplies this named preset.
             defaults = load_default_loadout_overrides()
-            for role, name in list(defaults.get(aircraft.id, {}).items()):
-                if name == old:
-                    if new is None:
-                        del defaults[aircraft.id][role]
-                    else:
-                        defaults[aircraft.id][role] = new
+            from pydcs_extensions import f16_pobit
+
+            keys = (
+                (aircraft.id, f16_pobit.VARIANT)
+                if aircraft.id == f16_pobit.DCS_ID
+                else (aircraft.id,)
+            )
+            for key in keys:
+                for role, name in list(defaults.get(key, {}).items()):
+                    if name == old:
+                        if new is None:
+                            del defaults[key][role]
+                        else:
+                            defaults[key][role] = new
             _write_default_loadout_overrides(defaults)
         except Exception:
             logging.exception("Could not update payload default references")

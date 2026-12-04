@@ -3,4 +3,5 @@ range: 40  # nm - stand-off launch range
 year: 2005
 fallback: 2xAGM-154A JSOW
 clsids:
+  - "{POBIT_F16V_BRU57_2_AGM154C}"
   - "{BRU55_2*AGM-154C}"

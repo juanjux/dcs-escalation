@@ -28,6 +28,8 @@ from PySide6.QtWidgets import (
 )
 
 from game.data.gunammunition import GAU8_AIRCRAFT, GAU8_AMMUNITION
+from pydcs_extensions import f16_pobit
+
 from game.data.weapons import Pylon, Weapon
 from game.dcs.aircrafttype import AircraftType
 from game.payloadlibrary import PayloadEntry, PayloadLibrary
@@ -62,9 +64,17 @@ class PayloadsDialog(QDialog):
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         self.aircraft_combo.setMinimumContentsLength(28)
-        by_id = {a.dcs_id: a for a in AircraftType.iter_all()}
+
+        def selector_key(airframe: AircraftType) -> str:
+            return (
+                airframe.variant_id
+                if airframe.dcs_id == f16_pobit.DCS_ID
+                else airframe.dcs_id
+            )
+
+        by_id = {selector_key(a): a for a in AircraftType.iter_all()}
         if aircraft is not None:
-            by_id[aircraft.dcs_id] = aircraft
+            by_id[selector_key(aircraft)] = aircraft
         for airframe in sorted(by_id.values(), key=lambda a: a.display_name.casefold()):
             self.aircraft_combo.addItem(
                 f"{airframe.display_name} ({airframe.dcs_id})", airframe
@@ -141,6 +151,8 @@ class PayloadsDialog(QDialog):
                 read_error = str(error)
                 entries = []
             for entry in entries:
+                if not self.aircraft.supports_payload(entry.payload["pylons"]):
+                    continue
                 item = QTreeWidgetItem(roots[entry.source], [entry.name])
                 item.setData(0, Qt.ItemDataRole.UserRole, entry)
                 item.setToolTip(0, f"{entry.name}\n{entry.path}")
@@ -382,6 +394,13 @@ class PayloadsDialog(QDialog):
                 payload.pop("ammo_type", None)
             else:
                 payload["ammo_type"] = self.ammo_combo.currentData()
+        if not self.aircraft.supports_payload(payload["pylons"]):
+            QMessageBox.warning(
+                self,
+                "Payload not saved",
+                "These stores cannot be fitted together on this aircraft.",
+            )
+            return False
         try:
             self.library.save(self.aircraft.dcs_unit_type, payload, self.entry)
         except Exception as error:

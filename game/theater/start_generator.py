@@ -132,6 +132,7 @@ class ModSettings:
     ukrainemilitaryassetspack: bool = False
     turkeymilitaryassetspack: bool = False
     mig31bm_foxhound: bool = False
+    f16_pobit: bool = False
     VSN_F35: bool = False
 
 

@@ -15,6 +15,8 @@ from dcs.flyingunit import FlyingUnit
 from dcs.weapons_data import weapon_ids
 from dcs.weapon_settings import WeaponSettings, has_settings, create_settings
 
+from pydcs_extensions import f16_pobit
+
 from game.dcs.aircrafttype import AircraftType
 from game.factions.faction import Faction
 from game.utils import Distance, nautical_miles
@@ -488,6 +490,7 @@ class WeaponGroup:
 class Pylon:
     number: int
     allowed: set[Weapon]
+    extra_station: bool = False
 
     def can_equip(self, weapon: Weapon) -> bool:
         # TODO: Fix pydcs to support the <CLEAN> "weapon".
@@ -508,7 +511,17 @@ class Pylon:
     ) -> None:
         if not self.can_equip(weapon):
             logging.error(f"Pylon {self.number} cannot equip {weapon.name}")
+            if self.extra_station or weapon.clsid in f16_pobit.stations_by_clsid:
+                return
         assignment = self.make_pydcs_assignment(weapon, settings)
+        if self.extra_station and self.number not in unit.unit_type.pylons:
+            # pydcs only knows the stock airframe's stations. DCS reads the
+            # extra stations from the same payload table as the stock ones.
+            data = assignment[1]
+            unit.pylons[self.number] = {"CLSID": data["clsid"]}
+            if "settings" in data:
+                unit.pylons[self.number]["settings"] = data["settings"]
+            return
         unit.load_pylon(assignment, self.number)
 
     def make_pydcs_assignment(
@@ -549,9 +562,26 @@ class Pylon:
                 if allowed_weapon is not None:
                     allowed.add(allowed_weapon)
 
+        if getattr(aircraft, "variant_id", None) == f16_pobit.VARIANT:
+            if number > 12:
+                allowed.clear()
+            elif number in (4, 6):
+                allowed = {w for w in allowed if w.clsid not in f16_pobit.idf_stores}
+            for clsid, stations in f16_pobit.stations_by_clsid.items():
+                if (
+                    number in stations
+                    and (store := Weapon.with_clsid(clsid)) is not None
+                ):
+                    allowed.add(store)
+            return cls(number, allowed, extra_station=number in (13, 14, 15))
         return cls(number, allowed)
 
     @classmethod
     def iter_pylons(cls, aircraft: AircraftType) -> Iterator[Pylon]:
-        for pylon in sorted(list(aircraft.dcs_unit_type.pylons)):
+        numbers = (
+            range(1, 16)
+            if getattr(aircraft, "variant_id", None) == f16_pobit.VARIANT
+            else sorted(aircraft.dcs_unit_type.pylons)
+        )
+        for pylon in numbers:
             yield cls.for_aircraft(aircraft, pylon)

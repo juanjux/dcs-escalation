@@ -763,6 +763,15 @@ local unitPayloads = {
 				[1] = 11,
 			},
 		},
+		[16] = {
+			["name"] = "PoBIT Familiarization",
+			["displayName"] = "PoBIT Familiarization",
+			["pylons"] = {
+				[1] = { ["num"] = 14, ["CLSID"] = "{F16V_aux_02}" },
+				[2] = { ["num"] = 15, ["CLSID"] = "{F16V_pids_plus_EWNS}" },
+			},
+			["tasks"] = {},
+		},
 	},
 	["unitType"] = "F-16C_50",
 }
