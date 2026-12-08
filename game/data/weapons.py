@@ -15,7 +15,7 @@ from dcs.flyingunit import FlyingUnit
 from dcs.weapons_data import weapon_ids
 from dcs.weapon_settings import WeaponSettings, has_settings, create_settings
 
-from pydcs_extensions import f16_pobit
+from pydcs_extensions import eurofighter, f16_pobit
 
 from game.dcs.aircrafttype import AircraftType
 from game.factions.faction import Faction
@@ -160,7 +160,7 @@ class Weapon:
         updated = Weapon.with_clsid(state["clsid"])
         if updated is not None:
             state.update(updated.__dict__)
-            self.__dict__.update(state)
+        self.__dict__.update(state)
 
     @classmethod
     def register(cls, weapon: Weapon) -> None:
@@ -511,7 +511,11 @@ class Pylon:
     ) -> None:
         if not self.can_equip(weapon):
             logging.error(f"Pylon {self.number} cannot equip {weapon.name}")
-            if self.extra_station or weapon.clsid in f16_pobit.stations_by_clsid:
+            if (
+                unit.unit_type is eurofighter.Eurofighter
+                or self.extra_station
+                or weapon.clsid in f16_pobit.stations_by_clsid
+            ):
                 return
         assignment = self.make_pydcs_assignment(weapon, settings)
         if self.extra_station and self.number not in unit.unit_type.pylons:

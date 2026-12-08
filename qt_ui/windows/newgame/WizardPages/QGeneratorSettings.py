@@ -283,7 +283,7 @@ class GeneratorOptions(QtWidgets.QWizardPage):
             ),
             ("EA-6B Prowler (v2.9.4.102)", self.ea6b_prowler),
             ("E-7A Wedgetail (AI Only, EW Capable)", self.e7a_wedgetail),
-            ("Eurofighter Typhoon (v1.1.4 by Lechuzas Negras)", self.eurofighter),
+            ("Eurofighter Typhoon (v2.0, Eurofighter Mod Team)", self.eurofighter),
             ("F-100 Super Sabre (v2.7.18.30765 patch 20.10.22)", self.f100_supersabre),
             ("F-104 Starfighter (v2.7.11.222.01)", self.f104_starfighter),
             ("F-105 Thunderchief (v2.7.12.23x)", self.f105_thunderchief),
