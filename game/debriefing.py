@@ -105,6 +105,7 @@ class GroundLosses:
 class BaseCaptureEvent:
     control_point: ControlPoint
     captured_by_player: Player
+    previous_owner: Player
 
 
 @dataclass(frozen=True)
@@ -119,6 +120,7 @@ class SideLossCounts:
     scenery: int
     bases_lost: int
     runways_destroyed: int
+    bases_captured: int = 0
 
 
 @dataclass(frozen=True)
@@ -715,10 +717,13 @@ class Debriefing:
             airlift_cargo=sum(len(loss.cargo) for loss in airlifts),
             ground_objects=len(ground_objects),
             scenery=len(scenery),
-            bases_lost=sum(
+            bases_captured=sum(
                 1
                 for capture in self.base_captures
-                if capture.captured_by_player == player.opponent
+                if capture.captured_by_player == player
+            ),
+            bases_lost=sum(
+                1 for capture in self.base_captures if capture.previous_owner == player
             ),
             runways_destroyed=len(airfields),
         )
@@ -913,5 +918,9 @@ class Debriefing:
                 # was added, before losses and rewards use the capture list.
                 continue
 
-            captures.append(BaseCaptureEvent(control_point, captured_by_player))
+            captures.append(
+                BaseCaptureEvent(
+                    control_point, captured_by_player, control_point.captured
+                )
+            )
         return captures

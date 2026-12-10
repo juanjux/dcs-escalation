@@ -24,7 +24,9 @@ def _airlift(cargo_size: int) -> Any:
 
 
 def _capture(captured_by: Player) -> BaseCaptureEvent:
-    return BaseCaptureEvent(cast(ControlPoint, MagicMock()), captured_by)
+    return BaseCaptureEvent(
+        cast(ControlPoint, MagicMock()), captured_by, captured_by.opponent
+    )
 
 
 def _sample_debriefing() -> Debriefing:
@@ -79,6 +81,7 @@ def test_loss_counts_blue_side() -> None:
         airlift_cargo=2,
         ground_objects=5,
         scenery=0,
+        bases_captured=2,
         bases_lost=1,  # one base captured by RED == one base Blue lost
         runways_destroyed=1,
     )
@@ -95,6 +98,7 @@ def test_loss_counts_red_side() -> None:
         airlift_cargo=4,  # 1 + 3
         ground_objects=2,
         scenery=1,
+        bases_captured=1,
         bases_lost=2,  # two bases captured by BLUE == two bases Red lost
         runways_destroyed=2,
     )
@@ -124,6 +128,17 @@ def test_loss_counts_partition_matches_combined_totals() -> None:
     assert blue.runways_destroyed + red.runways_destroyed == len(
         list(debriefing.damaged_runways)
     )
+
+
+def test_neutral_capture_is_a_gain_without_an_opposing_loss() -> None:
+    debriefing = _sample_debriefing()
+    base = MagicMock()
+    base.captured = Player.BLUE  # The report can be read after ownership changed.
+    debriefing.base_captures = [BaseCaptureEvent(base, Player.BLUE, Player.NEUTRAL)]
+    blue = debriefing.loss_counts(Player.BLUE)
+    red = debriefing.loss_counts(Player.RED)
+    assert (blue.bases_captured, red.bases_captured) == (1, 0)
+    assert blue.bases_lost == red.bases_lost == 0
 
 
 def test_lua_suppresses_player_despawn_loss_events() -> None:
