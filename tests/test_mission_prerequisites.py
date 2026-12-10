@@ -182,6 +182,7 @@ def flight(package: Any, role: FlightType = FlightType.SEAD) -> Any:
         id=uuid4(),
         flight_type=role,
         custom_name="Test",
+        arrival=SimpleNamespace(is_offmap=False),
         flight_plan=SimpleNamespace(tot=package.time_over_target),
     )
     package.flights.append(result)
@@ -390,6 +391,49 @@ def test_only_the_return_leg_marks_the_attempt_finished() -> None:
     assert f"prerequisite-return-{provider.id}" in command
 
 
+def test_offmap_destination_is_not_an_arbitrary_nav_or_a_second_wait() -> None:
+    from unittest.mock import Mock
+
+    from game.ato.flightstate import InFlight
+    from game.ato.flightwaypointtype import FlightWaypointType as Wpt
+    from game.missiongenerator.flightoutcomes import mark_return
+    from game.missiongenerator.prerequisites import configure_wait
+
+    a, b, c = packages = [package(n, h) for h, n in enumerate("ABC", 1)]
+    source, middle = flight(a), flight(b)
+    add(b, source, packages)
+    add(c, middle, packages)
+    middle.coalition = SimpleNamespace(ato=SimpleNamespace(packages=packages))
+    middle.state = Mock(spec=InFlight)
+    middle.arrival = SimpleNamespace(is_offmap=True, position=10)
+    exit_point = SimpleNamespace(waypoint_type=Wpt.NAV, position=10)
+    middle.flight_plan.layout = SimpleNamespace(arrival=exit_point)
+    points: Any = [
+        (
+            SimpleNamespace(waypoint_type=Wpt.NAV, position=10),
+            SimpleNamespace(tasks=[]),
+        ),
+        (exit_point, SimpleNamespace(tasks=[])),
+        (
+            SimpleNamespace(waypoint_type=Wpt.NAV, position=30),
+            SimpleNamespace(tasks=[]),
+        ),
+    ]
+    group: Any = SimpleNamespace(points=[native for _, native in points])
+
+    # A fast-forward to the exit must not send the flight back into a wait.
+    configure_wait(middle, group, points[1:])
+    assert not any(native.tasks for _, native in points)
+    mark_return(middle, points)
+    assert [len(native.tasks) for _, native in points] == [0, 1, 0]
+
+    with pytest.raises(ValueError, match="missing the off-map exit"):
+        configure_wait(middle, group, points[:1])
+    middle.arrival.is_offmap = False
+    with pytest.raises(ValueError, match="missing the landing waypoint"):
+        configure_wait(middle, group, points)
+
+
 def test_old_coordinated_save_keeps_its_scheduled_time() -> None:
     original = package("Demo", 10)
     state = vars(original).copy()
@@ -425,9 +469,10 @@ def test_save_migration_removes_own_and_missing_flights_and_preserves_tot() -> N
     validate([loaded_source, loaded_follow])
 
 
+@pytest.mark.parametrize("offmap", [False, True])
 @pytest.mark.parametrize("first", [1, 2])
 def test_generated_scenario_waits_and_propagates_results(
-    tmp_path: Path, first: int
+    tmp_path: Path, first: int, offmap: bool
 ) -> None:
     from zipfile import ZipFile
     from dcs import Mission, Point, lua
@@ -462,11 +507,13 @@ def test_generated_scenario_waits_and_propagates_results(
     def waypoint(kind: Wpt, x: float) -> FlightWaypoint:
         return FlightWaypoint(kind.name, kind, Point(x, 0, terrain), feet(3000))
 
+    destination = waypoint(Wpt.NAV if offmap else Wpt.LANDING_POINT, 3000)
+    member.arrival = SimpleNamespace(is_offmap=offmap, position=destination.position)
     member.flight_plan = CustomFlightPlan(
         member,
         CustomLayout(
             waypoint(Wpt.TAKEOFF, 0),
-            [waypoint(Wpt.NAV, 1000), waypoint(Wpt.LANDING_POINT, 3000)],
+            [waypoint(Wpt.NAV, 1000), destination, waypoint(Wpt.NAV, 4000)],
         ),
     )
     member.points = member.flight_plan.waypoints[1:]
