@@ -225,16 +225,24 @@ class Package(RadioFrequencyContainer):
         self._db.add(flight.id, flight)
         self.label_formation_waypoints()
 
-    def remove_flight(self, flight: Flight) -> None:
-        """Removes a flight from the package."""
+    def remove_flight(self, flight: Flight) -> set[Package]:
+        """Remove the flight and return the packages that lost a prerequisite."""
         self.flights.remove(flight)
         self._db.remove(flight.id)
+        affected: set[Package] = set()
+        coalition = getattr(flight, "coalition", None)
+        if coalition is not None:
+            for package in coalition.ato.packages:
+                if flight.id in package.prerequisite_flights:
+                    package.prerequisite_flights.remove(flight.id)
+                    affected.add(package)
         flight.return_pilots_and_aircraft()
         if flight.cargo is not None:
             flight.cargo.transport = None
         if not self.flights:
             self.waypoints = None
         self.label_formation_waypoints()
+        return affected
 
     def label_formation_waypoints(self) -> None:
         """Name every flight's join and split for the size of the package.

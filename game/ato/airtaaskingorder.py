@@ -26,12 +26,14 @@ class AirTaskingOrder:
         """Adds a package to the ATO."""
         self.packages.append(package)
 
-    def remove_package(self, package: Package) -> None:
-        """Removes a package from the ATO."""
+    def remove_package(self, package: Package) -> set[Package]:
+        """Remove a package and return any packages that depended on its flights."""
+        affected: set[Package] = set()
         # Remove all the flights individually so the database gets updated.
         for flight in list(package.flights):
-            package.remove_flight(flight)
+            affected.update(package.remove_flight(flight))
         self.packages.remove(package)
+        return affected
 
     def clear(self) -> None:
         """Removes all packages from the ATO."""
