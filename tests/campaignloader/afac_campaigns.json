@@ -22,6 +22,48 @@
       }
     }
   },
+  "Abchazian Blitz.yaml": {
+    "rotary": false,
+    "sides": {
+      "BLUE": {
+        "faction": "Georgia/Eurocorps (modern)",
+        "base": 23,
+        "aircraft": "L-39ZA Albatros",
+        "preferred": [
+          "L-39ZA Albatros"
+        ]
+      },
+      "RED": {
+        "faction": "Southern Military District (modern Russia)",
+        "base": 18,
+        "aircraft": "L-39ZA Albatros",
+        "preferred": [
+          "L-39ZA Albatros"
+        ]
+      }
+    }
+  },
+  "anatolian_reach.yaml": {
+    "rotary": false,
+    "sides": {
+      "BLUE": {
+        "faction": "USA-Israel 2004 (Anatolian Reach)",
+        "base": 30,
+        "aircraft": "UH-1H Iroquois",
+        "preferred": [
+          "UH-1H Iroquois"
+        ]
+      },
+      "RED": {
+        "faction": "Turkey-Russia 2004 (Anatolian Reach)",
+        "base": 16,
+        "aircraft": "L-39ZA Albatros",
+        "preferred": [
+          "L-39ZA Albatros"
+        ]
+      }
+    }
+  },
   "battle_for_no_mans_land.yaml": {
     "rotary": false,
     "sides": {
@@ -324,6 +366,27 @@
       }
     }
   },
+  "fulda_gap_1985.yaml": {
+    "rotary": false,
+    "sides": {
+      "BLUE": {
+        "faction": "Blufor Late Cold War (80s)",
+        "base": "Spangdahlem",
+        "aircraft": "A-10A Thunderbolt II",
+        "preferred": [
+          "A-10A Thunderbolt II"
+        ]
+      },
+      "RED": {
+        "faction": "Russia 1980",
+        "base": "Allstedt",
+        "aircraft": "Mi-8MTV2 Hip",
+        "preferred": [
+          "Mi-8MTV2 Hip"
+        ]
+      }
+    }
+  },
   "golan_heights_lite.yaml": {
     "rotary": false,
     "sides": {
@@ -608,6 +671,27 @@
           "Mi-8MTV2 Hip"
         ],
         "rationale": "The recommended faction is Russia 1975, not a modern Russian force; retain a period helicopter."
+      }
+    }
+  },
+  "northern_shield_1988.yaml": {
+    "rotary": false,
+    "sides": {
+      "BLUE": {
+        "faction": "Blufor Late Cold War (80s)",
+        "base": "Kastrup",
+        "aircraft": "A-10A Thunderbolt II",
+        "preferred": [
+          "A-10A Thunderbolt II"
+        ]
+      },
+      "RED": {
+        "faction": "Russia 1980",
+        "base": "Peenemunde",
+        "aircraft": "Mi-8MTV2 Hip",
+        "preferred": [
+          "Mi-8MTV2 Hip"
+        ]
       }
     }
   },
@@ -955,6 +1039,27 @@
           "WingLoong-I"
         ],
         "rationale": "Land-based modern UAV stand-in at Tinian, closer to the northern islands with two free parking positions."
+      }
+    }
+  },
+  "red_bear_1985.yaml": {
+    "rotary": false,
+    "sides": {
+      "BLUE": {
+        "faction": "Blufor Late Cold War (80s)",
+        "base": "Shindand",
+        "aircraft": "A-10A Thunderbolt II",
+        "preferred": [
+          "A-10A Thunderbolt II"
+        ]
+      },
+      "RED": {
+        "faction": "Russia 1980",
+        "base": "Bagram",
+        "aircraft": "Mi-8MTV2 Hip",
+        "preferred": [
+          "Mi-8MTV2 Hip"
+        ]
       }
     }
   },

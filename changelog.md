@@ -13,6 +13,7 @@
 * **[Mission Generator]** Integrate GPS Jamming, Mission Log, Ground Movement and IMAC. Remove Carsten’s Arty Spotter.
 * **[Mission Generation]** Retire automatic frontline JTAC drones and CTLD-deployed JTACs.
 * **[UI]** Name GPS waypoints when saving them from the map or Location dialog.
+* **[Campaigns]** Add Abchazian Blitz, Anatolian Reach, Fulda Gap 1985, Red Bear 1985 and Northern Shield 1988.
 * **[UI]** Suggest the campaign name and current date when saving a new campaign for the first time (adapted from RetLab #1387).
 * **[Flight Plans]** Place attack Escort and SEAD Escort holds at ingress instead of near the target, preserving patrol and transport protection.
 * **[Intel]** Economy map links with icon hover highlighting and direct base-tab links from Air and Ground forces.
