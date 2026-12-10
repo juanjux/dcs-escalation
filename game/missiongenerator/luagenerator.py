@@ -11,7 +11,7 @@ from dcs import Mission
 from dcs.lua import dumps
 from dcs.action import DoScript, DoScriptFile
 from dcs.translation import String
-from dcs.triggers import TriggerStart
+from dcs.triggers import TriggerStart, TriggerZoneQuadPoint
 
 from game.ato import FlightType
 from game.data.units import UnitClass
@@ -212,7 +212,7 @@ class LuaGenerator:
         self.mission.triggerrules.triggers.append(trigger)
 
     def _seed_scenery_objectives(self) -> None:
-        """Hand the base script the position of every building objective.
+        """Send the base script the center and footprint of each building objective.
 
         DCS reports a scenery death with the object's numeric id rather than a
         name, so the base script cannot tell which objective just lost a
@@ -242,11 +242,17 @@ class LuaGenerator:
                 category = escape_string_for_lua(str(tgo.category))
                 owner = tgo.control_point.captured
                 coalition = 2 if owner.is_blue else 1 if owner.is_red else 0
+                polygon = ""
+                if isinstance(unit.zone, TriggerZoneQuadPoint):
+                    vertices = ", ".join(
+                        f"{{x = {p.x}, y = {p.y}}}" for p in unit.zone.verticies
+                    )
+                    polygon = f", polygon = {{{vertices}}}"
                 rows.append(
                     f'  {{ name = "{name}", x = {unit.position.x}, '
                     f"y = {unit.position.y}, dead = {dead}, "
                     f'objective = "{objective}", category = "{category}", '
-                    f"coalition = {coalition} }},"
+                    f"coalition = {coalition}{polygon} }},"
                 )
         if not rows:
             return

@@ -274,9 +274,8 @@ end
 -- A bomb into a factory damages a dozen separate map models -- BLACKGUM,
 -- SILO_02, HOLE12 -- and naming those tells a pilot nothing. The objective they
 -- stand in does. The base plugin already matches scenery to objectives by
--- position for scoring; this borrows the same lookup, but with a far wider
--- radius: 30 m is the right bar for *crediting* a kill, and much too tight for
--- merely saying which factory a shed was part of.
+-- position for scoring. The log can also name a nearby objective when the
+-- object falls outside its footprint. This does not count as a campaign loss.
 SCENERY_NAMING_RADIUS = 500
 
 local function scenery_objective(unit)

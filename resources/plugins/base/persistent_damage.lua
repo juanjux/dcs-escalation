@@ -144,13 +144,14 @@ local function objectsFor(entry)
     end
     local objects = {}
     local volume = {id = world.VolumeType.SPHERE, params = {
-        point = {x = entry.x, y = land.getHeight({x = entry.x, y = entry.z}), z = entry.z}, radius = 30,
+        point = {x = entry.x, y = land.getHeight({x = entry.x, y = entry.z}), z = entry.z},
+        radius = scenery_search_radius and scenery_search_radius(entry.name) or 30,
     }}
     world.searchObjects(Object.Category.SCENERY, volume, function(object)
         local life = lifeOf(object)
         if life and life > 0 then
-            -- Match the existing scenery death resolver: nearest objective wins.
-            local zone = scenery_zone_for(object)
+            -- The search sphere includes objects outside a rotated footprint.
+            local zone = scenery_zone_for(object, true)
             if zone and zone.name == entry.name then objects[#objects + 1] = object end
         end
         return true
