@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator, Optional, TYPE_CHECKING, Type, Dict, Any
 
 from dcs.unittype import FlyingType
-from pydcs_extensions import f16_pobit
+from pydcs_extensions import eurofighter, f16_pobit
 
 from game.ato.flighttype import FlightType
 from game.data.weapons import Pylon, Weapon, WeaponType
@@ -279,7 +279,8 @@ class Loadout:
         payloads = aircraft.dcs_unit_type.load_payloads()
         for payload in payloads.values():
             if not cls.valid_payload(payload["pylons"]) or (
-                aircraft.dcs_unit_type.id == f16_pobit.DCS_ID
+                aircraft.dcs_unit_type.id
+                in (eurofighter.Eurofighter.id, f16_pobit.DCS_ID)
                 and not aircraft.supports_payload(payload["pylons"])
             ):
                 msg = f'Incompatible loadout for {aircraft} skipped: {payload["name"]}'
@@ -427,6 +428,20 @@ class Loadout:
         # button) takes priority over the "Escalation <task>" name conventions.
         # If its payload is missing or invalid we fall through to the conventions.
         names = list(cls.default_loadout_names_for(task))
+        if dcs_unit_type is eurofighter.Eurofighter:
+            # Distinct names also work when Saved Games contains 1.1.4 defaults.
+            if task.is_air_to_air:
+                names.insert(0, "Eurofighter 2.0 Air-to-air")
+            elif task in {
+                FlightType.STRIKE,
+                FlightType.CAS,
+                FlightType.BAI,
+                FlightType.DEAD,
+                FlightType.OCA_AIRCRAFT,
+                FlightType.OCA_RUNWAY,
+                FlightType.ARMED_RECON,
+            }:
+                names.insert(0, "Eurofighter 2.0 Paveway IV")
         override = (
             get_default_loadout_override(
                 variant.payload_key if variant else dcs_unit_type.id, task
@@ -451,6 +466,11 @@ class Loadout:
                         variant is not None and variant.variant_id == f16_pobit.VARIANT,
                         ((n, p["CLSID"]) for n, p in pylons.items()),
                     )
+                ):
+                    continue
+                if dcs_unit_type is eurofighter.Eurofighter and any(
+                    not eurofighter.supports_store(n, p["CLSID"])
+                    for n, p in pylons.items()
                 ):
                     continue
                 if not cls.valid_payload(pylons):
