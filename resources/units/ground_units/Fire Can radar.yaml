@@ -1,4 +1,5 @@
 class: SearchRadar
+allow_ewr_role: false
 ground_mobility:
   mode: towed
 price: 8

@@ -61,7 +61,7 @@ def vm() -> Any:
 
 
 @pytest.mark.parametrize("unit_id", ["SON_9", "Fire Can radar"])
-def test_fire_can_registers_as_an_early_warning_radar(vm: Any, unit_id: str) -> None:
+def test_local_group_has_no_network_registration(vm: Any, unit_id: str) -> None:
     make_radar = vm.eval("""
         function(unitType)
             local unit = {
@@ -78,9 +78,7 @@ def test_fire_can_registers_as_an_early_warning_radar(vm: Any, unit_id: str) -> 
     """)
     radar = make_radar(unit_id)
 
-    assert len(radar.searchRadars) == 1
-    assert radar.getNatoName(radar) == "Fire Can"
-    assert radar.getHARMDetectionChance(radar) == 20
+    assert len(radar.searchRadars) == 0
 
 
 def test_clear_ground_cover_uses_radar_mast_and_terrain_relative_height(

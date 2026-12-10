@@ -18,7 +18,11 @@ from game.theater.theatergroundobject import (
     NavalGroundObject,
     TheaterGroundObject,
 )
-from game.theater.theatergroup import IadsGroundGroup
+from game.theater.theatergroup import (
+    IadsGroundGroup,
+    excluded_from_ewr,
+    participates_in_iads,
+)
 from game.theater.player import Player
 from game.point_with_heading import PointWithHeading
 from game.theater.iadsnetwork.topology import sparse_connections, radio_candidates
@@ -157,11 +161,13 @@ class IadsNetworkNode:
     def add_connection_for_tgo(self, tgo: TheaterGroundObject) -> None:
         """Add all possible connections for the given TGO to the node"""
         for group in tgo.groups:
-            if isinstance(group, IadsGroundGroup) and group.iads_role.participate:
+            if isinstance(group, IadsGroundGroup) and participates_in_iads(group):
                 self.add_connection_for_group(group)
 
     def add_connection_for_group(self, group: IadsGroundGroup) -> None:
         """Add connection for the given GroundGroup with unique ID"""
+        if excluded_from_ewr(group):
+            return
         if any(existing is group for existing in self.connections.values()):
             return
         self.connections[uuid.uuid4()] = group
@@ -221,6 +227,8 @@ class IadsNetwork:
         """Get all skynet nodes from the IADS Network"""
         skynet_nodes: list[SkynetNode] = []
         for node in self.nodes:
+            if excluded_from_ewr(node.group):
+                continue
             if not any(
                 node.group.ground_object.is_friendly(side)
                 for side in (Player.BLUE, Player.RED)
@@ -275,6 +283,8 @@ class IadsNetwork:
                     unit.unit_name for unit in integrated
                 )
             for connection in self.effective_connections(node).values():
+                if excluded_from_ewr(connection):
+                    continue
                 if integrated and connection.iads_role is IadsRole.POWER_SOURCE:
                     continue
                 if getattr(connection.ground_object, "in_transit", False):
@@ -473,9 +483,9 @@ class IadsNetwork:
         # isCommandCenterUsable() returns true on an empty table, so losing the last
         # command centre handed command back.
         groups = [g for g in tgo.groups if isinstance(g, IadsGroundGroup)]
-        leaders = [g for g in groups if g.iads_role.participate and g.alive_units > 0]
+        leaders = [g for g in groups if participates_in_iads(g) and g.alive_units > 0]
         if not leaders:
-            leaders = [g for g in groups if g.iads_role.participate]
+            leaders = [g for g in groups if participates_in_iads(g)]
 
         node: Optional[IadsNetworkNode] = None
         for group in groups:
@@ -732,7 +742,7 @@ class IadsNetwork:
                 for obj in plan.get(node.group.ground_object, [])
                 for group in obj.groups
                 if isinstance(group, IadsGroundGroup)
-                and group.iads_role.participate
+                and participates_in_iads(group)
                 and not integrated
             ]
             changed = node.radio_candidates != previous_candidates

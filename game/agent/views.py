@@ -1158,10 +1158,10 @@ def _iads_role(tgo) -> str | None:
     "PowerSource" instead of an anonymous code-named building. Point defenses and
     plain objects report nothing, matching what Skynet actually wires up.
     """
-    from game.theater.theatergroup import IadsGroundGroup
+    from game.theater.theatergroup import IadsGroundGroup, participates_in_iads
 
     for group in getattr(tgo, "groups", []):
-        if isinstance(group, IadsGroundGroup) and group.iads_role.participate:
+        if isinstance(group, IadsGroundGroup) and participates_in_iads(group):
             return str(group.iads_role.value)
     return None
 
@@ -2060,6 +2060,8 @@ def build_iads(game: Game, side: str) -> IadsView:
     progress, so a power station you flattened last turn does not read as a permanent
     hole in their network.
     """
+    from game.theater.theatergroup import participates_in_iads
+
     player = player_for_side(side)
     network = game.theater.iads_network
     nodes: list[IadsNodeView] = []
@@ -2067,7 +2069,7 @@ def build_iads(game: Game, side: str) -> IadsView:
         tgo = node.group.ground_object
         if tgo.is_friendly(player):
             continue  # ours, not a target
-        if not node.group.iads_role.participate:
+        if not participates_in_iads(node.group):
             continue
         depends = [
             str(conn.ground_object.id)
