@@ -133,6 +133,7 @@
 * **[UI]** Double-clicking a log entry that names a base or site moves the map to it, without zooming.
 
 ## Fixes
+* **[Mission Generator]** Allow flights with prerequisites to return to an off-map base.
 * **[Campaign]** Record scenery losses across the full building footprint even when DCS omits the death event.
 * **[ATO]** Remove dependencies on deleted flights and clean up stale links in saved campaigns.
 * **[IMAC]** Ignore parked and landed aircraft when evaluating air contacts.

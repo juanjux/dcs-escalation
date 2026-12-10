@@ -17,6 +17,7 @@ from game.ato.prerequisites import (
     objective_units,
     outcome_flag,
 )
+from game.missiongenerator.prerequisites import is_route_destination
 from game.missiongenerator.realisticcasluadata import lua_literal
 
 if TYPE_CHECKING:
@@ -96,11 +97,12 @@ def mark_return(
         *getattr(layout, "nav_from", ()),
     ]
     for source, native in generated:
-        if any(source is wp for wp in return_points) or source.waypoint_type in {
-            FlightWaypointType.EGRESS,
-            FlightWaypointType.SPLIT,
-            FlightWaypointType.LANDING_POINT,
-        }:
+        if (
+            any(source is wp for wp in return_points)
+            or source.waypoint_type
+            in {FlightWaypointType.EGRESS, FlightWaypointType.SPLIT}
+            or is_route_destination(flight, source)
+        ):
             native.tasks.insert(
                 0,
                 RunScript(

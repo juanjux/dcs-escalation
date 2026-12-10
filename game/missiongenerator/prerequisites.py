@@ -91,6 +91,24 @@ def generate_events(
                 mission.triggerrules.triggers.append(event)
 
 
+def is_route_destination(flight: Flight, waypoint: FlightWaypoint) -> bool:
+    """Match the landing point or the NAV used to leave the map."""
+    if waypoint.waypoint_type is FlightWaypointType.LANDING_POINT:
+        return True
+    if (
+        waypoint.waypoint_type is not FlightWaypointType.NAV
+        or not flight.arrival.is_offmap
+    ):
+        return False
+    # Standard plans retain the actual arrival even if the route has extra
+    # points after it. Custom plans only retain the individual waypoints, so
+    # use the same position check as the off-map despawn task.
+    arrival = getattr(flight.flight_plan.layout, "arrival", None)
+    if arrival is not None:
+        return waypoint is arrival
+    return waypoint.position == flight.arrival.position
+
+
 def configure_wait(
     flight: Flight,
     group: FlyingGroup[Any],
@@ -106,24 +124,29 @@ def configure_wait(
         ),
         None,
     )
-    landing = next(
-        (
-            point
-            for src, point in generated
-            if src.waypoint_type is FlightWaypointType.LANDING_POINT
-        ),
+    destination = next(
+        (point for src, point in generated if is_route_destination(flight, src)),
         None,
     )
     # Fast-forward can spawn an AI group beyond the planned checkpoint. Its
     # first exported point is then the only remaining place to apply the wait.
     if wait is None and isinstance(flight.state, InFlight) and generated:
-        if generated[0][0].waypoint_type is FlightWaypointType.LANDING_POINT:
+        if generated[0][1] is destination:
             return
         wait = group.points[0]
-    if wait is None or landing is None:
+    if wait is None or destination is None:
+        missing = []
+        if wait is None:
+            missing.append("the prerequisite wait waypoint")
+        if destination is None:
+            missing.append(
+                "the off-map exit"
+                if flight.arrival.is_offmap
+                else "the landing waypoint"
+            )
         raise ValueError(
-            f"{prerequisites.flight_name(flight)} needs its prerequisite wait waypoint "
-            "and a landing waypoint in its remaining route to wait for prerequisites."
+            f"{prerequisites.flight_name(flight)} is missing {' and '.join(missing)} "
+            "from its remaining route."
         )
 
     key = flight.id
@@ -139,7 +162,7 @@ def configure_wait(
         if g and g:isExist() then
             g:getController():setCommand({{id="SwitchWaypoint",params={{
                 fromWaypointIndex={group.points.index(wait) + 1},
-                goToWaypointIndex={group.points.index(landing) + 1}
+                goToWaypointIndex={group.points.index(destination) + 1}
             }}}})
         end
     end"""
