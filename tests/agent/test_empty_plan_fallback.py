@@ -146,7 +146,7 @@ def test_legacy_fallback_restores_ground_orders_even_on_error(
     del state.game.opfor_ai_orders_turn
 
     flight = object()
-    package = SimpleNamespace(flights=[flight], remove_flight=Mock())
+    package = SimpleNamespace(flights=[flight], remove_flight=Mock(return_value=set()))
 
     def replan(_: datetime) -> None:
         state.own.stances["enemy"] = CombatStance.RETREAT
