@@ -19,6 +19,7 @@ from game.settings.settings import IMAC_OPTIONS, Settings
 from game.theater.iadsnetwork.iadsrole import IadsRole
 from game.theater.iadsnetwork.iadsnetwork import SkynetNode
 from game.theater.player import Player
+from .luaconfig import dump_config
 from .afacthreats import disabled_iads_units, envelope, radar_support
 
 SCRIPTS = ("ground-stores.lua", "geometry.lua", "commander.lua", "imac-dcs.lua")
@@ -453,5 +454,5 @@ def inject(generator: Any, config: dict[str, Any] | None) -> None:
             "imac", name, f"imac-{name.removeprefix('imac-')}"
         )
     generator.inject_lua_trigger(
-        "EscalationIMAC.start(" + dumps(config) + ")", "In-Mission Air Commander"
+        "EscalationIMAC.start(" + dump_config(config) + ")", "In-Mission Air Commander"
     )

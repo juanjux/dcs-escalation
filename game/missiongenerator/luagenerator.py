@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Optional
 from uuid import uuid4
 
 from dcs import Mission
-from dcs.lua import dumps
 from dcs.action import DoScript, DoScriptFile
 from dcs.translation import String
 from dcs.triggers import TriggerStart, TriggerZoneQuadPoint
@@ -24,6 +23,7 @@ from game.theater.theatergroup import SceneryUnit
 from game.theater.iadsnetwork.iadsrole import IadsRole
 from game.utils import escape_string_for_lua
 from .cruisemissileluadata import populate_cruise_missiles_lua
+from .luaconfig import dump_config
 from .gpsjammingluadata import populate_gps_jamming_lua
 from .navalmagazineluadata import populate_naval_magazines_lua
 from .missiondata import MissionData
@@ -77,7 +77,6 @@ class LuaGenerator:
             self.mission.triggerrules.triggers.append(t)
 
     def _inject_sam_transit_defense(self) -> None:
-        from dcs.lua import dumps
         from .samtransitdefense import configure
 
         groups = configure(self.mission, self.unit_map)
@@ -85,7 +84,7 @@ class LuaGenerator:
             return
         trigger = TriggerStart(comment="Mobile SAM transit defense")
         trigger.add_action(
-            DoScript(String("ESCALATION_SAM_TRANSIT_CONFIG=" + dumps(groups)))
+            DoScript(String("ESCALATION_SAM_TRANSIT_CONFIG=" + dump_config(groups)))
         )
         trigger.add_action(
             DoScriptFile(
@@ -97,7 +96,6 @@ class LuaGenerator:
         self.mission.triggerrules.triggers.append(trigger)
 
     def _inject_barcap_refuelling(self) -> None:
-        from dcs.lua import dumps
         from .barcaprefuelling import configure
 
         config = configure(self.game, self.mission, self.mission_data)
@@ -105,7 +103,7 @@ class LuaGenerator:
             return
         trigger = TriggerStart(comment="BARCAP reactive refuelling")
         trigger.add_action(
-            DoScript(String("ESCALATION_BARCAP_REFUELLING=" + dumps(config)))
+            DoScript(String("ESCALATION_BARCAP_REFUELLING=" + dump_config(config)))
         )
         script = Path("resources/plugins/base/barcap_refuelling.lua")
         trigger.add_action(
@@ -270,7 +268,8 @@ class LuaGenerator:
             for key, field in MISSION_LOG_OPTIONS.items()
         }
         self.inject_lua_trigger(
-            "dcsRetribution.missionLog = " + dumps(options), "Mission Log settings"
+            "dcsRetribution.missionLog = " + dump_config(options),
+            "Mission Log settings",
         )
         self.inject_plugin_script("missionlog", "missionlog.lua", "missionlog")
 

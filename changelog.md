@@ -146,6 +146,7 @@
 * **[IADS]** Show live point-defence rings around dark batteries and let Strela sites use their own power.
 * **[Ground Movement]** Let existing armor groups and mobile SAMs leave a nearby terrain exclusion through a bounded off-road exit, retaining terrain and ownership checks for the rest of the route.
 * **[OPFOR AI]** Preserve ground orders and deliberately empty air plans instead of replacing them with the scripted Take Off fallback.
+* **[Mission Generator]** Export nested tuples in script settings as valid Lua tables.
 * **[Campaign]** Remove captured aircraft from squadrons without an evacuation destination and clean up affected saves without paying capture proceeds twice.
 * **[IADS]** Keep standalone flak groups out of the campaign network and its map links.
 * **[Ground Movement]** Allow reserve armor already at a friendly base to join its stock immediately without a zero-length route error.
