@@ -132,6 +132,7 @@
 * **[UI]** Double-clicking a log entry that names a base or site moves the map to it, without zooming.
 
 ## Fixes
+* **[ATO]** Remove dependencies on deleted flights and clean up stale links in saved campaigns.
 * **[IMAC]** Ignore parked and landed aircraft when evaluating air contacts.
 * **[IADS]** Keep separate point-defence rings visible and give LAV-ADs onboard power.
 * **[Flight Plans]** Keep the calm-wind runway preference when headwind is negligible.

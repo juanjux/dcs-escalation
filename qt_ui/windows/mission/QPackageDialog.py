@@ -482,6 +482,13 @@ class QPackageDialog(QDialog):
             dialog = QEditPackageDialog(self.game_model, model, parent=self)
             dialog.exec()
             dialog.deleteLater()
+            # A new package is outside the ATO while its prerequisite is edited.
+            package = self.package_model.package
+            package.prerequisite_flights = [
+                key
+                for key in package.prerequisite_flights
+                if package.prerequisite_flight(key) is not None
+            ]
             self.update_package_context()
         else:
             Dialog.open_edit_package_dialog(model)

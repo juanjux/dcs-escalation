@@ -96,8 +96,17 @@ def test_package_list_sorts_and_paints_the_selected_dependency(qt_app: Any) -> N
             assert dict(painter.texts)[label].bottom() < height
         finally:
             painter.end()
-        view.delete_package(idx)
-        assert rows() == [source, pending]
+        sweep.coalition = SimpleNamespace(ato=source_model.ato)
+        sweep.state = SimpleNamespace(cancelable=True)
+        sweep.return_pilots_and_aircraft = Mock()
+        sweep.cargo = None
+        view.delete_package(model.index(0, 0))
+        assert rows() == [follow, pending]
+        assert not follow.prerequisite_flights
+        assert view.currentIndex().data(Qt.ItemDataRole.ToolTipRole) is None
+        assert delegate.sizeHint(option, model.index(0, 0)).height() == ROW_HEIGHT
+        view.delete_package(model.index(0, 0))
+        assert rows() == [pending]
     finally:
         view.deleteLater()
 

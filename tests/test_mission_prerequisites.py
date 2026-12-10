@@ -246,7 +246,42 @@ def test_checks_later_edits_and_ato_membership() -> None:
     a.flights.remove(provider)
     with pytest.raises(ValueError, match="missing"):
         validate(packages)
-    assert "Removed flight" in depends_on_text(member)
+    assert not depends_on_text(member)
+
+
+def test_delete_flight_then_package_unlinks_only_their_dependents() -> None:
+    from game.ato.airtaaskingorder import AirTaskingOrder
+
+    source, other, follow, last = packages = [
+        package(name, hour) for hour, name in enumerate("ABCD", 1)
+    ]
+    ato = AirTaskingOrder(packages)
+    db: Database[Any] = Database()
+    for item in packages:
+        item._db = db
+    first, second = flight(source), flight(source, FlightType.SWEEP)
+    for provider in (first, second):
+        provider.coalition = SimpleNamespace(ato=ato)
+        provider.return_pilots_and_aircraft = lambda: None
+        provider.label_formation_waypoints = lambda: None
+        provider.cargo = None
+    keep, member, tail = flight(other), flight(follow), flight(last)
+    add(follow, first, packages)
+    add(follow, keep, packages)
+    add(follow, second, packages)
+    add(last, first, packages)
+    add(last, member, packages)
+    before = follow.time_over_target
+
+    assert source.remove_flight(first) == {follow, last}
+    assert required_by(member) == [keep.id, second.id]
+    assert required_by(tail) == [member.id]
+    assert "Fighter Sweep #1" in depends_on_text(member)
+    assert ato.remove_package(source) == {follow}
+    assert required_by(member) == [keep.id]
+    assert required_by(tail) == [member.id]
+    assert follow.time_over_target == before
+    validate(ato.packages)
 
 
 def test_untargeted_sead_cannot_be_selected() -> None:
@@ -367,7 +402,7 @@ def test_old_coordinated_save_keeps_its_scheduled_time() -> None:
     assert loaded.prerequisite_flights == []
 
 
-def test_save_migration_removes_only_own_flights_and_preserves_tot() -> None:
+def test_save_migration_removes_own_and_missing_flights_and_preserves_tot() -> None:
     import pickle
     from game.migrator import Migrator
 
@@ -379,7 +414,7 @@ def test_save_migration_removes_only_own_flights_and_preserves_tot() -> None:
     earlier = flight(source, FlightType.SWEEP)
     own = flight(follow, FlightType.SWEEP)
     flight(follow, FlightType.ESCORT)
-    follow.prerequisite_flights = [own.id, earlier.id]
+    follow.prerequisite_flights = [own.id, uuid4(), earlier.id]
     coalition = SimpleNamespace(ato=SimpleNamespace(packages=[source, follow]))
     migrator = object.__new__(Migrator)
     migrator.game = pickle.loads(pickle.dumps(SimpleNamespace(coalitions=[coalition])))

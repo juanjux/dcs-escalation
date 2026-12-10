@@ -73,11 +73,7 @@ def dependency_label(flight: Flight, *, package_tot: datetime | None = None) -> 
 
 def describe(package: Package, key: UUID) -> str:
     flight = package.prerequisite_flight(key)
-    return (
-        dependency_label(flight)
-        if flight is not None
-        else f"Removed flight ({str(key)[:8]})"
-    )
+    return dependency_label(flight) if flight is not None else ""
 
 
 def depends_on_text(flight: Flight) -> str:
@@ -90,11 +86,9 @@ def depends_on_text(flight: Flight) -> str:
 def package_dependencies(package: Package, keys: list[UUID] | None = None) -> str:
     if keys is None:
         keys = package.prerequisite_flights
-    return (
-        "Depends on: " + ", ".join(describe(package, key) for key in keys)
-        if keys
-        else ""
-    )
+    labels = (describe(package, key) for key in keys)
+    text = ", ".join(label for label in labels if label)
+    return f"Depends on: {text}" if text else ""
 
 
 class TimingConflict(ValueError):

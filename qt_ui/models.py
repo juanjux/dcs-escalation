@@ -192,8 +192,11 @@ class PackageModel(QAbstractListModel):
         """Removes the given flight from the package."""
         index = self.package.flights.index(flight)
         self.beginRemoveRows(QModelIndex(), index, index)
-        self.package.remove_flight(flight)
+        affected = self.package.remove_flight(flight)
         self.endRemoveRows()
+        if affected:
+            ato_model = self.game_model.ato_model_for(flight.coalition.player)
+            ato_model.refresh_dependencies(affected)
         self.update_tot()
         self.game_model.release_freq(flight.frequency)
         self.game_model.release_tacan(flight.tacan)
@@ -366,7 +369,7 @@ class AtoModel(QAbstractListModel):
                 return
 
             package_model = self.find_matching_package_model(package)
-            for flight in package.flights:
+            for flight in list(package.flights):
                 if flight.state.cancelable:
                     package_model.delete_flight(flight)
                     events.delete_flight(flight)
@@ -379,12 +382,24 @@ class AtoModel(QAbstractListModel):
         self.package_models.release(package)
         index = self.ato.packages.index(package)
         self.beginRemoveRows(QModelIndex(), index, index)
-        self.ato.remove_package(package)
+        affected = self.ato.remove_package(package)
         self.endRemoveRows()
+        self.refresh_dependencies(affected)
         # noinspection PyUnresolvedReferences
         self.client_slots_changed.emit()
         self.on_packages_changed()
         self.release_comms_for_package(package)
+
+    def refresh_dependencies(self, affected: set[Package]) -> None:
+        if not affected:
+            return
+        self.refresh_rows()
+        with EventStream.event_context() as events:
+            for package in affected:
+                model = self.package_models.models.get(package)
+                if model is not None:
+                    model.notify_tot_changed()
+                events.update_flights_in_package(package)
 
     def on_packages_changed(self) -> None:
         if self.game is not None:
