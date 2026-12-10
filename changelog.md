@@ -141,6 +141,7 @@
 * **[Flight Plans]** Keep the calm-wind runway preference when headwind is negligible.
 * **[Strike]** Restore carpet bombing for heavy bombers and separate aimpoints for lighter aircraft.
 * **[Air Wing]** Fix a crash when opening the inventory with assigned pilots.
+* **[CTLD]** Give each player in a multi-aircraft transport flight access to the cargo menu.
 * **[IMAC]** Let patrols defend their SAM avoidance orbit and log per-flight command loss.
 * **[IADS]** Show live point-defence rings around dark batteries and let Strela sites use their own power.
 * **[Ground Movement]** Let existing armor groups and mobile SAMs leave a nearby terrain exclusion through a bounded off-road exit, retaining terrain and ownership checks for the rest of the route.
