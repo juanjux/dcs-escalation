@@ -69,7 +69,7 @@ def test_a_short_word_never_matches_by_subsequence() -> None:
     ank of tanker -- and it was answering with four tanker settings.
     """
     assert not is_subsequence("air", "a big irregular")
-    assert not is_subsequence("rank", fold("Enable Airboss Recovery Tanker"))
+    assert not is_subsequence("rank", fold("Enable Recovery Tanker"))
     assert "rank" not in [hit.label.lower() for hit in search("rank")]
     assert not [hit for hit in search("rank") if "tanker" in hit.label.lower()]
 

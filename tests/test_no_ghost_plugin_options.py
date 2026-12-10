@@ -24,6 +24,25 @@ def _sources() -> list[Path]:
     return [path for root in ("game", "qt_ui") for path in (REPO / root).rglob("*.py")]
 
 
+def test_old_settings_cannot_reactivate_airboss_or_markerops() -> None:
+    from game.plugins import LuaPluginManager
+    from game.settings import Settings
+
+    retired = {"airboss", "MooseMarkerOps"}
+    legacy = {
+        "airboss": True,
+        "airboss.enableTanker": True,
+        "MooseMarkerOps": True,
+        "bigeye": False,
+        "airboss_custom": True,
+    }
+    preset = Settings.deserialize_state_dict({"plugins": legacy})
+    assert preset["plugins"] == {"bigeye": False, "airboss_custom": True}
+    assert legacy["airboss"] is True
+    assert retired.isdisjoint(p.identifier for p in LuaPluginManager.plugins())
+    assert retired.isdisjoint(_shipped_plugins())
+
+
 def test_no_raising_read_of_a_plugin_that_is_not_shipped() -> None:
     shipped = _shipped_plugins()
     ghosts: dict[str, set[str]] = {}

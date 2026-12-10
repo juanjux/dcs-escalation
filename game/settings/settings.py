@@ -3717,6 +3717,19 @@ class Settings:
     def plugin_settings_key(identifier: str) -> str:
         return f"{identifier}"
 
+    @staticmethod
+    def discard_retired_plugins(plugins: dict[str, Any]) -> None:
+        retired = {
+            "airboss",
+            "MooseMarkerOps",
+            "MooseAutolase",
+            "MooseSoundhandler",
+            "tic",
+        }
+        for key in tuple(plugins):
+            if key.partition(".")[0] in retired:
+                del plugins[key]
+
     def initialize_plugin_option(self, identifier: str, default_value: Any) -> None:
         try:
             self.plugin_option(identifier)
@@ -3764,9 +3777,7 @@ class Settings:
             plugins = state["plugins"] = plugins.copy()
             for name in ("ctld.autolase", "ctld.jtacsmoke", "ctld.fc3LaserCode"):
                 plugins.pop(name, None)
-            for name in tuple(plugins):
-                if name.partition(".")[0] in {"MooseAutolase", "MooseSoundhandler"}:
-                    plugins.pop(name)
+            Settings.discard_retired_plugins(plugins)
         # restore Enum & timedelta types
         s = Settings()
         # The old mechanic price was expressed in millions, including in presets.

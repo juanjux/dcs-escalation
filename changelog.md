@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Plugins]** Remove AirBoss, MarkerOps and their mission resources.
 * **[Mods]** Update Eurofighter Typhoon support to v2.0, including its 14 stations, cockpit options, payloads and Spanish liveries.
 * **[Mods]** Add the F-16V PoBIT with its weapons, conformal tanks, drag chute and PIDS+.
 * **[High Command]** Squadron tickets grant six aircraft or two bombers for one to three turns by request priority.
