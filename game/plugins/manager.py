@@ -48,8 +48,6 @@ class LuaPluginManager:
     @classmethod
     def load_settings(cls, settings: Settings) -> None:
         # Retired plugin options can remain in old campaigns and settings presets.
-        for key in list(settings.plugins):
-            if key == "tic" or key.startswith("tic."):
-                del settings.plugins[key]
+        Settings.discard_retired_plugins(settings.plugins)
         for plugin in cls.plugins():
             plugin.set_settings(settings)
