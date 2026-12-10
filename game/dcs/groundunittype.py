@@ -105,6 +105,7 @@ class GroundUnitType(UnitType[Type[VehicleType]]):
 
     # Only plain riflemen can be selected as MANPADS team auxiliaries.
     is_rifleman: bool = False
+    allow_ewr_role: bool = True
 
     _by_name: ClassVar[dict[str, GroundUnitType]] = {}
     _by_unit_type: ClassVar[dict[type[VehicleType], list[GroundUnitType]]] = (
@@ -240,4 +241,5 @@ class GroundUnitType(UnitType[Type[VehicleType]]):
             gps_jamming=GpsJammingProperties.from_data(data.get("gps_jamming")),
             ground_mobility=GroundMobility.from_data(data.get("ground_mobility")),
             is_rifleman=data.get("is_rifleman", False),
+            allow_ewr_role=data.get("allow_ewr_role", True),
         )

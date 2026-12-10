@@ -88,7 +88,7 @@ from game.theater.theatergroundobject import (
     ShipGroundObject,
     MotorpoolGroundObject,
 )
-from game.theater.theatergroup import SceneryUnit, IadsGroundGroup
+from game.theater.theatergroup import SceneryUnit, IadsGroundGroup, participates_in_iads
 from game.unitmap import UnitMap
 from game.utils import Heading, feet, knots, mps
 
@@ -316,7 +316,7 @@ class GroundObjectGenerator:
                         if (
                             self.game.settings.plugin_option("skynetiads")
                             and isinstance(group, IadsGroundGroup)
-                            and group.iads_role.participate
+                            and participates_in_iads(group)
                         ):
                             # Generate a unit which can be controlled by skynet
                             self.generate_iads_command_unit(unit)

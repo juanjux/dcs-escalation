@@ -142,3 +142,22 @@ def test_empty_site_does_not_draw_links_to_enemy_infrastructure() -> None:
     network.initialize_network(iter([sam, tower]))
     assert not IadsConnectionJs.connections_for_node(network.nodes[0], network)
     assert not describe(sam, network).gets
+
+
+@pytest.mark.parametrize("advanced", [False, True])
+def test_catalog_exclusions_apply_to_saved_and_new_groups(advanced: bool) -> None:
+    from dcs.vehicles import AirDefence
+
+    obj = powered_site("LOCAL", IadsRole.EWR)
+    group = obj.groups[0]
+    regular = powered_site("REGULAR", IadsRole.EWR)
+    network = IadsNetwork(advanced)
+    network.initialize_network(iter([obj, regular]))
+    assert len(network.nodes) == 2
+    group.units[0].type = AirDefence.SON_9
+    network.initialize_network(iter([obj, regular]))
+    assert [node.group for node in network.nodes] == [regular.groups[0]]
+    assert network.node_for_tgo(obj) is None
+    assert obj.groups == [group]
+    group.iads_role = IadsRole.SAM
+    assert network.node_for_tgo(obj) is not None

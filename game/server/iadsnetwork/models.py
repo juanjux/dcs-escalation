@@ -9,7 +9,7 @@ from game.theater.player import Player
 from game.theater.iadsnetwork.iadsnetwork import IadsNetworkNode, IadsNetwork
 from game.theater.iadsnetwork.iadsrole import IadsRole
 from game.theater.iadsnetwork.iadsstate import comms_up, mains_are_up, own_generator
-from game.theater.theatergroup import IadsGroundGroup
+from game.theater.theatergroup import IadsGroundGroup, participates_in_iads
 
 
 class IadsConnectionJs(BaseModel):
@@ -112,7 +112,7 @@ class IadsNetworkJs(BaseModel):
     def from_network(network: IadsNetwork) -> IadsNetworkJs:
         iads_connections = []
         for connection in network.nodes:
-            if not connection.group.iads_role.participate:
+            if not participates_in_iads(connection.group):
                 continue  # Skip
             iads_connections.extend(
                 IadsConnectionJs.connections_for_node(connection, network)

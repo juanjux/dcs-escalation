@@ -345,3 +345,16 @@ class IadsGroundGroup(TheaterGroup):
             group.units,
             group.ground_object,
         )
+
+
+def excluded_from_ewr(group: IadsGroundGroup) -> bool:
+    """Honor catalog exclusions even when a group came from an older save."""
+    return group.iads_role is IadsRole.EWR and any(
+        isinstance(unit_type := getattr(unit, "unit_type", None), GroundUnitType)
+        and not unit_type.allow_ewr_role
+        for unit in getattr(group, "units", ())
+    )
+
+
+def participates_in_iads(group: IadsGroundGroup) -> bool:
+    return group.iads_role.participate and not excluded_from_ewr(group)
