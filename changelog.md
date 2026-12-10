@@ -133,6 +133,7 @@
 * **[UI]** Double-clicking a log entry that names a base or site moves the map to it, without zooming.
 
 ## Fixes
+* **[Campaign]** Record scenery losses across the full building footprint even when DCS omits the death event.
 * **[ATO]** Remove dependencies on deleted flights and clean up stale links in saved campaigns.
 * **[IMAC]** Ignore parked and landed aircraft when evaluating air contacts.
 * **[IADS]** Keep separate point-defence rings visible and give LAV-ADs onboard power.

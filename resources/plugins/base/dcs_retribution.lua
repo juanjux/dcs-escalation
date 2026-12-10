@@ -35,9 +35,8 @@ dirty_state = false -- Track if state has changed and needs writing
 -- needs EVERY map object in the zone dead, and those polygons hold scenery that
 -- cannot be destroyed (WOODPILE_01 reports a life of 1e38).
 --
--- Deaths are matched to the nearest objective instead. The radius is measured:
--- hits that destroyed the objective landed within 29 m of its zone, collateral
--- from 31 m out.
+-- For point objectives and older missions without polygons, keep the original
+-- 30 m tolerance. Quad zones use their actual boundaries.
 SCENERY_MATCH_RADIUS = 30
 
 -- Some map objects have no damage model at all. DCS reports a life of 1e38 for
@@ -53,6 +52,8 @@ SCENERY_INDESTRUCTIBLE_LIFE = 1e37
 
 scenery_zone_reported = {} -- zone name -> true, so a building is only counted once
 scenery_zones_primed = false
+local scenery_attributed = {}
+local scenery_radii = {}
 
 local function scenery_zones()
     if type(ESCALATION_SCENERY_ZONES) == "table" then
@@ -78,38 +79,76 @@ local function prime_scenery_zones()
     scenery_zones_primed = true
     local dead = 0
     for _, zone in ipairs(zones) do
+        -- Reject distant objects before testing the polygon. The same bound
+        -- limits the search for surviving scenery when sampling its health.
+        zone.radius2 = SCENERY_MATCH_RADIUS ^ 2
+        if zone.polygon then
+            for _, p in ipairs(zone.polygon) do
+                local dx, dy = p.x - zone.x, p.y - zone.y
+                zone.radius2 = math.max(zone.radius2, dx * dx + dy * dy)
+            end
+        end
+        scenery_radii[zone.name] = math.sqrt(zone.radius2)
         if zone.dead then
             scenery_zone_reported[zone.name] = true
             dead = dead + 1
         end
     end
     logger:info(string.format(
-        "Scenery objectives: %d known, %d already destroyed, match radius %d m",
+        "Scenery objectives: %d known, %d already destroyed, point tolerance %d m",
         #zones, dead, SCENERY_MATCH_RADIUS))
 end
 
--- Nearest objective zone to a dead scenery object, or nil if none is close
--- enough. Reads the generated zones lazily so it does not care whether the
--- generator seeded it before or after this script loaded.
-function scenery_zone_for(obj)
+function scenery_search_radius(name)
+    prime_scenery_zones()
+    return scenery_radii[name] or SCENERY_MATCH_RADIUS
+end
+
+-- Cast a ray to the right, counting points on an edge as inside.
+local function inside_polygon(polygon, x, y)
+    local inside = false
+    local a = polygon[#polygon]
+    for _, b in ipairs(polygon) do
+        local cross = (x - a.x) * (b.y - a.y) - (y - a.y) * (b.x - a.x)
+        if math.abs(cross) < 1e-6 and (x - a.x) * (x - b.x) <= 0
+                and (y - a.y) * (y - b.y) <= 0 then
+            return true
+        end
+        if (a.y > y) ~= (b.y > y) and (cross < 0) == (b.y > a.y) then
+            inside = not inside
+        end
+        a = b
+    end
+    return inside
+end
+
+-- A containing zone wins over a closer center outside the zone. Only the
+-- Mission Log may fall back to a nearby name when no footprint matches.
+function scenery_zone_for(obj, require_match)
     local zones = scenery_zones()
     if zones == nil then
         return nil, nil
     end
     prime_scenery_zones()
     local point
-    if not pcall(function() point = obj:getPoint() end) or point == nil then
+    if not pcall(function() point = obj:getPoint() end) or not point
+            or type(point.x) ~= "number" or type(point.z) ~= "number" then
         return nil, nil
     end
-    local best, best_distance = nil, nil
+    local best, best2, nearby, nearby2
     for _, zone in ipairs(zones) do
         local dx, dy = point.x - zone.x, point.z - zone.y
-        local distance = math.sqrt(dx * dx + dy * dy)
-        if best_distance == nil or distance < best_distance then
-            best, best_distance = zone, distance
+        local d2 = dx * dx + dy * dy
+        if d2 <= zone.radius2 and (not best2 or d2 < best2)
+                and (not zone.polygon or inside_polygon(zone.polygon, point.x, point.z)) then
+            best, best2 = zone, d2
+        elseif not require_match and (not nearby2 or d2 < nearby2) then
+            nearby, nearby2 = zone, d2
         end
     end
-    return best, best_distance
+    if best then return best, math.sqrt(best2) end
+    if nearby then return nearby, math.sqrt(nearby2) end
+    return nil, nil
 end
 
 -- Player-despawn loss guard (414th): a player dropping to spectator — or the
@@ -125,35 +164,31 @@ player_left_units = {} -- unit name -> mission time of S_EVENT_PLAYER_LEAVE_UNIT
 ejected_units = {}     -- unit name -> true; ejected = real loss, never suppress
 PLAYER_LEAVE_GRACE_S = 5 -- a crash within this long after a leave = the despawn
 
--- Credit the objective standing where this scenery object is, at most once.
--- Only the credit is logged: a mission destroys hundreds of unrelated buildings
--- and logging the misses drowns the log.
-local function credit_scenery_zone(obj, note, killer, weapon)
-    local zone, distance = scenery_zone_for(obj)
-    if zone == nil or distance > SCENERY_MATCH_RADIUS
-            or scenery_zone_reported[zone.name] then
+-- DCS can send KILL, UNIT_LOST and DEAD in any order, or omit some of them.
+-- Record the loss once and allow a later KILL to supply the attribution once.
+local function credit_scenery_zone(obj, note, detail)
+    local zone, distance = scenery_zone_for(obj, true)
+    local is_kill = detail and detail.target ~= nil
+    if not zone then
+        -- Preserve raw KILL records for unrelated scenery in the debrief.
+        if is_kill then kill_details[#kill_details + 1] = detail end
         return false
     end
-    scenery_zone_reported[zone.name] = true
-    dead_events[#dead_events + 1] = zone.name
-    if killer ~= nil then
-        -- An indestructible objective never fires a kill of its own, so this is
-        -- the only chance to record who did it.
-        local detail = { ["target"] = zone.name }
-        pcall(function() detail["initiator"] = killer:getName() end)
-        pcall(function() detail["initiator_type"] = killer:getTypeName() end)
-        pcall(function()
-            local pn = killer:getPlayerName()
-            if pn and pn ~= "" then detail["initiator_player"] = pn end
-        end)
-        if weapon ~= nil then
-            pcall(function() detail["weapon"] = weapon:getTypeName() end)
-        end
+    if zone.dead then return false end
+    local fresh = not scenery_zone_reported[zone.name]
+    if fresh then
+        scenery_zone_reported[zone.name] = true
+        dead_events[#dead_events + 1] = zone.name
+        logger:info(string.format("Objective destroyed: '%s' (%.0f m from center%s)",
+            zone.name, distance, note or ""))
+    end
+    -- An ordinary hit on indestructible debris cannot claim an earlier loss.
+    if detail and (fresh or is_kill) and not scenery_attributed[zone.name] then
+        scenery_attributed[zone.name] = true
+        detail.target = zone.name
         kill_details[#kill_details + 1] = detail
     end
-    logger:info(string.format("Objective destroyed: '%s' (%.0f m from the hit%s)",
-        zone.name, distance, note or ""))
-    return true
+    return fresh
 end
 
 -- Scenery that can never die, so a hit on it has to be the destruction.
@@ -477,6 +512,19 @@ local function debrief_weapon_name(event)
     return weapon
 end
 
+local function kill_detail(target, initiator, weapon)
+    local detail = {target = target, weapon = weapon}
+    if initiator then
+        pcall(function() detail.initiator = initiator:getName() end)
+        pcall(function() detail.initiator_type = initiator:getTypeName() end)
+        pcall(function()
+            local pn = initiator:getPlayerName()
+            if pn and pn ~= "" then detail.initiator_player = pn end
+        end)
+    end
+    return detail
+end
+
 local function onEvent(event)
     local event_weapon
     if event.id == world.event.S_EVENT_HIT or event.id == world.event.S_EVENT_KILL then
@@ -493,7 +541,7 @@ local function onEvent(event)
     -- JSON.lua encode the table as an array with 71M null holes: ~100 s of CPU on
     -- the sim thread per write_state and a "table overflow" abort, retried every
     -- 15 s because the failed write never clears dirty_state -- the recurring
-    -- in-mission freeze. Scenery deaths carry no debriefing value; drop them.
+    -- in-mission freeze. Keep scenery IDs out of these keyed tables.
     if event.id == world.event.S_EVENT_TAKEOFF and event.initiator then
         pcall(function()
             local n = event.initiator:getName()
@@ -543,48 +591,32 @@ local function onEvent(event)
         local name = event.initiator.getName(event.initiator)
         if not is_player_despawn(name) then
             unit_lost_events[#unit_lost_events + 1] = name
+            if type(name) == "number" then credit_scenery_zone(event.initiator) end
             dirty_state = true
         end
     end
 	
-	if event.id == world.event.S_EVENT_KILL and event.target then
+    if event.id == world.event.S_EVENT_KILL and event.target then
         local target_name = event.target.getName(event.target)
         kill_events[#kill_events + 1] = target_name
-        -- Also record who killed it and with what, for the UI event feed. All
-        -- accessors are pcall-guarded so a missing field never breaks the mission.
-        local detail = { ["target"] = target_name }
+        local detail = kill_detail(target_name, event.initiator, event_weapon)
         if type(target_name) == "number" then
-            -- Scenery: the id means nothing downstream, and a kill recorded
-            -- against it can never be resolved, so the pilot who levelled a
-            -- refinery went uncredited. Name the objective standing on that spot,
-            -- which is the key the scenery map is built on.
-            local zone, distance = scenery_zone_for(event.target)
-            if zone ~= nil and distance <= SCENERY_MATCH_RADIUS then
-                detail["target"] = zone.name
-            end
+            credit_scenery_zone(event.target, nil, detail)
+        else
+            kill_details[#kill_details + 1] = detail
         end
-        if event.initiator then
-            pcall(function() detail["initiator"] = event.initiator:getName() end)
-            pcall(function() detail["initiator_type"] = event.initiator:getTypeName() end)
-            pcall(function()
-                local pn = event.initiator:getPlayerName()
-                if pn and pn ~= "" then detail["initiator_player"] = pn end
-            end)
-        end
-        detail["weapon"] = event_weapon
-        kill_details[#kill_details + 1] = detail
         dirty_state = true
     end
 
     if event.id == world.event.S_EVENT_HIT and event.target and event.target.getName then
         -- Only scenery gets this far, and only the kind that cannot be damaged:
         -- anything with a damage model is left to die on its own and be counted
-        -- by S_EVENT_DEAD below. The numeric name is the cheapest of the three
+        -- by a loss event. The numeric name is the cheapest of the three
         -- tests, so it goes first and keeps strafing runs off the zone search.
         local name = event.target.getName(event.target)
         if type(name) == "number" and is_indestructible(event.target) then
-            if credit_scenery_zone(event.target, ", indestructible: credited on impact",
-                    event.initiator, event.weapon) then
+            local detail = event.initiator and kill_detail(nil, event.initiator, event_weapon)
+            if credit_scenery_zone(event.target, ", indestructible: credited on impact", detail) then
                 dirty_state = true
             end
         end
