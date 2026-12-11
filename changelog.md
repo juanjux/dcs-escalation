@@ -135,6 +135,7 @@
 * **[UI]** Double-clicking a log entry that names a base or site moves the map to it, without zooming.
 
 ## Fixes
+* **[UI]** Remove text background blocks from mission progress and debriefing headers.
 * **[Debriefing]** Show captures separately from losses and avoid charging either side for losing a neutral base.
 * **[Mission Generator]** Allow flights with prerequisites to return to an off-map base.
 * **[Campaign]** Record scenery losses across the full building footprint even when DCS omits the death event.

@@ -186,7 +186,11 @@ class SummaryStrip(QWidget):
     def __init__(self, debriefing: DebriefingReport) -> None:
         super().__init__()
         self.setFixedHeight(96)
-        self.setStyleSheet(f"background: {BAND}; border-bottom: 1px solid {LINE};")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(
+            f"SummaryStrip {{ background: {PAGE}; border-bottom: 1px solid {LINE}; }}"
+            "SummaryStrip QLabel { background: transparent; border: none; }"
+        )
 
         row = QHBoxLayout()
         row.setContentsMargins(24, 14, 24, 14)

@@ -749,6 +749,10 @@ QFrame[style="mip-header"] {
     background: #14202B;
     border-bottom: 1px solid #3B4656;
 }
+QFrame[style="mip-header"] QWidget,
+QFrame[style="mip-stats"] QWidget {
+    background: transparent;
+}
 QLabel[style="mip-title"] {
     color: #E2E8EC;
     font-size: 20px;
@@ -799,7 +803,7 @@ QLabel[style="mip-stat-value"] {
     font-size: 15px;
     font-family: "Consolas", "DejaVu Sans Mono", monospace;
 }
-QLabel[style="mip-chip"] {
+QFrame[style="mip-stats"] QLabel[style="mip-chip"] {
     background: #14202B;
     border: 1px solid #3B4656;
     color: #B7C0C6;
