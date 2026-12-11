@@ -54,6 +54,7 @@ class AircraftDamageReport:
     hit: bool
     landing_place: int | None = None
     landing_name: str | None = None
+    landing_coalition: int | None = None
 
 
 @dataclass(frozen=True)
@@ -110,6 +111,7 @@ def parse_reports(raw: Any) -> dict[str, AircraftDamageReport]:
         ):
             raw_place = int(raw_place)
         place = number(raw_place)
+        coalition = number(entry.get("landing_coalition"))
         result[unit] = AircraftDamageReport(
             unit,
             health(entry.get("health")),
@@ -127,8 +129,37 @@ def parse_reports(raw: Any) -> dict[str, AircraftDamageReport]:
                 if isinstance(entry.get("landing_name"), str)
                 else None
             ),
+            int(coalition) if coalition in (0, 1, 2) else None,
         )
     return result
+
+
+def _landing_airfield_owner(game: Game, report: AircraftDamageReport) -> Player | None:
+    """Resolve a confirmed airfield landing before using territory proximity."""
+    from game.theater.player import Player
+
+    terrain = getattr(game.theater, "terrain", None)
+    airports = getattr(terrain, "airports", {})
+    airport = airports.get(report.landing_name)
+    if airport is None or (
+        report.landing_place is not None and airport.id != report.landing_place
+    ):
+        return None
+    if report.x is None or report.z is None:
+        return None
+    if math.hypot(airport.position.x - report.x, airport.position.y - report.z) > 10000:
+        return None
+    for base in game.theater.controlpoints:
+        field = getattr(base, "dcs_airport", None)
+        if field is not None and field.id == airport.id:
+            return base.captured
+    if report.landing_coalition is not None:
+        return {0: Player.NEUTRAL, 1: Player.RED, 2: Player.BLUE}.get(
+            report.landing_coalition
+        )
+    # Older telemetry has no coalition. Airports outside the campaign's control
+    # points start neutral in generated missions.
+    return Player.NEUTRAL
 
 
 def commit_reports(game: Game, debriefing: Debriefing) -> None:
@@ -273,7 +304,11 @@ def damage_dispositions(
                         and not landed_at.sunk
                         and landed_at.captured == squadron.player
                     )
-            if not returned_to_fleet and (friendly == math.inf or friendly >= enemy):
+            airfield_owner = _landing_airfield_owner(game, report)
+            if airfield_owner is not None:
+                if not airfield_owner.is_neutral and airfield_owner != squadron.player:
+                    reason = "landed at an enemy airfield"
+            elif not returned_to_fleet and (friendly == math.inf or friendly >= enemy):
                 reason = "landing is not closer to a friendly base than an enemy base"
         # Recovered airframes return to their squadron's workshop. No damaged
         # airframe can fly away from a base captured during the mission.

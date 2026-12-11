@@ -183,6 +183,24 @@ def test_carrier_airbase_name_survives_string_runtime_ids_and_resets_on_takeoff(
     assert state(vm)["landing_name"] is None
 
 
+def test_landing_coalition_is_sampled_and_cleared_on_takeoff(vm: Any) -> None:
+    vm.execute("""
+        field = {side=0, getID=function() return 3 end,
+            getName=function() return 'Kemi Tornio' end,
+            getCoalition=function(self) return self.side end}
+        plane.life=12.5; plane.airborne=false; plane.velocity=0; step(10)
+        observer:onEvent({id=world.event.S_EVENT_LAND,initiator=plane,place=field,time=now})
+        step(40)
+    """)
+    report = parse_reports([dict(state(vm))])["tracked"]
+    assert report.recovered and report.landing_coalition == 0
+    vm.execute("dirty_state=false; field.side=1; step(41)")
+    assert state(vm)["landing_coalition"] == 1
+    assert vm.globals().dirty_state is True
+    vm.execute("plane.airborne=true; step(42)")
+    assert state(vm)["landing_coalition"] is None
+
+
 def test_unrelated_weapon_events_do_not_sample_aircraft(vm: Any) -> None:
     vm.execute("""
         plane.life=40; now=5
