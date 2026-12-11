@@ -320,6 +320,104 @@ def test_confirmed_off_field_return_uses_actual_position_and_deduplicates(
     assert maintenance.damaged_count(world.sq) == 1
 
 
+@pytest.mark.parametrize("coalition", [None, 0, 2])
+def test_confirmed_neutral_or_friendly_airfield_return_overrides_proximity(
+    world: Any, coalition: int | None
+) -> None:
+    from dcs.terrain import Kola
+
+    terrain = Kola()
+    airport = terrain.airports["Kemi Tornio"]
+    world.game.theater.terrain = terrain
+    world.base.position = SimpleNamespace(
+        x=airport.position.x + 100000, y=airport.position.y
+    )
+    world.enemy.position = airport.position
+    entry = dict(
+        health=0.125,
+        recovered=True,
+        x=airport.position.x,
+        z=airport.position.y,
+        landing_place=airport.id,
+        landing_name=airport.name,
+        landing_coalition=coalition,
+    )
+    debrief = _debrief(world, entry)
+    maintenance.commit_reports(world.game, debrief)
+    assert world.sq.owned_aircraft == 6
+    assert maintenance.damaged_count(world.sq) == 1
+    assert world.sq.aircraft_repairs[0].health == 0.125
+
+
+@pytest.mark.parametrize("captured", [False, True])
+def test_confirmed_enemy_airfield_return_is_not_recovered(
+    world: Any, captured: bool
+) -> None:
+    from dcs.terrain import Kola
+
+    terrain = Kola()
+    airport = terrain.airports["Kemi Tornio"]
+    world.game.theater.terrain = terrain
+    # Even though the landing position is closer to our campaign base.
+    world.base.position = airport.position
+    if captured:
+        world.enemy.dcs_airport = airport
+    debrief = _debrief(
+        world,
+        dict(
+            health=0.125,
+            recovered=True,
+            x=airport.position.x,
+            z=airport.position.y,
+            landing_place=airport.id,
+            landing_name=airport.name,
+            landing_coalition=0 if captured else 1,
+        ),
+    )
+    maintenance.commit_reports(world.game, debrief)
+    assert world.sq.owned_aircraft == 5
+    assert maintenance.damaged_count(world.sq) == 0
+    assert debrief.aircraft_writeoffs[0].reason == "landed at an enemy airfield"
+
+
+@pytest.mark.parametrize("invalid", [True, False, -1, 3, 0.5, "0"])
+def test_invalid_landing_coalitions_are_not_trusted(invalid: Any) -> None:
+    report = maintenance.parse_reports([dict(unit="one", landing_coalition=invalid)])[
+        "one"
+    ]
+    assert report.landing_coalition is None
+
+
+@pytest.mark.parametrize("invalid", ["name", "id", "position"])
+def test_neutral_airfield_recovery_requires_matching_landing_evidence(
+    world: Any, invalid: str
+) -> None:
+    from dcs.terrain import Kola
+
+    terrain = Kola()
+    airport = terrain.airports["Kemi Tornio"]
+    world.game.theater.terrain = terrain
+    entry: dict[str, Any] = dict(
+        health=0.125,
+        recovered=True,
+        x=airport.position.x,
+        z=airport.position.y,
+        landing_place=airport.id,
+        landing_name=airport.name,
+        landing_coalition=0,
+    )
+    if invalid == "name":
+        entry["landing_name"] = "Unknown field"
+    elif invalid == "id":
+        entry["landing_place"] = 9999
+    else:
+        entry["x"] += 20000
+    world.enemy.position = SimpleNamespace(x=entry["x"], y=entry["z"])
+    maintenance.commit_reports(world.game, _debrief(world, entry))
+    assert maintenance.damaged_count(world.sq) == 0
+    assert world.sq.owned_aircraft == 5
+
+
 @pytest.mark.parametrize("side", [Player.BLUE, Player.RED])
 @pytest.mark.parametrize("ignore_crashes", [False, True])
 @pytest.mark.parametrize("pilot_alive", [False, True])

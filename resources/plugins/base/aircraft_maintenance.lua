@@ -27,6 +27,7 @@ function M.sample(name, object)
     if not state or not object or read(object, "isExist") ~= true then return end
     if state.player_left and state.recovered then return end
     local oldHealth, oldAir, oldRecovered = state.health, state.in_air, state.recovered
+    local oldCoalition = state.landing_coalition
     local now = timer.getTime()
     local life, maximum = read(object, "getLife"), read(object, "getLife0")
     local health
@@ -51,6 +52,7 @@ function M.sample(name, object)
         state.ground_since, state.stopped_since = nil, nil
         state.recovered = false
         state.landing_time, state.landing_place, state.landing_name = nil, nil, nil
+        state.landing_coalition = nil
     elseif inAir == false and state.was_airborne then
         if previous == true then state.ground_since = now end
     end
@@ -64,6 +66,10 @@ function M.sample(name, object)
         speed = math.sqrt(velocity.x^2 + velocity.y^2 + velocity.z^2)
         local place = M.places[name]
         if place then
+            if state.landing_time then
+                local side = read(place.object, "getCoalition")
+                if side ~= nil then state.landing_coalition = side end
+            end
             local reference = read(place.object, "getPoint")
             if reference and place.point and now > place.time then
                 local dt = now - place.time
@@ -87,7 +93,8 @@ function M.sample(name, object)
             and not state.ejected and not state.killed then
         state.recovered = true
     end
-    if oldHealth ~= state.health or oldAir ~= state.in_air or oldRecovered ~= state.recovered then
+    if oldHealth ~= state.health or oldAir ~= state.in_air or oldRecovered ~= state.recovered
+            or oldCoalition ~= state.landing_coalition then
         dirty_state = true
     end
 end
@@ -141,6 +148,7 @@ function M:onEvent(event)
         state.landing_time = now
         state.landing_place = read(event.place, "getID")
         state.landing_name = read(event.place, "getName")
+        state.landing_coalition = read(event.place, "getCoalition")
         M.places[name] = {object = event.place, time = timer.getTime(),
             point = read(event.place, "getPoint")}
     elseif id == world.event.S_EVENT_HIT then
