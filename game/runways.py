@@ -127,6 +127,9 @@ class RunwayData:
             if beacon.beacon_type is BeaconType.BEACON_TYPE_ILS_GLIDESLOPE:
                 ils = beacon.frequency
 
+        if ils is None:
+            ils = cls._unlinked_ils(theater, airport, runway)
+
         return cls(
             airfield_name=airport.name,
             runway_heading=Heading(runway.heading),
@@ -136,6 +139,61 @@ class RunwayData:
             tacan_callsign=tacan_callsign,
             ils=ils,
         )
+
+    @classmethod
+    def _unlinked_ils(
+        cls, theater: ConflictTheater, airport: Airport, runway: RunwayApproach
+    ) -> Optional[RadioFrequency]:
+        """Recover an ILS when pydcs omits its runway links."""
+        beacons = list(Beacons.for_airport(theater, airport.id))
+        assigned_frequencies = {
+            aid.hertz
+            for strip in airport.runways
+            for approach in (strip.main, strip.opposite)
+            for link in approach.beacons
+            if (aid := cls._get_beacon(link.id, theater)) is not None
+            and aid.beacon_type is BeaconType.BEACON_TYPE_ILS_GLIDESLOPE
+        }
+        frequencies = set()
+        for beacon in beacons:
+            if beacon.beacon_type is not BeaconType.BEACON_TYPE_ILS_LOCALIZER:
+                continue
+            x, z, direction = (
+                beacon.position_x,
+                beacon.position_z,
+                beacon.direction,
+            )
+            if x is None or z is None or direction is None or beacon.hertz is None:
+                continue
+            if not 108100000 <= beacon.hertz <= 111950000:
+                continue
+            # Do not duplicate an ILS already linked to another runway end.
+            if beacon.hertz in assigned_frequencies:
+                continue
+            if not all(math.isfinite(value) for value in (x, z, direction)):
+                continue
+            if Point(x, z, theater.terrain).distance_to_point(airport.position) > 10000:
+                continue
+            # A localizer's beam faces arriving aircraft, opposite their course.
+            course = (direction + 180) % 360
+            approaches = [
+                approach
+                for strip in airport.runways
+                for approach in (strip.main, strip.opposite)
+                if abs((approach.heading - course + 180) % 360 - 180) <= 30
+            ]
+            # Headings alone cannot distinguish parallel runways.
+            if len(approaches) != 1 or approaches[0].name != runway.name:
+                continue
+            if any(
+                aid.beacon_type is BeaconType.BEACON_TYPE_ILS_GLIDESLOPE
+                and aid.hertz == beacon.hertz
+                for aid in beacons
+            ):
+                frequencies.add(beacon.hertz)
+        if len(frequencies) == 1:
+            return RadioFrequency(frequencies.pop())
+        return None
 
     @staticmethod
     def _get_beacon(beacon_id: str, theater: ConflictTheater) -> Optional[Beacon]:

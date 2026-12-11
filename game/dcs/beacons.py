@@ -170,5 +170,12 @@ class Beacons:
         yield from cls._dict_for_theater(theater).values()
 
     @classmethod
+    def for_airport(cls, theater: ConflictTheater, airport_id: int) -> Iterator[Beacon]:
+        prefix = f"airfield{airport_id}_"
+        for beacon_id, beacon in cls._dict_for_theater(theater).items():
+            if beacon_id.startswith(prefix):
+                yield beacon
+
+    @classmethod
     def with_id(cls, beacon_id: str, theater: ConflictTheater) -> Beacon:
         return cls._dict_for_theater(theater)[beacon_id]
