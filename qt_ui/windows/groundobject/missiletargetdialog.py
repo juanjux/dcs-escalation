@@ -51,10 +51,12 @@ class MissileTargetDialog(QDialog):
         column.addWidget(ranges)
         self.target = SearchableComboBox()
         self.target.addItem("GPS position", None)
-        for target in options["targets"]:
-            suffix = "" if target["in_range"] else " — outside missile range"
+        for target in sorted(
+            (target for target in options["targets"] if target["in_range"]),
+            key=lambda target: target["distance_m"],
+        ):
             self.target.addItem(
-                f"{target['name']} · {target['distance_m'] / 1000:.1f} km{suffix}",
+                f"{target['name']} · {target['distance_m'] / 1000:.1f} km",
                 target["id"],
             )
         column.addWidget(self.target)
