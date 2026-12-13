@@ -114,6 +114,7 @@ do
         debug=c.debug,expiryBudget=c.expiryBudget,onFire=function(groupName,unitName,point)
           local nav=api.detectors and api.detectors.afacNavigation
           if nav then nav:fire(groupName,unitName,point)end
+          if api.detectors then api.detectors:observeFire(groupName,unitName,point)end
         end}))
       api.detectors=RealisticCAS.startDetection(api.fog,{targets=r.targets,observers=r.observers,
         knownTargets=c.afacEnabled and r.afacKnownTargets or nil,
