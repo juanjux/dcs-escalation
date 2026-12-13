@@ -432,7 +432,8 @@ g:getController():setCommand({id='SwitchWaypoint',
       -- Replace it explicitly; the complete original recovery suffix stays intact.
       if plan.waiting then controller:setCommand({id='SetUnlimitedFuel',params={value=false}})end
       controller:setTask({id='Mission',params={airborne=true,route={points=points}}})
-      r.applied=true;r.plan=plan
+      r.applied=true;r.plan=plan;r.climbReadySince=nil
+      if plan.reserveClimb then r.stationSafetyReserve=true end
       Search.resetLap(name)
       env.info(string.format('REALISTIC_CAS_AFAC_NAV|PLAN|%s|revision=%d|altitude=%.0f|points=%d',
         name,r.revision,plan.altitude,#plan.path))
@@ -542,6 +543,14 @@ g:getController():setCommand({id='SwitchWaypoint',
         depart(name,r,controller,bingo and 'BINGO fuel' or 'station complete',false);return
       end
       local p=source:getPoint()
+      local memberPoints={}
+      for _,id in ipairs(r.names) do
+        local u=live(id)
+        if u and u:inAir() then
+          local q=u:getPoint()
+          if S.vector(q) then memberPoints[#memberPoints+1]=q end
+        end
+      end
       local state=RealisticCAS.afacNavigation[name]
       local n=m.navigation
       if start and not Search.lapComplete(name) then
@@ -567,10 +576,15 @@ g:getController():setCommand({id='SwitchWaypoint',
       -- The patrol replans less often. Check the active marking route on each
       -- update so a moved ring also interrupts it when the threat count is unchanged.
       if mark and not mark.interrupted and r.applied and r.plan.markOrbit==mark.observer and
-        state and state.active and not state.finished and (not knownThreats or
-          A.markOrbitThreatened(p,footprint,knownThreats,r.plan,state.nextPoint)) then
-        mark.interrupted=true
-        r.nextPlan=nil
+        state and state.active and not state.finished then
+        local threatened=not knownThreats
+        if knownThreats then
+          for _,q in ipairs(memberPoints)do
+            if A.markOrbitThreatened(q,footprint,knownThreats,r.plan,state.nextPoint,
+              r.stationSafetyReserve and 500 or nil)then threatened=true;break end
+          end
+        end
+        if threatened then mark.interrupted=true;r.nextPlan=nil end
       end
       if not knownThreats then
         if r.nextWait and timer.getTime()<r.nextWait then return end
@@ -591,20 +605,35 @@ g:getController():setCommand({id='SwitchWaypoint',
       local input={source=p,zone=m.zone,points=n.points,altitude=altitude,
         searchPath=n.searchPath,patrolAltType=n.altType,checkEntry=not start or r.applied,
         maxAltitude=maxAltitude,footprint=footprint,threats=knownThreats,clearance=150,
+        altitudeReserve=r.stationSafetyReserve,
         directOnly=n.exitWaypoint==3,
         holdPoint=r.plan and r.plan.point,
         approach=not start,height=function(q)return land.getHeight({x=q.x,y=q.z})end}
       if r.plan and r.plan.escape and state and state.active and not state.finished and
         (state.nextPoint<2 or r.measuredSpeed>n.speed*1.2)then
         local egressInput=recoveryInput(r,p,n.exitWaypoint)
+        if egressInput then
+          egressInput.members=memberPoints
+          egressInput.safetyMargin=r.stationSafetyReserve and 500 or nil
+        end
         if egressInput and A.recoverySafe(egressInput,{{x=r.plan.point.x,y=r.plan.point.z,
-          alt=r.plan.altitude,alt_type='BARO',type='Turning Point'}},1,1,true)then return end
+          alt=r.plan.altitude,alt_type='BARO',type='Turning Point'}},1,1,true) and
+          A.escapePathSafe(egressInput,r.plan.point) then return end
       end
-      if not A.clear(p,knownThreats,1000+footprint)then
+      local threatened=false
+      for _,q in ipairs(memberPoints)do
+        if not A.clear(q,knownThreats,1000+footprint,r.stationSafetyReserve and 500 or nil)then
+          threatened=true;break
+        end
+      end
+      if threatened then
         local egressInput=recoveryInput(r,p,n.exitWaypoint)or input
+        egressInput.safetyMargin=r.stationSafetyReserve and 500 or nil
+        egressInput.members=memberPoints
         if r.plan and r.plan.escape and state and state.active and
           A.recoverySafe(egressInput,{{x=r.plan.point.x,y=r.plan.point.z,alt=r.plan.altitude,
-            alt_type='BARO',type='Turning Point'}},1,1,true)then return end
+            alt_type='BARO',type='Turning Point'}},1,1,true) and
+          A.escapePathSafe(egressInput,r.plan.point) then return end
         local escape=A.escape(egressInput)
         if escape then
           -- Emergency egress may leave the assigned station zone. Do not spend
@@ -612,6 +641,12 @@ g:getController():setCommand({id='SwitchWaypoint',
           escape.approach=true
           push(name,r,controller,p,escape)
           notice(name,r,'escaping a known air-defence envelope immediately.')
+          return
+        end
+        if A.clear(p,knownThreats,1000+footprint,r.stationSafetyReserve and 500 or nil)then
+          -- Do not replace the group task with a route validated only for the
+          -- leader while another member is threatened. Retry with fresh positions.
+          notice(name,r,'no safe common escape route for all aircraft; rechecking.')
           return
         end
       end
@@ -634,8 +669,32 @@ g:getController():setCommand({id='SwitchWaypoint',
         input.checkLowEntry=p.y<altitude-100
         r.climbingFromCloud=input.checkLowEntry
       end
+      if r.applied and r.plan.reserveClimb and state and state.active and not state.finished then
+        local hazard,needed,unknown=A.requirement(input)
+        local floor=math.max(r.plan.climbFloor or needed,needed)
+        if (hazard or #knownThreats>0) and not unknown and floor<=r.plan.altitude and
+          A.safePlan(input,r.plan,state.nextPoint) then
+          local threshold=math.min(r.plan.altitude,floor+100)
+          local stable,airborne=true,0
+          for _,id in ipairs(r.names) do
+            local u=live(id)
+            if u and u:inAir() then
+              airborne=airborne+1
+              local q,v=u:getPoint(),u:getVelocity()
+              if not q or not S.finite(q.y) or not S.vector(v) or
+                q.y<threshold or v.y< -1 then stable=false;break end
+            end
+          end
+          if airborne==0 then stable=false end
+          if stable then r.climbReadySince=r.climbReadySince or timer.getTime()
+          else r.climbReadySince=nil end
+          if not stable or timer.getTime()-r.climbReadySince<10 then return end
+        else
+          r.climbReadySince=nil
+        end
+      end
       if r.applied and not lowPatrol and not r.plan.waiting and not r.plan.markOrbit and state and state.active and not state.finished and
-        p.y<r.plan.altitude-100 and A.requirement(input) and A.safePlan(input,r.plan,state.nextPoint) then
+        not r.plan.reserveClimb and p.y<r.plan.altitude-100 and A.requirement(input) and A.safePlan(input,r.plan,state.nextPoint) then
         if not start and not r.plan.approach and RealisticCAS.AFACSearch.inside(p,m.zone) then
           RealisticCAS.afacStations=RealisticCAS.afacStations or {};RealisticCAS.afacStations[name]=timer.getTime()
         end
@@ -647,7 +706,7 @@ g:getController():setCommand({id='SwitchWaypoint',
         waitForArea(name,r,controller,p,plan.reason..(why and ' ('..why..')' or ''))
       elseif plan.mode=='original' then
         if r.applied then
-          if release(name,r,controller) then notice(name,r,'resuming assigned search route.') end
+          if release(name,r,controller) then r.stationSafetyReserve=nil;notice(name,r,'resuming assigned search route.') end
         end
       else
         if not start and not plan.approach and RealisticCAS.AFACSearch.inside(p,m.zone) then
@@ -694,7 +753,7 @@ g:getController():setCommand({id='SwitchWaypoint',
       if state and state.waiting then return false,'assigned area blocked; waiting safely' end
       local list=relevant(r.side,p,r.meta)
       if not list then return false,'too many known threats' end
-      local safe,t=A.clear(p,list,1000)
+      local safe,t=A.clear(p,list,1000,r.stationSafetyReserve and 500 or nil)
       return safe,t and t.typeName or nil
     end
     function api:observe(target)

@@ -11,16 +11,16 @@ do
     local t=length>0 and math.max(0,math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/length)) or 0
     return distance({x=a.x+t*dx,z=a.z+t*dz},p)
   end
-  local function below(alt,t) return not t.ceiling or alt<=t.point.y+t.ceiling+300 end
-  function A.clear(p,threats,padding)
+  local function below(alt,t,margin) return not t.ceiling or alt<=t.point.y+t.ceiling+(margin or 300) end
+  function A.clear(p,threats,padding,margin)
     for _,t in ipairs(threats) do
-      if below(p.y,t) and distance(p,t.point)<=t.radius+(padding or 1000) then return false,t end
+      if below(p.y,t,margin) and distance(p,t.point)<=t.radius+(padding or 1000) then return false,t end
     end
     return true
   end
-  function A.leg(a,b,alt,threats,escape,padding)
+  function A.leg(a,b,alt,threats,escape,padding,margin)
     for _,t in ipairs(threats) do
-      if below(alt,t) then
+      if below(alt,t,margin) then
         local radius=t.radius+(padding or 1000)
         local closest=segmentDistance(a,b,t.point)
         if closest<=radius then
@@ -34,10 +34,10 @@ do
     end
     return true
   end
-  function A.orbit(p,alt,zone,threats,radius)
+  function A.orbit(p,alt,zone,threats,radius,margin)
     local inner={radius=zone.radius-radius,points=zone.points}
     return inner.radius>0 and RealisticCAS.AFACSearch.inside(p,inner) and
-      A.clear({x=p.x,y=alt,z=p.z},threats,1000+radius)
+      A.clear({x=p.x,y=alt,z=p.z},threats,1000+radius,margin)
   end
   local function terrainSafe(input,a,b,altitude)
     local minimum=math.min(input.source.y,altitude)
@@ -75,7 +75,8 @@ do
   end
   function A.patrolEntrySafe(input,point,altitude)
     local minimum=math.min(input.source.y,altitude)
-    return A.leg(input.source,point,minimum,input.threats,false,1000+input.footprint) and
+    return A.leg(input.source,point,minimum,input.threats,false,1000+input.footprint,
+      input.altitudeReserve and 500 or nil) and
       terrainSafe(input,input.source,point,altitude)
   end
   function A.cloudPatrolSafe(input,plan,nextPoint)
@@ -126,33 +127,35 @@ do
   -- against current knowledge. A new threat or lower altitude cap invalidates it.
   function A.safePlan(input,plan,nextPoint)
     local altitude=math.min(input.source.y,plan.altitude)
+    local margin=input.altitudeReserve and 500 or nil
     if plan.altitude>input.maxAltitude then return false end
-    if plan.approach then
-      if not input.approach or not A.clear({x=plan.point.x,y=altitude,z=plan.point.z},
-        input.threats,1000+input.footprint) then return false end
-    elseif not A.orbit(plan.point,altitude,input.zone,input.threats,input.footprint) then return false end
+    if plan.approach or plan.climb then
+      if (plan.approach and not input.approach) or not A.clear({x=plan.point.x,y=altitude,z=plan.point.z},
+        input.threats,1000+input.footprint,margin) then return false end
+    elseif not A.orbit(plan.point,altitude,input.zone,input.threats,input.footprint,margin) then return false end
     if not orbitTerrainSafe(input,plan.point,plan.altitude) then return false end
     local last=input.source
     for i=nextPoint or 1,#plan.path do
       local p=plan.path[i]
-      if not A.leg(last,p,altitude,input.threats,last==input.source) or
+      if not A.leg(last,p,altitude,input.threats,last==input.source,nil,margin) or
         (not input.approach and not RealisticCAS.AFACSearch.inside(p,input.zone)) or
         not terrainSafe(input,last,p,plan.altitude) then return false end
       last=p
     end
-    return A.leg(last,plan.point,altitude,input.threats,last==input.source) and
+    return A.leg(last,plan.point,altitude,input.threats,last==input.source,nil,margin) and
       terrainSafe(input,last,plan.point,plan.altitude)
   end
-  function A.markOrbitThreatened(source,footprint,threats,plan,nextPoint)
+  function A.markOrbitThreatened(source,footprint,threats,plan,nextPoint,margin)
     local altitude=math.min(source.y,plan.altitude)
     local padding=1000+footprint
-    return not A.clear(source,threats,padding) or
-      not A.clear({x=plan.point.x,y=altitude,z=plan.point.z},threats,padding) or
-      (nextPoint<=#plan.path and not A.leg(source,plan.path[nextPoint],altitude,threats,false,padding))
+    return not A.clear(source,threats,padding,margin) or
+      not A.clear({x=plan.point.x,y=altitude,z=plan.point.z},threats,padding,margin) or
+      (nextPoint<=#plan.path and not A.leg(source,plan.path[nextPoint],altitude,threats,false,padding,margin))
   end
   function A.markOrbitSafe(input,plan,target,nextPoint,canObserve)
     if distance(plan.point,target)>input.footprint/2 or
-      not A.orbit(plan.point,math.min(input.source.y,plan.altitude),input.zone,input.threats,input.footprint) or
+      not A.orbit(plan.point,math.min(input.source.y,plan.altitude),input.zone,input.threats,input.footprint,
+        input.altitudeReserve and 500 or nil) or
       not orbitTerrainSafe(input,plan.point,plan.altitude) then return false end
     if nextPoint<=#plan.path and not A.patrolEntrySafe(input,plan.path[nextPoint],plan.altitude) then return false end
     for i=0,7 do
@@ -207,10 +210,13 @@ do
     local center={x=(input.points[1].x+input.points[2].x)/2,
       z=(input.points[1].z+input.points[2].z)/2}
     local footprint=input.footprint
+    local margin=input.altitudeReserve and 500 or nil
     local hazardous,needed,unknown=A.requirement(input)
     if not hazardous then return {mode='original'} end
     local altitude=math.min(nominal,input.maxAltitude)
-    if not unknown and needed<=input.maxAltitude then altitude=needed end
+    if not unknown and needed<=input.maxAltitude then
+      altitude=math.min(input.maxAltitude,needed+(input.altitudeReserve and needed>nominal and 500 or 0))
+    end
     if altitude>input.maxAltitude then return {mode='abort',reason='cloud or aircraft altitude limit'} end
     local hold=input.holdPoint or {x=source.x,z=source.z}
     local candidates={center,input.points[1],input.points[2],hold}
@@ -234,17 +240,17 @@ do
     end
     local best,cost
     for _,p in ipairs(candidates) do
-      if A.orbit(p,math.min(source.y,altitude),zone,threats,footprint) and
+      if A.orbit(p,math.min(source.y,altitude),zone,threats,footprint,margin) and
         input.height(p)+input.clearance<=altitude and orbitTerrainSafe(input,p,altitude) then
         local path
         local flightAlt=math.min(source.y,altitude)
-        if A.leg(source,p,flightAlt,threats,true) then path={p}
+        if A.leg(source,p,flightAlt,threats,true,nil,margin) then path={p}
         elseif not input.directOnly then
           -- Before station arrival, a transit corner may lie outside the patrol
           -- zone. The final orbit and all on-station detours stay inside it.
           for _,corner in ipairs(candidates) do
             if (input.approach or RealisticCAS.AFACSearch.inside(corner,zone)) and
-              A.leg(source,corner,flightAlt,threats,true) and A.leg(corner,p,flightAlt,threats,false) then
+              A.leg(source,corner,flightAlt,threats,true,nil,margin) and A.leg(corner,p,flightAlt,threats,false,nil,margin) then
               if not path or distance(source,corner)+distance(corner,p)<distance(source,path[1])+distance(path[1],p) then
                 path={corner,p}
               end
@@ -265,11 +271,16 @@ do
       end
     end
     if best then return best end
-    if input.approach and altitude>source.y+100 and
+    if (input.approach or RealisticCAS.AFACSearch.inside(hold,zone)) and altitude>source.y+100 and
       A.clear({x=hold.x,y=source.y,z=hold.z},threats,1000+footprint) and
-      A.leg(source,hold,source.y,threats,true) and terrainSafe(input,source,hold,altitude) and
+      A.leg(source,hold,source.y,threats,true,1000+footprint) and terrainSafe(input,source,hold,altitude) and
       orbitTerrainSafe(input,hold,altitude) then
-      return {mode='avoid',point=hold,altitude=altitude,path={hold},approach=true}
+      if not input.approach and not unknown and needed>nominal then
+        altitude=math.min(input.maxAltitude,needed+500)
+      end
+      return {mode='avoid',point=hold,altitude=altitude,path={hold},
+        approach=input.approach,climb=not input.approach,climbFloor=needed,
+        reserveClimb=not input.approach and not unknown and needed>nominal}
     end
     return {mode='abort',reason='no safe orbit and approach inside assigned zone'}
   end
@@ -307,13 +318,28 @@ do
     end
     return out
   end
+  function A.escapePathSafe(input,point)
+    local threats=travelThreats(input)
+    local members=input.members or {input.source}
+    for _,member in ipairs(members)do
+      local memberInput={source=member,height=input.height,clearance=input.clearance,footprint=input.footprint}
+      if not A.leg(member,point,math.min(member.y,input.source.y),threats,true,nil,input.safetyMargin) or
+        not terrainSafe(memberInput,member,point,input.source.y) then return false end
+    end
+    return true
+  end
   function A.escape(input)
     local threats=travelThreats(input)
-    if A.clear(input.source,threats,1000) then return nil end
+    local members=input.members or {input.source}
+    local unsafe=false
+    for _,p in ipairs(members)do
+      if not A.clear(p,threats,1000,input.safetyMargin) then unsafe=true;break end
+    end
+    if not unsafe then return nil end
     local best,cost
     for _,p in ipairs(travelCandidates(input,threats))do
       local d=distance(input.source,p)
-      if (not cost or d<cost) and A.leg(input.source,p,input.source.y,threats,true) and
+      if (not cost or d<cost) and A.escapePathSafe(input,p) and
         terrainSafe(input,input.source,p,input.source.y) and orbitTerrainSafe(input,p,input.source.y) then
         best,cost=p,d
       end
