@@ -9,7 +9,7 @@ import MapButtonHover from "../maphover/MapButtonHover";
 import LeafletRuler from "../ruler/Ruler";
 import GroundDestinationMode from "../grounddestination/GroundDestinationMap";
 import "./LiberationMap.css";
-import { Map } from "leaflet";
+import { LatLngTuple, Map } from "leaflet";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MapContainer, ScaleControl } from "react-leaflet";
 
@@ -18,13 +18,15 @@ export default function LiberationMap() {
   const mapCenter = useAppSelector(selectMapCenter);
   const wantedZoom = useAppSelector(selectMapZoom);
   const [selecting, setSelecting] = useState(false);
-  const [groundDestination, setGroundDestination] = useState(false);
+  const [groundDestination, setGroundDestination] = useState<
+    boolean | LatLngTuple[][]
+  >(false);
   const selectingRef = useRef(false);
   const selectionChanged = useCallback(
-    (active: boolean, mode?: "ground" | "missile") => {
+    (active: boolean, mode?: "ground" | "missile", mask?: LatLngTuple[][]) => {
       selectingRef.current = active;
       setSelecting(active);
-      setGroundDestination(active && mode === "ground");
+      setGroundDestination(active && mode === "ground" && (mask ?? true));
     },
     [],
   );

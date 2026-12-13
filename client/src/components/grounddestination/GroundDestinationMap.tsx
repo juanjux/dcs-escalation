@@ -7,7 +7,7 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
-import { DomEvent, LatLngLiteral } from "leaflet";
+import { DomEvent, LatLngLiteral, LatLngTuple } from "leaflet";
 import {
   bridgeCall,
   DestinationBridge,
@@ -22,6 +22,7 @@ interface Origin {
   origin: LatLngLiteral;
   name: string;
   mode?: "missile";
+  movement_mask?: LatLngTuple[][];
   min_range_m?: number;
   max_range_m?: number;
   snap_targets?: SnapTarget[];
@@ -312,7 +313,11 @@ export function DestinationInteraction({
 export default function GroundDestinationMode({
   onActiveChange,
 }: {
-  onActiveChange: (active: boolean, mode?: "ground" | "missile") => void;
+  onActiveChange: (
+    active: boolean,
+    mode?: "ground" | "missile",
+    mask?: LatLngTuple[][],
+  ) => void;
 }) {
   const [ready, setReady] = useState<{
     id: string;
@@ -336,7 +341,7 @@ export default function GroundDestinationMode({
         );
         if (active && current === session) {
           setReady({ ...session, origin });
-          onActiveChange(true, origin.mode ?? "ground");
+          onActiveChange(true, origin.mode ?? "ground", origin.movement_mask);
         }
       } catch (error) {
         if (active && current === session) {

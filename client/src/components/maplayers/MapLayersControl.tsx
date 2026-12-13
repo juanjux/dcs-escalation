@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { useMap } from "react-leaflet";
+import { Polygon, useMap } from "react-leaflet";
 import { BasemapLayer } from "react-esri-leaflet";
 import L from "leaflet";
 
@@ -366,7 +366,7 @@ function loadPersisted(): {
 
 export default function MapLayersControl({
   groundDestination = false,
-}: { groundDestination?: boolean } = {}) {
+}: { groundDestination?: boolean | L.LatLngTuple[][] } = {}) {
   const map = useMap();
   const dispatch = useAppDispatch();
   const [portalEl, setPortalEl] = useState<HTMLElement | null>(null);
@@ -565,11 +565,29 @@ export default function MapLayersControl({
       <BasemapLayer key={baseName} name={baseName} />
       {/* Outside the toggles on purpose: see SelectedFlightPlanLayer. */}
       <SelectedFlightPlanLayer />
-      {ALL_IDS.map((id) =>
-        visible[id] || (groundDestination && id === "exclusionZones") ? (
+      {ALL_IDS.map((id) => {
+        if (Array.isArray(groundDestination)) {
+          if (id === "inclusionZones" || id === "seaZones") return null;
+          if (id === "exclusionZones") {
+            return (
+              <Polygon
+                key={id}
+                positions={groundDestination}
+                interactive={false}
+                pathOptions={{
+                  stroke: false,
+                  fillColor: "#303030",
+                  fillOpacity: 0.6,
+                  fillRule: "evenodd",
+                }}
+              />
+            );
+          }
+        }
+        return visible[id] || (groundDestination && id === "exclusionZones") ? (
           <Fragment key={id}>{OVERLAYS[id].node}</Fragment>
-        ) : null
-      )}
+        ) : null;
+      })}
       {portalEl && createPortal(panel, portalEl)}
     </>
   );

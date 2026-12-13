@@ -27,6 +27,7 @@ from game.groundmovement.orders import (
 from game.groundmovement.planning import movement_destination
 from game.groundmovement.routing import CampaignGroundRouter
 from game.groundmovement.settings import distance_per_turn, enabled
+from game.groundmovement.terrain import movement_landmap
 from game.point_with_heading import PointWithHeading
 from game.theater.player import Player
 from game.theater.presetlocation import PresetLocation
@@ -72,7 +73,7 @@ def formation(
     game: Game, center: GroundPosition, count: int
 ) -> tuple[GroundPosition, ...]:
     """Place separated vehicles near the marker, on mapped, non-excluded land."""
-    landmap = game.theater.landmap
+    landmap = movement_landmap(game.theater)
     if landmap is None:
         raise ValueError("Reserve groups need land and exclusion-zone data")
     search_radius = math.hypot(600, 600) + 15

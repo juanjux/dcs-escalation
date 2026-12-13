@@ -9,12 +9,16 @@ from typing import Any, Callable, TYPE_CHECKING
 
 from dcs import Point
 from dcs.mapping import LatLng
+import numpy as np
+from pyproj import Transformer
+import shapely
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QDialog, QWidget
 from shiboken6 import isValid
 
 from game.groundmovement.orders import GroundPosition
+from game.groundmovement.terrain import movement_landmap
 
 if TYPE_CHECKING:
     from game.groundmovement.base import BaseMovementPreview
@@ -61,13 +65,37 @@ class GroundDestinationBridge(QObject):
     @Slot(result=str)
     def initial(self) -> str:
         at = self.origin.latlng()
-        return json.dumps(
-            {
-                "origin": {"lat": at.lat, "lng": at.lng},
-                "name": self.name,
-                **self.details,
-            }
-        )
+        data = {
+            "origin": {"lat": at.lat, "lng": at.lng},
+            "name": self.name,
+            **self.details,
+        }
+        theater = self.game.theater
+        if self.details.get("mode") != "missile":
+            mask = movement_landmap(theater)
+            if mask is not None and mask is not theater.landmap:
+                # Only send the detailed geometry while picking. Leaflet's
+                # even-odd fill leaves land clear and shades water and ice.
+                rings = shapely.get_rings(shapely.get_parts(mask.inclusion_zones))
+                xy, indices = shapely.get_coordinates(rings, return_index=True)
+                project = Transformer.from_crs(
+                    theater.terrain.projection_parameters.to_crs(), "EPSG:4326"
+                )
+                lat, lng = project.transform(xy[:, 0], xy[:, 1])
+                coordinates = np.column_stack((lat, lng)).round(6)
+                south, west = coordinates.min(axis=0) - 0.1
+                north, east = coordinates.max(axis=0) + 0.1
+                outer = [[south, west], [north, west], [north, east], [south, east]]
+                data["movement_mask"] = [
+                    outer,
+                    *(
+                        ring.tolist()
+                        for ring in np.split(
+                            coordinates, np.flatnonzero(np.diff(indices)) + 1
+                        )
+                    ),
+                ]
+        return json.dumps(data, separators=(",", ":"))
 
     def evaluate(self, lat: float, lng: float) -> dict[str, object]:
         if self.closed:
