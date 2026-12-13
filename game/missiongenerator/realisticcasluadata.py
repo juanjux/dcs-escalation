@@ -12,6 +12,7 @@ from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Any
 
 from dcs.flyingunit import FlyingUnit
+from dcs.task import RunScript
 from game.dcs.afaccapabilities import capabilities_for, smoke_rounds
 from game.dcs.skills import SKILL_LADDER
 from game.ato.afac import station_minutes
@@ -29,7 +30,24 @@ if TYPE_CHECKING:
     from .missiondata import MissionData
 
 
-def engagement_zones(group: Any) -> list[dict[str, float]]:
+def _ground_engagement_task(task: Mapping[str, Any]) -> bool:
+    params = task.get("params", {})
+    if task.get("enabled") is False or not isinstance(params, Mapping):
+        return False
+    if task.get("id") == "ControlledTask":
+        return _ground_engagement_task(params.get("task", {}))
+    if task.get("id") == "ComboTask":
+        return any(
+            _ground_engagement_task(child) for child in params.get("tasks", {}).values()
+        )
+    return task.get("id") in ("EngageTargets", "EngageTargetsInZone") and (
+        "Ground" in params.get("value", "") or params.get("value") == "All"
+    )
+
+
+def engagement_zones(
+    group: Any, *, ground_only: bool = False
+) -> list[dict[str, float]]:
     """Export the actual native engagement limits assigned to a flight."""
     zones: list[dict[str, float]] = []
 
@@ -41,6 +59,8 @@ def engagement_zones(group: Any) -> list[dict[str, float]]:
             child = params.get("task")
             if isinstance(child, Mapping):
                 collect(child)
+        elif ground_only and not _ground_engagement_task(task):
+            return
         elif task.get("id") == "EngageTargetsInZone":
             x, z, radius = params.get("x"), params.get("y"), params.get("zoneRadius")
             if (
@@ -68,6 +88,84 @@ def engagement_zones(group: Any) -> list[dict[str, float]]:
     return zones
 
 
+def configure_cas_priority(mission: Any, mission_data: Any) -> None:
+    """Record native CAS limits and waypoint progress before IMAC captures routes."""
+    flights = {
+        getattr(f, "group_name", ""): f
+        for f in mission_data.flights
+        if f.flight_type.value in ("CAS", "Armed Recon")
+    }
+    for coalition in mission.coalition.values():
+        for country in coalition.countries.values():
+            for group in country.plane_group + country.helicopter_group:
+                flight = flights.get(group.name)
+                if flight is None or hasattr(group, "_realistic_cas_priority"):
+                    continue
+                if any(unit.is_human() for unit in group.units):
+                    continue
+                zones = engagement_zones(group, ground_only=True)
+                if not zones:
+                    continue
+                start = None
+                end = len(group.points)
+                end_time = None
+                for index, point in enumerate(group.points, 1):
+                    for task in point.tasks:
+                        data = task.dict()
+                        if _ground_engagement_task(data):
+                            start = start or index
+                        params = data.get("params", {})
+                        timed_ground_task = _ground_engagement_task(data)
+                        timed_orbit = (
+                            start is not None
+                            and params.get("task", {}).get("id") == "Orbit"
+                        )
+                        deadline = params.get("stopCondition", {}).get("time")
+                        if (
+                            (timed_ground_task or timed_orbit)
+                            and type(deadline) in (int, float)
+                            and math.isfinite(deadline)
+                        ):
+                            end_time = (
+                                deadline
+                                if end_time is None
+                                else min(end_time, deadline)
+                            )
+                    if (
+                        start
+                        and index > start
+                        and (
+                            point.name in ("RACETRACK END", "EGRESS", "SPLIT", "ALIGN")
+                            or point.type == "Land"
+                        )
+                    ):
+                        end = min(end, index)
+                if start is None or end <= start:
+                    continue
+                aircraft = getattr(flight, "aircraft_type", None)
+                maximum = getattr(aircraft, "max_fuel", 0) * 2.2046226218
+                reserve = getattr(flight, "bingo_fuel", None)
+                bingo = reserve / maximum if reserve and maximum else 0.25
+                if not math.isfinite(bingo) or not 0 < bingo < 0.8:
+                    bingo = 0.25
+                group._realistic_cas_priority = {
+                    "groupName": group.name,
+                    "startIndex": start,
+                    "endIndex": end,
+                    "endTime": end_time,
+                    "bingo": bingo,
+                    "zones": zones,
+                }
+                for index, point in enumerate(group.points, 1):
+                    point.tasks.insert(
+                        0,
+                        RunScript(
+                            "if RealisticCAS and RealisticCAS.priorityReached then "
+                            f"RealisticCAS.priorityReached({lua_literal(group.name)},{index}) end"
+                        ),
+                    )
+
+
 # Exact, installed pydcs CLSIDs. No substring heuristics that mistake ECM/IRST
 # for a targeting pod. Integrated optics/radar remain in sensors.lua's profiles.
 TARGETING_PODS = frozenset(
@@ -92,6 +190,7 @@ SCRIPT_ORDER = (
     "environment.lua",
     "detection.lua",
     "knowledge.lua",
+    "priority.lua",
     "detectors-dcs.lua",
     "afac-dcs.lua",
     "afac-navigation.lua",
@@ -563,6 +662,11 @@ def collect_registry(
                             observer["role"] = roles[unit.name]
                             if roles[unit.name] in ("CAS", "Armed Recon"):
                                 observer["engagementZones"] = engagement_zones(group)
+                                priority = getattr(
+                                    group, "_realistic_cas_priority", None
+                                )
+                                if priority is not None:
+                                    observer["priority"] = dict(priority)
                             clsids = sorted(
                                 {
                                     v["CLSID"]

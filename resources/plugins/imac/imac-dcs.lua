@@ -333,6 +333,11 @@ do
       if not g or not p or p.player or not p.airborne then return end
       return g:getController(),p
     end
+    local function nativeRootReset(group)
+      if RealisticCAS and RealisticCAS.nativeRootReset then
+        protected('CAS route reset '..group,RealisticCAS.nativeRootReset,group)
+      end
+    end
     function io.order(s,order)
       local controller,p=controllerFor(s)
       if not controller then return false,'not an airborne AI group' end
@@ -357,6 +362,7 @@ do
             params={pattern='Circle',point={x=q.x,y=q.z},altitude=q.y,speed=speed}},
         }
         controller:setTask({id='Mission',params={airborne=true,route={points={waypoint(p.point),finish}}}})
+        nativeRootReset(s.meta.group)
         return true
       elseif order.kind=='intercept' then
         if order.data.missile then
@@ -387,7 +393,7 @@ do
         condition=string.format('return EscalationIMAC.shouldStop(%q,%d)',s.meta.group,order.revision)}}})
       return true
     end
-    local function restoreRoute(controller,p,route,first,plannedSpeed)
+    local function restoreRoute(controller,p,route,first,plannedSpeed,group)
       local points={{x=p.point.x,y=p.point.z,alt=p.point.y,alt_type='BARO',type='Turning Point',
         action='Turning Point',speed=plannedSpeed and route[first].speed or math.max(200,p.speed),
         speed_locked=true,ETA_locked=false,
@@ -399,13 +405,14 @@ do
         points[#points+1]=q
       end
       controller:setTask({id='Mission',params={airborne=true,route={points=points}}})
+      nativeRootReset(group)
     end
     function io.resumeCap(s)
       local controller,p=controllerFor(s)
       if not controller then return true end -- Never overwrite a human takeover.
       local first=s.index<s.meta.recoveryIndex and s.meta.stationStart or s.index+1
       first=math.max(1,math.min(first,#s.meta.route))
-      restoreRoute(controller,p,s.meta.route,first,false)
+      restoreRoute(controller,p,s.meta.route,first,false,s.meta.group)
       return true
     end
     function io.resumeAttack(s)
@@ -415,7 +422,7 @@ do
           local controller,p=controllerFor(s)
           if not controller then return false,'no airborne AI controller' end
           -- The original timestamps no longer fit after an IMAC orbit.
-          restoreRoute(controller,p,route,first,true)
+          restoreRoute(controller,p,route,first,true,s.meta.group)
           return true,'resuming from waypoint '..first..' at planned speeds without locked ETAs'
         end
       end
@@ -452,6 +459,7 @@ do
       end
       if clear and not clear(points) then return false,'air threat on recovery corridor' end
       controller:setTask({id='Mission',params={route={points=points}}})
+      nativeRootReset(s.meta.group)
       return true
     end
     function io.report(entry)

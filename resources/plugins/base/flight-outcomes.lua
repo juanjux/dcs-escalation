@@ -19,6 +19,12 @@ do
     end
 
     function EscalationFlightOutcomes.returning(groupName)
+        if RealisticCAS and RealisticCAS.priorityReturning then
+            local ok, err = pcall(RealisticCAS.priorityReturning, groupName)
+            if not ok and env and env.warning then
+                env.warning('REALISTIC_CAS_PRIORITY|ERROR|returning|' .. tostring(err))
+            end
+        end
         if not next(flights) then return end
         local group = Group.getByName(groupName)
         if not group or not group:isExist() then return end

@@ -13,6 +13,8 @@ from dcs.task import (
     ControlledTask,
     EngageTargets,
     EngageTargetsInZone,
+    OrbitAction,
+    Targets,
     SetInvisibleCommand,
 )
 from dcs.unit import Skill
@@ -73,6 +75,65 @@ class RegistryTests(unittest.TestCase):
         )
         self.air.points[0].tasks[0].enabled = False
         self.assertEqual(EXPORT.engagement_zones(self.air), [{"maxDistance": 12000}])
+
+    def test_priority_limits_and_hooks_follow_native_cas_route(self):
+        self.data.flights[0].flight_type = NS(value="CAS")
+        self.data.flights[0].group_name = self.air.name
+        self.data.flights[0].aircraft_type = NS(max_fuel=5000)
+        self.data.flights[0].bingo_fuel = 3000
+        self.air.points[0].tasks = [
+            EngageTargets(max_distance=10000, targets=[Targets.All.Air])
+        ]
+        ingress = self.air.add_waypoint(Point(100, 100, self.m.terrain), 4000)
+        ingress.add_task(ControlledTask(EngageTargetsInZone(radius=500)))
+        orbit = self.air.add_waypoint(Point(200, 200, self.m.terrain), 4000)
+        task = ControlledTask(OrbitAction())
+        task.stop_after_time(120)
+        orbit.add_task(task)
+        self.air.add_waypoint(
+            Point(300, 300, self.m.terrain), 4000, name="RACETRACK END"
+        )
+        EXPORT.configure_cas_priority(self.m, self.data)
+        meta = next(
+            o["priority"] for o in self.collect()["observers"] if o["category"] == "air"
+        )
+        self.assertEqual(meta["startIndex"], 2)
+        self.assertEqual(meta["endIndex"], 4)
+        self.assertEqual(meta["endTime"], 120)
+        self.assertEqual(meta["zones"], [{"x": 0, "z": 0, "radius": 500}])
+        self.assertAlmostEqual(meta["bingo"], 3000 / (5000 * 2.2046226218))
+        before = [len(point.tasks) for point in self.air.points]
+        EXPORT.configure_cas_priority(self.m, self.data)
+        self.assertEqual(before, [len(point.tasks) for point in self.air.points])
+        for index, point in enumerate(self.air.points, 1):
+            self.assertIn(
+                f",{index})", point.tasks[0].params["action"]["params"]["command"]
+            )
+
+    def test_mixed_human_flights_do_not_receive_priority_hooks(self):
+        self.data.flights[0].flight_type = NS(value="CAS")
+        self.data.flights[0].group_name = self.air.name
+        self.air.units[1].skill = Skill.Client
+        self.air.points[0].tasks = [EngageTargetsInZone()]
+        self.air.add_waypoint(Point(100, 100, self.m.terrain), 4000)
+        EXPORT.configure_cas_priority(self.m, self.data)
+        self.assertFalse(hasattr(self.air, "_realistic_cas_priority"))
+        self.assertNotIn("priority", self.collect()["observers"][0])
+
+    def test_armed_recon_engagement_deadline_is_exported_without_an_orbit(self):
+        self.data.flights[0].flight_type = NS(value="Armed Recon")
+        self.data.flights[0].group_name = self.air.name
+        task = ControlledTask(EngageTargetsInZone(radius=500))
+        task.stop_after_time(75)
+        self.air.points[0].tasks = [task]
+        self.air.add_waypoint(Point(100, 100, self.m.terrain), 4000, name="EGRESS")
+        EXPORT.configure_cas_priority(self.m, self.data)
+        meta = next(
+            o["priority"] for o in self.collect()["observers"] if o["category"] == "air"
+        )
+        self.assertEqual(meta["startIndex"], 1)
+        self.assertEqual(meta["endIndex"], 2)
+        self.assertEqual(meta["endTime"], 75)
 
     def test_unit_map_required_to_protect_campaign_sam_sites(self):
         with self.assertRaisesRegex(ValueError, "requires UnitMap"):

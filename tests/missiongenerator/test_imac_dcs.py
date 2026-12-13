@@ -122,6 +122,10 @@ def test_attack_resume_after_evasion_preserves_tasks_without_catching_up_to_etas
     lua.execute("""
         local flight=cfg.flights[1]
         flight.mode='dead';flight.endTime=nil;flight.deadSupport=true
+        casResets=0
+        RealisticCAS={nativeRootReset=function(name)
+          assert(name=='CAP');casResets=casResets+1
+        end}
         local ingress=flight.route[3]
         ingress.name='INGRESS';ingress.ETA=120;ingress.ETA_locked=timed;ingress.speed_locked=false
         ingress.task={id='ComboTask',params={tasks={
@@ -145,6 +149,7 @@ def test_attack_resume_after_evasion_preserves_tasks_without_catching_up_to_etas
         assert(state.order==nil and stop())
         if timed and not ingressReached then
           assert(#groups.CAP.rtbs==1)
+          assert(casResets==1)
           local restored=groups.CAP.rtbs[1].params.route.points
           assert(#restored==4 and restored[1].x==cap.x and restored[1].speed==route[3].speed)
           assert(restored[2].name=='INGRESS' and restored[2].task~=route[3].task)
@@ -156,6 +161,7 @@ def test_attack_resume_after_evasion_preserves_tasks_without_catching_up_to_etas
           assert(route[3].ETA_locked and not route[3].speed_locked)
         else
           assert(#groups.CAP.rtbs==0)
+          assert(casResets==0)
         end
     """)
 

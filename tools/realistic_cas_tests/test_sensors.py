@@ -10,6 +10,7 @@ FILES = [
     "environment.lua",
     "detection.lua",
     "knowledge.lua",
+    "priority.lua",
     "detectors-dcs.lua",
 ]
 SOURCES = [(PLUGIN / name).read_text(encoding="utf-8") for name in FILES]
@@ -432,6 +433,33 @@ class BridgeTests(unittest.TestCase):
         RealisticCAS.startDetection(fog,config)
         run(40)
         assert(not red.hidden and #delivered==1 and delivered[1]==target)
+        """)
+
+    def test_priority_tasks_follow_successful_normal_sensor_delivery(self):
+        self.check("""
+        local pushes={}
+        function observer:getName()return 'observer' end
+        function observer:getFuel()return 0.8 end
+        function observer:isActive()return true end
+        function observer:getController()return {knowTarget=function()end} end
+        function target:getID()return '77' end
+        function target:hasAttribute(attribute)return attribute=='SAM' end
+        function blue:getController()return {pushTask=function(_,task)pushes[#pushes+1]=task end}end
+        local meta=config.observers[1]
+        meta.coalition=2
+        meta.engagementZones={{x=5000,z=0,radius=1000}}
+        meta.priority={groupName='blue',startIndex=2,endIndex=5,bingo=0.25,
+          zones=meta.engagementZones}
+        RealisticCAS.startDetection(fog,config)
+        run(40)
+        assert(not red.hidden and #pushes==0,'priority started before ingress')
+        RealisticCAS.priorityReached('blue',2);run(4)
+        assert(#pushes==1,'fresh discovery was not delivered to native priority')
+        local task=pushes[1].params.task.params.tasks[1]
+        assert(task.id=='EngageUnit' and task.params.unitId==77 and task.params.priority==0)
+        assert(not assert(loadstring(pushes[1].params.stopCondition.condition))())
+        assert(fog:stop())
+        assert(assert(loadstring(pushes[1].params.stopCondition.condition))())
         """)
 
     def test_hidden_target_discovered_without_native_detection(self):

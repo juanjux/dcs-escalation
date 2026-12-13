@@ -11,6 +11,7 @@ from .realisticcasf10 import collect_frontline_map_groups, apply_frontline_map_g
 from .realisticcasluadata import (
     SCRIPT_ORDER,
     afac_marking_config,
+    configure_cas_priority,
     collect_registry,
     probability_config,
     render_startup,
@@ -77,6 +78,7 @@ def prepare_campaign(
         default_cover=cover,
         sun_times=sun_times,
     )
+    configure_cas_priority(generator.mission, generator.mission_data)
     registry = collect_registry(
         generator.mission,
         generator.mission_data,

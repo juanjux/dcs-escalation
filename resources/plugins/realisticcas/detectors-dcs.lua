@@ -1,5 +1,6 @@
 -- DCS bridge for bounded perception. Explicit metadata only, no campaign scanning.
-assert(RealisticCAS and RealisticCAS.newDetection and RealisticCAS.newKnowledgeRelay,"load detection and knowledge first")
+assert(RealisticCAS and RealisticCAS.newDetection and RealisticCAS.newKnowledgeRelay and RealisticCAS.newCASPriority,
+  "load detection, knowledge and priority first")
 do
   local S=RealisticCAS.Sensors
   function RealisticCAS.startDetection(fog,config)
@@ -68,6 +69,7 @@ do
       if not g or g:getCategory()~=Group.Category.AIRPLANE and g:getCategory()~=Group.Category.HELICOPTER then return nil end
       return u
     end
+    local priority=RealisticCAS.newCASPriority(fog,{observers=c.observers,knownTargets=knownTargets,debug=c.debug})
     local relay=RealisticCAS.newKnowledgeRelay({observers=c.observers,clock=timer.getTime,
       eligible=function(meta) return receiver(meta)~=nil end,
       send=function(meta,target)
@@ -81,7 +83,9 @@ do
         if not tg or tg:getName()~=target.groupName or tg:getCategory()~=Group.Category.GROUND then return false end
         if not knownTargets[target.name] and not fog.service:isRevealed(tg:getID(),meta.coalition) then return false end
         local ok,result=pcall(function() return u:getController():knowTarget(t,true,true) end)
-        return ok and result~=false
+        if not ok or result==false then return false end
+        priority:accepted(meta,target,t)
+        return true
       end})
     local marking,navigation
     local callbacks={clock=timer.getTime,cellSize=c.cellSize,
@@ -189,6 +193,7 @@ do
     function engine:stop()
       stopDetection(self)
       relay:stop()
+      priority:stop()
       local navigationStopped=not navigation or navigation:stop()
       local markingStopped=not marking or marking:stop()
       return navigationStopped and markingStopped
@@ -203,6 +208,7 @@ do
       local ok,err=pcall(function()
         engine:tick()
         relay:tick()
+        priority:tick()
         if navigation then navigation:tick() end
         if marking then marking:tick() end
       end)
