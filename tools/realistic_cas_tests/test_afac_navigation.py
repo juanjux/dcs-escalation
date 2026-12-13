@@ -198,6 +198,37 @@ class AfacNavigationTests(unittest.TestCase):
         assert(orbit(assigned[1]).params.altitude==4500)
         """)
 
+    def test_sam_avoidance_message_uses_recipient_altitude_units(self):
+        helper = PLUGIN.parent / "base" / "message_altitudes.lua"
+        for mode, side, suffix in (
+            ("native", 2, "14764 ft MSL."),
+            ("native", 1, "4500 m MSL."),
+            ("feet", 1, "14764 ft MSL."),
+            ("meters", 2, "4500 m MSL."),
+        ):
+            with self.subTest(mode=mode, side=side):
+                self.setUp()
+                self.rt.execute(helper.read_text(encoding="utf-8"))
+                self.rt.globals().altitudeMode = mode
+                self.rt.globals().messageSide = side
+                self.rt.globals().expectedSuffix = suffix
+                self.rt.execute("""
+                dcsRetribution={messageAltitudeUnits=altitudeMode}
+                if messageSide==1 then
+                  assert(fog:stop())
+                  blue.side=1;red.side=2
+                  config.observers[1].coalition=1
+                  config.airDefenseThreats[1].coalition=2
+                  fog=start({'red'})
+                  assert(fog:observe('red',1,gun.point,'test intelligence'))
+                else known() end
+                beginNavigation();tick()
+                assert(#assigned==1 and #messages>0)
+                local msg=messages[#messages]
+                assert(msg.side==messageSide)
+                assert(msg.text:find(expectedSuffix,1,true),msg.text)
+                """)
+
     def test_high_altitude_afac_does_not_abort_or_descend_for_known_sa18(self):
         from game.missiongenerator.afacthreats import envelope
 
@@ -281,6 +312,25 @@ class AfacNavigationTests(unittest.TestCase):
                 assert(RealisticCAS.afacReturn.blue=='BINGO fuel')
                 assert(assigned[#assigned].params.route.points[#points].airdromeId==12)
                 """)
+
+    def test_cloud_avoidance_message_uses_requested_altitude_unit(self):
+        helper = PLUGIN.parent / "base" / "message_altitudes.lua"
+        self.rt.execute(helper.read_text(encoding="utf-8"))
+        self.rt.execute("""
+        dcsRetribution={messageAltitudeUnits='feet'}
+        local n=config.observers[1].afac.navigation
+        n.altitude=6000
+        observer.point={x=-12000,y=6000,z=0}
+        n.searchPath={{x=-10000,z=4000},{x=10000,z=4000},
+          {x=10000,z=-4000},{x=-10000,z=-4000}}
+        n.exitWaypoint=8
+        for _=1,4 do table.insert(n.route,3,n.route[2])end
+        config.afacAvoidance.clouds={base=3000,top=4500,visualTransmission=.05}
+        beginNavigation();tick()
+        assert(#assigned==1 and #messages>0)
+        local msg=messages[#messages]
+        assert(msg.side==2 and msg.text:find('9350 ft MSL.',1,true),msg.text)
+        """)
 
     def test_missing_tracking_radar_does_not_block_with_a_live_search_radar(self):
         self.rt.execute("""

@@ -57,6 +57,7 @@ class LuaGenerator:
             x for x in self.mission.triggerrules.triggers if isinstance(x, TriggerStart)
         ]
         self.generate_plugin_data()
+        self._inject_message_altitudes()
         self.inject_plugins()
         if self.game.settings.gps_jamming_enabled:
             self.inject_plugin_script(
@@ -75,6 +76,14 @@ class LuaGenerator:
         for t in existing_start_triggers:
             self.mission.triggerrules.triggers.remove(t)
             self.mission.triggerrules.triggers.append(t)
+
+    def _inject_message_altitudes(self) -> None:
+        trigger = TriggerStart(comment="Message altitude formatting")
+        script = Path("resources/plugins/base/message_altitudes.lua")
+        trigger.add_action(
+            DoScriptFile(self.mission.map_resource.add_resource_file(script))
+        )
+        self.mission.triggerrules.triggers.append(trigger)
 
     def _inject_sam_transit_defense(self) -> None:
         from .samtransitdefense import configure
@@ -314,6 +323,9 @@ class LuaGenerator:
 
     def generate_plugin_data(self) -> None:
         lua_data = LuaData("dcsRetribution")
+
+        altitude_units = lua_data.add_item("messageAltitudeUnits")
+        altitude_units.set_value(self.game.settings.message_altitude_units.value)
 
         install_path = lua_data.add_item("installPath")
         install_path.set_value(os.path.abspath("."))

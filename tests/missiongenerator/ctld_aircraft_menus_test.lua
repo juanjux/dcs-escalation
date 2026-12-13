@@ -1661,6 +1661,71 @@ local function test_state_changing_crate_callbacks_are_independent()
     check_equal(#removed_paths, 0, "no transport menu removals during crate operations")
 end
 
+-- Fast-rope warnings use the shared altitude preference for the helicopter's
+-- coalition, while standalone CTLD remains usable without the formatter.
+local function test_fast_rope_warning_altitude_units()
+    reset_ctld_state()
+    install_globals()
+    setup_two_helis(100)
+    local heli = units_by_name.helicargo1
+    heli.in_air = true
+    heli.speed_vector = { x = 5, y = 0, z = 0 }
+    ctld.inTransitTroops[heli.name] = { troops = { units = { {} } } }
+    ctld.enableFastRopeInsertion = true
+    ctld.fastRopeMaximumHeight = 18.28
+
+    local calls = {}
+    local setting = 'native'
+    EscalationAltitude = { format = function(metres, side)
+        calls[#calls+1] = { metres=metres, side=side }
+        if setting == 'feet' or (setting == 'native' and side == 2) then
+            return tostring(math.floor(metres / 0.3048 + 0.5)) .. ' ft'
+        end
+        return tostring(math.floor(metres + 0.5)) .. ' m'
+    end }
+    local cases = {
+        { side=2, setting='native', text='Hover below 60 ft or land.' },
+        { side=1, setting='native', text='Hover below 18 m or land.' },
+        { side=1, setting='feet', text='Hover below 60 ft or land.' },
+        { side=2, setting='meters', text='Hover below 18 m or land.' },
+    }
+    for _,case in ipairs(cases) do
+        out_text_group = {}
+        heli.coalition_side = case.side
+        setting = case.setting
+        ctld.deployTroops(heli, true)
+        check(group_said(case.text), case.setting .. ' warning for side ' .. case.side)
+        check_equal(calls[#calls].metres, 18.28, 'formatter receives the actual metre limit')
+        check_equal(calls[#calls].side, case.side, 'formatter receives the helicopter coalition')
+        check(ctld.inTransitTroops[heli.name].troops ~= nil, 'failed drop retains troops')
+    end
+
+    -- Exercise the production formatter as well as the integration boundary.
+    assert(loadfile('resources/plugins/base/message_altitudes.lua'))()
+    for _,case in ipairs(cases) do
+        out_text_group = {}
+        heli.coalition_side = case.side
+        dcsRetribution = { messageAltitudeUnits = case.setting }
+        ctld.deployTroops(heli, true)
+        check(group_said(case.text), 'real formatter: ' .. case.setting .. ' side ' .. case.side)
+    end
+    dcsRetribution = nil
+
+    for _,fallback in ipairs({ 'missing', 'error', 'invalid' }) do
+        out_text_group = {}
+        if fallback == 'missing' then
+            EscalationAltitude = nil
+        elseif fallback == 'error' then
+            EscalationAltitude = { format = function() error('unavailable') end }
+        else
+            EscalationAltitude = { format = function() return nil end }
+        end
+        ctld.deployTroops(heli, true)
+        check(group_said('Hover below 60 feet or land.'), fallback .. ' formatter keeps CTLD fallback')
+    end
+    EscalationAltitude = nil
+end
+
 -- Driver ---------------------------------------------------------------------------
 
 install_globals()
@@ -1676,6 +1741,7 @@ local TESTS = {
     { name = "failed registration cleanup and retry", fn = test_failed_transport_registration_cleanup_and_retry },
     { name = "independent troop callbacks", fn = test_state_changing_troop_callbacks_are_independent },
     { name = "independent crate callbacks", fn = test_state_changing_crate_callbacks_are_independent },
+    { name = "fast-rope altitude preference", fn = test_fast_rope_warning_altitude_units },
 }
 
 local scenario_failures = 0

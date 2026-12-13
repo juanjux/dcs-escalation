@@ -440,9 +440,13 @@ g:getController():setCommand({id='SwitchWaypoint',
         env.info('REALISTIC_CAS_AFAC_NAV|MARK_ORBIT|'..name..'|'..plan.markOrbit)
       elseif plan.cloud then
         r.climbingFromCloud=true
-        notice(name,r,string.format('searching below the cloud base at %.0f m MSL.',plan.altitude))
+        local altitude=EscalationAltitude and EscalationAltitude.format(plan.altitude,r.side) or
+          string.format('%.0f m',plan.altitude)
+        notice(name,r,string.format('searching below the cloud base at %s MSL.',altitude))
       elseif not plan.waiting then
-        notice(name,r,string.format('avoiding known air defence; orbit %.0f m MSL.',plan.altitude))
+        local altitude=EscalationAltitude and EscalationAltitude.format(plan.altitude,r.side) or
+          string.format('%.0f m',plan.altitude)
+        notice(name,r,string.format('avoiding known air defence; orbit %s MSL.',altitude))
       end
       return true
     end

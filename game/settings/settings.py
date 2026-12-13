@@ -62,6 +62,13 @@ class DefaultPlayerLaserCode(Enum):
     ALLOCATE_OWN = "Allocate own (unique per flight)"
 
 
+@unique
+class MessageAltitudeUnits(Enum):
+    NATIVE = "native"
+    FEET = "feet"
+    METERS = "meters"
+
+
 GENERAL_PAGE = "General"
 GENERAL_PAGE_SECTION = "General"
 
@@ -220,6 +227,22 @@ class Settings:
         detail=(
             "Transliterate pilot names in Escalation and in newly generated DCS "
             "missions. The original spelling is kept in the campaign."
+        ),
+    )
+    message_altitude_units: MessageAltitudeUnits = choices_option(
+        "Altitude units in messages",
+        page=GENERAL_PAGE,
+        section=GENERAL_PAGE_SECTION,
+        default=MessageAltitudeUnits.NATIVE,
+        choices={
+            "Native (BLUE: feet; RED: meters)": MessageAltitudeUnits.NATIVE,
+            "Feet": MessageAltitudeUnits.FEET,
+            "Meters": MessageAltitudeUnits.METERS,
+        },
+        detail=(
+            "Units used for altitudes in generated mission messages. "
+            "Native uses feet for BLUE and meters for RED. "
+            "Changing this setting applies to newly generated missions."
         ),
     )
     version: Optional[str] = None

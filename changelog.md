@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Settings]** Choose feet, meters or coalition-native altitude units for mission messages.
 * **[Engine]** Update the DCS 2.9.32 catalog, fill in missing ground units and distinguish duplicate variants.
 * **[Plugins]** Remove AirBoss, MarkerOps and their mission resources.
 * **[Mods]** Update Eurofighter Typhoon support to v2.0, including its 14 stations, cockpit options, payloads and Spanish liveries.
