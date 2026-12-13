@@ -5,7 +5,13 @@ import unittest
 from lupa.lua51 import LuaRuntime
 from test_contact_core import CORE, ADAPTER, ADAPTER_FIXTURE, PLUGIN
 
-FILES = ["sensors.lua", "environment.lua", "detection.lua", "detectors-dcs.lua"]
+FILES = [
+    "sensors.lua",
+    "environment.lua",
+    "detection.lua",
+    "knowledge.lua",
+    "detectors-dcs.lua",
+]
 SOURCES = [(PLUGIN / name).read_text(encoding="utf-8") for name in FILES]
 
 MODEL = """
@@ -351,6 +357,82 @@ class BridgeTests(unittest.TestCase):
 
     def check(self, code):
         self.rt.execute(code)
+
+    def test_fire_knowledge_uses_individual_ai_controller_and_limits(self):
+        self.check("""
+        local delivered={}
+        local controller={knowTarget=function(_,object,typed,distance)
+          assert(object==target and typed and distance)
+          delivered[#delivered+1]=object
+        end}
+        function observer:getController() return controller end
+        function observer:isActive() return true end
+        function target:getID() return 77 end
+        config.observers[1].coalition=2
+        config.observers[1].engagementZones={{x=5000,z=0,radius=1}}
+        config.acquisitionSeconds=600
+        local detector=RealisticCAS.startDetection(fog,config)
+        assert(fog:observe('red',2,target.point,'fire','T-72B'))
+        assert(detector:observeFire('red','target',target.point))
+        run(8);assert(#delivered==1)
+        assert(not detector:observeFire('other','target',target.point))
+        observer.player='human';now=now+61
+        assert(detector:observeFire('red','target',target.point));run(4)
+        assert(#delivered==1)
+        """)
+
+    def test_fire_knowledge_does_not_deliver_outside_zone_or_to_inactive(self):
+        self.check("""
+        local delivered=0
+        function observer:getController()return {knowTarget=function() delivered=delivered+1 end} end
+        function observer:isActive()return false end
+        function target:getID()return 77 end
+        config.observers[1].coalition=2
+        config.observers[1].engagementZones={{maxDistance=3000}}
+        config.acquisitionSeconds=600
+        local detector=RealisticCAS.startDetection(fog,config)
+        assert(fog:observe('red',2,target.point,'fire','T-72B'))
+        assert(detector:observeFire('red','target',target.point));run(8)
+        assert(delivered==0)
+        function observer:isActive()return true end
+        assert(detector:observeFire('red','target',target.point));run(8)
+        assert(delivered==0)
+        config.observers[1].engagementZones={{maxDistance=6000}}
+        assert(detector:observeFire('red','target',target.point));run(8)
+        assert(delivered==1)
+        """)
+
+    def test_fire_knowledge_rejects_replaced_target_then_accepts_fresh_identity(self):
+        self.check("""
+        local delivered=0
+        function observer:getController()return {knowTarget=function() delivered=delivered+1 end} end
+        function observer:isActive()return true end
+        local id=77
+        function target:getID()return id end
+        land.isVisible=function()return false end
+        config.observers[1].coalition=2
+        config.acquisitionSeconds=600
+        local detector=RealisticCAS.startDetection(fog,config)
+        assert(fog:observe('red',2,target.point,'fire','T-72B'))
+        assert(detector:observeFire('red','target',target.point))
+        id=78
+        run(8);assert(delivered==0)
+        assert(detector:observeFire('red','target',target.point));run(8)
+        assert(delivered==1)
+        """)
+
+    def test_sensor_discovery_relays_observed_unit(self):
+        self.check("""
+        local delivered={}
+        function observer:getController()return {knowTarget=function(_,object) delivered[#delivered+1]=object end} end
+        function observer:isActive()return true end
+        function target:getID()return 77 end
+        config.observers[1].coalition=2
+        config.observers[1].engagementZones={{x=5000,z=0,radius=1}}
+        RealisticCAS.startDetection(fog,config)
+        run(40)
+        assert(not red.hidden and #delivered==1 and delivered[1]==target)
+        """)
 
     def test_hidden_target_discovered_without_native_detection(self):
         self.check("""

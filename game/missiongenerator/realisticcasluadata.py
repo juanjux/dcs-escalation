@@ -29,6 +29,45 @@ if TYPE_CHECKING:
     from .missiondata import MissionData
 
 
+def engagement_zones(group: Any) -> list[dict[str, float]]:
+    """Export the actual native engagement limits assigned to a flight."""
+    zones: list[dict[str, float]] = []
+
+    def collect(task: Mapping[str, Any]) -> None:
+        params = task.get("params", {})
+        if not isinstance(params, Mapping) or task.get("enabled") is False:
+            return
+        if task.get("id") == "ControlledTask":
+            child = params.get("task")
+            if isinstance(child, Mapping):
+                collect(child)
+        elif task.get("id") == "EngageTargetsInZone":
+            x, z, radius = params.get("x"), params.get("y"), params.get("zoneRadius")
+            if (
+                isinstance(x, (int, float))
+                and math.isfinite(x)
+                and isinstance(z, (int, float))
+                and math.isfinite(z)
+                and isinstance(radius, (int, float))
+                and math.isfinite(radius)
+                and radius >= 0
+            ):
+                zones.append({"x": x, "z": z, "radius": radius})
+        elif task.get("id") == "EngageTargets" and params.get("maxDistEnabled"):
+            distance = params.get("maxDist")
+            if (
+                isinstance(distance, (int, float))
+                and math.isfinite(distance)
+                and distance >= 0
+            ):
+                zones.append({"maxDistance": distance})
+
+    for point in group.points:
+        for task in point.tasks:
+            collect(task.dict())
+    return zones
+
+
 # Exact, installed pydcs CLSIDs. No substring heuristics that mistake ECM/IRST
 # for a targeting pod. Integrated optics/radar remain in sensors.lua's profiles.
 TARGETING_PODS = frozenset(
@@ -52,6 +91,7 @@ SCRIPT_ORDER = (
     "sensors.lua",
     "environment.lua",
     "detection.lua",
+    "knowledge.lua",
     "detectors-dcs.lua",
     "afac-dcs.lua",
     "afac-navigation.lua",
@@ -521,6 +561,8 @@ def collect_registry(
                                 )
                                 continue
                             observer["role"] = roles[unit.name]
+                            if roles[unit.name] in ("CAS", "Armed Recon"):
+                                observer["engagementZones"] = engagement_zones(group)
                             clsids = sorted(
                                 {
                                     v["CLSID"]

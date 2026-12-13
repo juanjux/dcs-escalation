@@ -1,5 +1,5 @@
 -- DCS bridge for bounded perception. Explicit metadata only, no campaign scanning.
-assert(RealisticCAS and RealisticCAS.newDetection,"load detection.lua first")
+assert(RealisticCAS and RealisticCAS.newDetection and RealisticCAS.newKnowledgeRelay,"load detection and knowledge first")
 do
   local S=RealisticCAS.Sensors
   function RealisticCAS.startDetection(fog,config)
@@ -44,6 +44,45 @@ do
       if side~=1 and side~=2 then return nil end
       return u
     end
+    local function insideNativeZone(meta, receiver, point)
+      local zones=meta.engagementZones
+      if type(zones)~="table" or #zones==0 then return true end
+      local receiverPoint
+      for _,zone in ipairs(zones) do
+        if S.finite(zone.x) and S.finite(zone.z) and S.finite(zone.radius) then
+          local dx,dz=point.x-zone.x,point.z-zone.z
+          if dx*dx+dz*dz<=zone.radius*zone.radius then return true end
+        elseif S.finite(zone.maxDistance) then
+          receiverPoint=receiverPoint or receiver:getPoint()
+          local dx,dz=point.x-receiverPoint.x,point.z-receiverPoint.z
+          if dx*dx+dz*dz<=zone.maxDistance*zone.maxDistance then return true end
+        end
+      end
+      return false
+    end
+    local function receiver(meta)
+      local u=live(meta.name)
+      if not u or u:getCoalition()~=meta.coalition or u:getTypeName()~=meta.typeName or
+        u:getPlayerName() or not u:isActive() or not u:inAir() then return nil end
+      local g=u:getGroup()
+      if not g or g:getCategory()~=Group.Category.AIRPLANE and g:getCategory()~=Group.Category.HELICOPTER then return nil end
+      return u
+    end
+    local relay=RealisticCAS.newKnowledgeRelay({observers=c.observers,clock=timer.getTime,
+      eligible=function(meta) return receiver(meta)~=nil end,
+      send=function(meta,target)
+        if not fog.active or fog.stopping or not target.unitId then return false end
+        local u=receiver(meta)
+        if not u then return false end
+        if not insideNativeZone(meta,u,target.position) then return false end
+        local t=live(target.name)
+        if not t or t:getID()~=target.unitId or t:getCoalition()~=target.side then return false end
+        local tg=t:getGroup()
+        if not tg or tg:getName()~=target.groupName or tg:getCategory()~=Group.Category.GROUND then return false end
+        if not knownTargets[target.name] and not fog.service:isRevealed(tg:getID(),meta.coalition) then return false end
+        local ok,result=pcall(function() return u:getController():knowTarget(t,true,true) end)
+        return ok and result~=false
+      end})
     local marking,navigation
     local callbacks={clock=timer.getTime,cellSize=c.cellSize,
       targetBudget=c.targetBudget,workBudget=c.workBudget,revisit=c.revisit,log=log,
@@ -59,7 +98,8 @@ do
         local g=u:getGroup()
         if not g or g:getName()~=targets[name] or g:getCategory()~=Group.Category.GROUND then return nil end
         local pos=u:getPoint()
-        return {name=name,groupName=targets[name],side=u:getCoalition(),position=pos,
+        local idOk,unitId=pcall(function() return u:getID() end)
+        return {name=name,unitId=idOk and unitId or nil,groupName=targets[name],side=u:getCoalition(),position=pos,
           point={x=pos.x,y=pos.y+1,z=pos.z},velocity=u:getVelocity(),typeName=u:getTypeName()}
       end,
       readObserver=function(name)
@@ -123,6 +163,7 @@ do
             end
           end
         end
+        if success then relay:observe(target,observer.side) end
         if success and navigation then navigation:observe(target) end
         if success and marking and observer.afac then marking:observe(target,observer,not known) end
         return success
@@ -134,9 +175,20 @@ do
     local engine=RealisticCAS.newDetection(callbacks)
     engine.afacMarking=marking
     engine.afacNavigation=navigation
+    function engine:observeFire(groupName,unitName,point)
+      if not fog.active or fog.stopping or targets[unitName]~=groupName then return false end
+      local u=live(unitName)
+      if not u then return false end
+      local g=u:getGroup()
+      if not g or g:getName()~=groupName or g:getCategory()~=Group.Category.GROUND then return false end
+      local side=u:getCoalition()
+      return relay:observe({name=unitName,groupName=groupName,side=side,
+        position=point,unitId=u:getID()},side==1 and 2 or 1)
+    end
     local stopDetection=engine.stop
     function engine:stop()
       stopDetection(self)
+      relay:stop()
       local navigationStopped=not navigation or navigation:stop()
       local markingStopped=not marking or marking:stop()
       return navigationStopped and markingStopped
@@ -150,6 +202,7 @@ do
       end
       local ok,err=pcall(function()
         engine:tick()
+        relay:tick()
         if navigation then navigation:tick() end
         if marking then marking:tick() end
       end)

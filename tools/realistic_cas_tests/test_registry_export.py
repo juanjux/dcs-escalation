@@ -9,7 +9,12 @@ from dcs import Mission
 from dcs.countries import CombinedJointTaskForcesBlue, CombinedJointTaskForcesRed
 from dcs.mapping import Point
 from dcs.planes import FA_18C_hornet
-from dcs.task import SetInvisibleCommand
+from dcs.task import (
+    ControlledTask,
+    EngageTargets,
+    EngageTargetsInZone,
+    SetInvisibleCommand,
+)
 from dcs.unit import Skill
 from dcs.vehicles import Unarmed
 from lupa.lua51 import LuaRuntime
@@ -52,6 +57,22 @@ class RegistryTests(unittest.TestCase):
     def collect(self, **kwargs):
         kwargs.setdefault("unit_map", NS(theater_objects={}))
         return EXPORT.collect_registry(self.m, self.data, enabled=True, **kwargs)
+
+    def test_engagement_zones_follow_generated_tasks(self):
+        self.air.points[0].tasks = [
+            ControlledTask(
+                EngageTargetsInZone(
+                    position=Point(200, 300, self.m.terrain), radius=500
+                )
+            ),
+            EngageTargets(max_distance=12000),
+        ]
+        self.assertEqual(
+            EXPORT.engagement_zones(self.air),
+            [{"x": 200, "z": 300, "radius": 500}, {"maxDistance": 12000}],
+        )
+        self.air.points[0].tasks[0].enabled = False
+        self.assertEqual(EXPORT.engagement_zones(self.air), [{"maxDistance": 12000}])
 
     def test_unit_map_required_to_protect_campaign_sam_sites(self):
         with self.assertRaisesRegex(ValueError, "requires UnitMap"):

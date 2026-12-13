@@ -288,6 +288,7 @@ def main():
             "sensors.lua",
             "environment.lua",
             "detection.lua",
+            "knowledge.lua",
             "detectors-dcs.lua",
         )
     ]

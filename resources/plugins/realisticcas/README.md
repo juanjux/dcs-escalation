@@ -193,6 +193,11 @@ Hover an option's label or control for its explanation.
   exposure but does not repeatedly change native visibility.
 - Default TTL 600 seconds, renewed by a genuine observe/fire call. Reading or copying
   a contact never renews it. Snapshot positions do not track the hidden live object.
+- Fresh observations and shots can be shared with eligible AI CAS and Armed Recon
+  aircraft through their native unit controllers, within their assigned task limits.
+  Delivery is bounded and may be skipped if observation data becomes older than two
+  seconds. DCS receives the live unit object, so it may use its current position during
+  that short interval. DCS controls its own target memory after contact expiry.
 - Expired positions remain in private contact memory until unregister; callers see
   `revealed=false`. DCS sees live positions only while physically revealed.
 - One indexed expiry-heap entry per exposed group: O(log N) renewal, bounded expiry
