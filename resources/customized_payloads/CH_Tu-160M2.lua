@@ -6,11 +6,11 @@ local unitPayloads = {
 			["name"] = "Retribution Strike",
 			["pylons"] = {
 				[1] = {
-					["CLSID"] = "{Tu160M2_Kh101x6}",
+					["CLSID"] = "{CH_Tu160M2_Kh101x6}",
 					["num"] = 2,
 				},
 				[2] = {
-					["CLSID"] = "{Tu160M2_Kh101x6}",
+					["CLSID"] = "{CH_Tu160M2_Kh101x6}",
 					["num"] = 1,
 				},
 			},
@@ -23,11 +23,11 @@ local unitPayloads = {
 			["name"] = "Retribution Anti-ship",
 			["pylons"] = {
 				[1] = {
-					["CLSID"] = "{Tu160M2_Kh101x6}",
+					["CLSID"] = "{CH_Tu160M2_Kh101x6}",
 					["num"] = 2,
 				},
 				[2] = {
-					["CLSID"] = "{Tu160M2_Kh101x6}",
+					["CLSID"] = "{CH_Tu160M2_Kh101x6}",
 					["num"] = 1,
 				},
 			},
@@ -40,11 +40,11 @@ local unitPayloads = {
 			["name"] = "BAI",
 			["pylons"] = {
 				[1] = {
-					["CLSID"] = "{Tu160M2_Kh101x6}",
+					["CLSID"] = "{CH_Tu160M2_Kh101x6}",
 					["num"] = 2,
 				},
 				[2] = {
-					["CLSID"] = "{Tu160M2_Kh101x6}",
+					["CLSID"] = "{CH_Tu160M2_Kh101x6}",
 					["num"] = 1,
 				},
 			},
@@ -57,11 +57,11 @@ local unitPayloads = {
 			["name"] = "Retribution DEAD",
 			["pylons"] = {
 				[1] = {
-					["CLSID"] = "{Tu160M2_Kh101x6}",
+					["CLSID"] = "{CH_Tu160M2_Kh101x6}",
 					["num"] = 1,
 				},
 				[2] = {
-					["CLSID"] = "{Tu160M2_Kh101x6}",
+					["CLSID"] = "{CH_Tu160M2_Kh101x6}",
 					["num"] = 2,
 				},
 			},

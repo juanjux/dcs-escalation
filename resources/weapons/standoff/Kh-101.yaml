@@ -7,3 +7,4 @@ clsids:
   - "{Tu95MSM_Kh101}"   # Kh-101 ALCM
   - "{Tu160M2_Kh101}"   # Kh-101 ALCM
   - "{Tu160M2_Kh101x6}"   # 6 x Kh-101 ALCM
+  - "{CH_Tu160M2_Kh101x6}"   # 6 x Kh-101 ALCM (CurrentHill Russia 2.0.1)

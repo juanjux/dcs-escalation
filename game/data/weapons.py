@@ -57,6 +57,9 @@ def weapons_migrator(name: str) -> str:
 
 def clsid_migrator(clsid: str) -> str:
     migration_map = {
+        # CurrentHill Russia 2.0.1 and the DCS Currenthill Assets Pack use these IDs.
+        "{Tu160M2_Kh101x6}": "{CH_Tu160M2_Kh101x6}",
+        "{CH_Kh555x6}": "{CHAP_Kh555x6}",
         "{SUPERHORNET_PYLON_03_IB_FT_1X_FPU-8A}": "{SUPERHORNET_PYLON_03_IB_FT_1X_FPU-12A}",
         "{SUPERHORNET_PYLON_04_IB_FT_1X_FPU-8A}": "{SUPERHORNET_PYLON_04_IB_FT_1X_FPU-12A}",
         "{SUPERHORNET_PYLON_08_IB_FT_1X_FPU-8A}": "{SUPERHORNET_PYLON_08_IB_FT_1X_FPU-12A}",
@@ -159,6 +162,9 @@ class Weapon:
         # Update any existing models with new data on load.
         updated = Weapon.with_clsid(state["clsid"])
         if updated is not None:
+            # A saved cached payload can still contain the old CLSID after migration.
+            if updated.clsid != state["clsid"]:
+                state.pop("pydcs_data", None)
             state.update(updated.__dict__)
         self.__dict__.update(state)
 
