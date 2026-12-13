@@ -113,8 +113,6 @@ class F111C(PlaneType):
             4,
             Weapons.BRU_41A___6_x_BDU_33___25lb_Practice_Bomb_LD,
         )
-        BDU_45___500lb_Practice_Bomb = (4, Weapons.BDU_45___500lb_Practice_Bomb)
-        BDU_45B___500lb_Practice_Bomb = (4, Weapons.BDU_45B___500lb_Practice_Bomb)
         TER_9_A___3_x_CBU_87___202_x_CEM_Cluster_Bomb = (
             4,
             Weapons.TER_9_A___3_x_CBU_87___202_x_CEM_Cluster_Bomb,
@@ -175,8 +173,6 @@ class F111C(PlaneType):
             5,
             Weapons.BRU_41A___6_x_BDU_33___25lb_Practice_Bomb_LD,
         )
-        BDU_45___500lb_Practice_Bomb = (5, Weapons.BDU_45___500lb_Practice_Bomb)
-        BDU_45B___500lb_Practice_Bomb = (5, Weapons.BDU_45B___500lb_Practice_Bomb)
         TER_9_A___3_x_CBU_87___202_x_CEM_Cluster_Bomb = (
             5,
             Weapons.TER_9_A___3_x_CBU_87___202_x_CEM_Cluster_Bomb,
@@ -241,8 +237,6 @@ class F111C(PlaneType):
             8,
             Weapons.BRU_41A___6_x_BDU_33___25lb_Practice_Bomb_LD,
         )
-        BDU_45___500lb_Practice_Bomb = (8, Weapons.BDU_45___500lb_Practice_Bomb)
-        BDU_45B___500lb_Practice_Bomb = (8, Weapons.BDU_45B___500lb_Practice_Bomb)
         TER_9_A___3_x_CBU_87___202_x_CEM_Cluster_Bomb = (
             8,
             Weapons.TER_9_A___3_x_CBU_87___202_x_CEM_Cluster_Bomb,
@@ -303,8 +297,6 @@ class F111C(PlaneType):
             9,
             Weapons.BRU_41A___6_x_BDU_33___25lb_Practice_Bomb_LD,
         )
-        BDU_45___500lb_Practice_Bomb = (9, Weapons.BDU_45___500lb_Practice_Bomb)
-        BDU_45B___500lb_Practice_Bomb = (9, Weapons.BDU_45B___500lb_Practice_Bomb)
         TER_9_A___3_x_CBU_87___202_x_CEM_Cluster_Bomb = (
             9,
             Weapons.TER_9_A___3_x_CBU_87___202_x_CEM_Cluster_Bomb,
