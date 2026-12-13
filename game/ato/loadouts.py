@@ -364,6 +364,13 @@ class Loadout:
         }
         for flight_type, names in legacy_names.items():
             loadout_names[flight_type].extend(names)
+        # Some mod payloads spell the task without the hyphen. Keep every
+        # existing name ahead of these aliases and preserve the product preference.
+        antiship_names = loadout_names[FlightType.ANTISHIP]
+        antiship_names.extend(
+            name.replace("Anti-ship", "Antiship") for name in antiship_names[:2]
+        )
+        antiship_names.append("Antiship")
         # A SEAD escort typically does not need a different loadout than a regular
         # SEAD flight, so fall back to SEAD if needed.
         loadout_names[FlightType.SEAD_ESCORT].extend(loadout_names[FlightType.SEAD])
