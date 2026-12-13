@@ -175,8 +175,8 @@ def test_sweep_export(tmp_path: Path) -> None:
     provider.coalition = SimpleNamespace(ato=SimpleNamespace(packages=packages))
     route: Any = [(wp, SimpleNamespace(tasks=[])) for wp in (start, end)]
     mark_return(provider, route)
-    for (_, point), event in zip(route, ("start", "end")):
-        assert f"sweep-{event}-{provider.id}" in str(point.tasks[0].dict())
+    assert not route[0][1].tasks
+    assert f"sweep-end-{provider.id}" in str(route[1][1].tasks[0].dict())
     assert sweep_zone(provider) == dict(
         x1=1, z1=2, x2=3, z2=4, enemy=2, radius=92600, manual=False
     )
@@ -236,13 +236,16 @@ def sweep_vm(outcome_vm: Any) -> Any:
         ("attrs={Interceptors=true}", 2),
         ("attrs={['Multirole fighters']=true}", 2),
         ("attrs={Bombers=true}", 1),
+        ("attrs={Tankers=true}", 1),
+        ("attrs={AWACS=true}", 1),
+        ("attrs={Transports=true}", 1),
         ("enemy.inAir=function() return false end", 1),
         ("enemy.getLife=function() return 0 end", 1),
         ("pos.z=92601", 1),
         ("pos.x=-1", 1),
         ("pos.x=200001", 1),
         ("pos.z=0; pos.x=-92600", 2),
-        ("pos.z=92601; event('two',3)", 2),
+        ("pos.z=92601; event('two',3)", 1),
         ("flags['scenario-outcome-x']=1", 1),
     ],
 )
@@ -252,37 +255,49 @@ def test_sweep_results(sweep_vm: Any, change: str, expected: int) -> None:
 
 
 @pytest.mark.parametrize(
-    "finish,expected",
+    "finish",
     [
-        ("zone.manual=true", 1),
-        ("event('two',4)", 2),
-        ("flags['sweep-start-x']=1; event('two',2); units.two=nil", 1),
-        ("flags['sweep-start-x']=1; EscalationFlightOutcomes.returning('group')", 1),
-        ("event('two',5)", 2),
+        "zone.manual=true",
+        "event('two',4)",
+        "event('two',2); units.two=nil",
+        "EscalationFlightOutcomes.returning('group')",
+        "event('two',5)",
+        "event('two',3); units.two=nil",
+        "units.two=nil",
     ],
 )
-def test_sweep_alternative_endings(sweep_vm: Any, finish: str, expected: int) -> None:
+@pytest.mark.parametrize("clear", [False, True])
+def test_sweep_alternative_endings(sweep_vm: Any, finish: str, clear: bool) -> None:
+    if clear:
+        sweep_vm.execute("pos.z=92601")
     sweep_vm.execute(
-        "pos.z=92601; advance(); assert(not flags['scenario-outcome-x']); "
-        + finish
-        + "; advance()"
+        "advance(); assert(not flags['scenario-outcome-x']); " + finish + "; advance()"
     )
-    assert sweep_vm.eval("flags['scenario-outcome-x']") == expected
+    assert sweep_vm.eval("flags['scenario-outcome-x']") == (1 if clear else 2)
 
 
-def test_sweep_waits_for_pending_outcome(sweep_vm: Any) -> None:
+@pytest.mark.parametrize(
+    "finish", ["flags['sweep-end-x']=1", "event('two',3); units.two=nil"]
+)
+@pytest.mark.parametrize("clear", [False, True])
+def test_sweep_waits_for_pending_outcome(
+    sweep_vm: Any, finish: str, clear: bool
+) -> None:
     sweep_vm.execute("""
         flying=true
         event('two',1,{getDesc=function() return {missileCategory=1} end,
                         isExist=function() return flying end})
-        flags['sweep-end-x']=1
+    """)
+    sweep_vm.execute(finish)
+    sweep_vm.execute("""
         advance()
         assert(not flags['scenario-outcome-x'])
         flying=false
-        enemy=nil
-        advance()
-        assert(flags['scenario-outcome-x']==1)
     """)
+    if clear:
+        sweep_vm.execute("enemy=nil")
+    sweep_vm.execute("advance()")
+    assert sweep_vm.eval("flags['scenario-outcome-x']") == (1 if clear else 2)
 
 
 def package(name: str, hour: int) -> Any:

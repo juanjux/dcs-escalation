@@ -60,16 +60,7 @@ do
                     table.insert(flight.pending, event.weapon)
                 end
             end
-        elseif flight.sweep and (finished or lostPilot) then
-            if flight.finished[name] == "lost" or flight.finished[name] == "landed" then return end
-            if event.id == events.S_EVENT_LAND then
-                flight.finished[name] = "landed"
-            elseif event.id == events.S_EVENT_AI_ABORT_MISSION then
-                flight.finished[name] = "returning"
-            else
-                flight.finished[name] = "lost"
-            end
-        elseif finished then
+        elseif finished or (flight.sweep and lostPilot) then
             flight.finished[name] = true
         end
     end
@@ -134,38 +125,29 @@ do
         local flag = trigger.misc.getUserFlag
         local complete = flag("sweep-end-" .. key) == 1
         local returning = flight.returned or flag("prerequisite-return-" .. key) == 1
-        local survivor, working, unseen = false, false, false
+        local working = false
         for _, name in ipairs(flight.members) do
-            local status = flight.finished[name]
-            local unit = Unit.getByName(name)
-            if status == "landed" then
-                survivor = true
-            elseif status ~= "lost" and unit and unit:isExist() and unit:isActive() then
+            local unit = not flight.finished[name] and Unit.getByName(name)
+            if unit and unit:isExist() and unit:isActive() then
                 flight.seen[name] = true
                 if unit:getLife() > 0 then
-                    survivor = true
-                    if not status then working = true end
+                    working = true
                     -- Player routes may not execute waypoint actions.
                     if zone.manual and unit:inAir() then
                         local p = unit:getPoint()
                         local near = (3 * 1852)^2
-                        if distanceSquared(zone, p) <= near then flight.visited = true end
                         if (p.x-zone.x2)^2 + (p.z-zone.z2)^2 <= near then
                             flight.reachedEnd = true
                         end
                     end
                 end
-            elseif not flight.seen[name] then
-                unseen = true
             end
         end
-        if unseen and not next(flight.seen) then return end
-        if not survivor then return 2 end
+        -- A late-activated flight has not finished merely because it is absent.
+        if #flight.members > 0 and not next(flight.seen) then return end
         complete = complete or flight.reachedEnd
         if not complete and working and not returning then return end
-        if not complete and not flight.visited and flag("sweep-start-" .. key) ~= 1 then
-            return 2
-        end
+        -- Even a lost flight may still clear the zone with its last shot.
         if pending(flight) then return end
         return clear(zone) and 1 or 2
     end
