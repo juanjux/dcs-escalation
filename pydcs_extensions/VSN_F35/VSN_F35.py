@@ -181,10 +181,6 @@ class VSN_F35A(PlaneType):
             4,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            4,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
         GBU_12___500lb_Laser_Guided_Bomb = (4, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
             4,
@@ -207,10 +203,6 @@ class VSN_F35A(PlaneType):
             5,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            5,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon6:
         Smoke_Generator___red_ = (6, Weapons.Smoke_Generator___red_)
@@ -225,19 +217,11 @@ class VSN_F35A(PlaneType):
             7,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            7,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon8:
         AIM_120C_AMRAAM___Active_Radar_AAM = (
             8,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
-        )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            8,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
         )
         GBU_12___500lb_Laser_Guided_Bomb = (8, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
@@ -564,10 +548,6 @@ class VSN_F35A_AG(PlaneType):
             4,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            4,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
         GBU_12___500lb_Laser_Guided_Bomb = (4, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
             4,
@@ -590,10 +570,6 @@ class VSN_F35A_AG(PlaneType):
             5,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            5,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon6:
         Smoke_Generator___red_ = (6, Weapons.Smoke_Generator___red_)
@@ -608,19 +584,11 @@ class VSN_F35A_AG(PlaneType):
             7,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            7,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon8:
         AIM_120C_AMRAAM___Active_Radar_AAM = (
             8,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
-        )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            8,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
         )
         GBU_12___500lb_Laser_Guided_Bomb = (8, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
@@ -953,10 +921,6 @@ class VSN_F35B(PlaneType):
             4,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            4,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
         GBU_12___500lb_Laser_Guided_Bomb = (4, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
             4,
@@ -979,10 +943,6 @@ class VSN_F35B(PlaneType):
             5,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            5,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon6:
         Smoke_Generator___red_ = (6, Weapons.Smoke_Generator___red_)
@@ -1000,19 +960,11 @@ class VSN_F35B(PlaneType):
             7,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            7,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon8:
         AIM_120C_AMRAAM___Active_Radar_AAM = (
             8,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
-        )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            8,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
         )
         GBU_12___500lb_Laser_Guided_Bomb = (8, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
@@ -1340,10 +1292,6 @@ class VSN_F35B_AG(PlaneType):
             4,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            4,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
         GBU_12___500lb_Laser_Guided_Bomb = (4, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
             4,
@@ -1366,10 +1314,6 @@ class VSN_F35B_AG(PlaneType):
             5,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            5,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon6:
         Smoke_Generator___red_ = (6, Weapons.Smoke_Generator___red_)
@@ -1387,19 +1331,11 @@ class VSN_F35B_AG(PlaneType):
             7,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            7,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon8:
         AIM_120C_AMRAAM___Active_Radar_AAM = (
             8,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
-        )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            8,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
         )
         GBU_12___500lb_Laser_Guided_Bomb = (8, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
@@ -1745,10 +1681,6 @@ class VSN_F35C(PlaneType):
             4,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            4,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
         GBU_12___500lb_Laser_Guided_Bomb = (4, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
             4,
@@ -1771,10 +1703,6 @@ class VSN_F35C(PlaneType):
             5,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            5,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon6:
         Smoke_Generator___red_ = (6, Weapons.Smoke_Generator___red_)
@@ -1792,19 +1720,11 @@ class VSN_F35C(PlaneType):
             7,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            7,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon8:
         AIM_120C_AMRAAM___Active_Radar_AAM = (
             8,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
-        )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            8,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
         )
         GBU_12___500lb_Laser_Guided_Bomb = (8, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
@@ -2131,10 +2051,6 @@ class VSN_F35C_AG(PlaneType):
             4,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            4,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
         GBU_12___500lb_Laser_Guided_Bomb = (4, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
             4,
@@ -2157,10 +2073,6 @@ class VSN_F35C_AG(PlaneType):
             5,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            5,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon6:
         Smoke_Generator___red_ = (6, Weapons.Smoke_Generator___red_)
@@ -2178,19 +2090,11 @@ class VSN_F35C_AG(PlaneType):
             7,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
         )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            7,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
-        )
 
     class Pylon8:
         AIM_120C_AMRAAM___Active_Radar_AAM = (
             8,
             Weapons.AIM_120C_AMRAAM___Active_Radar_AAM,
-        )
-        AIM_120B_AMRAAM___Active_Radar_AAM = (
-            8,
-            Weapons.AIM_120B_AMRAAM___Active_Radar_AAM,
         )
         GBU_12___500lb_Laser_Guided_Bomb = (8, Weapons.GBU_12___500lb_Laser_Guided_Bomb)
         GBU_16___1000lb_Laser_Guided_Bomb = (
