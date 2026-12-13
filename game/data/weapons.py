@@ -73,6 +73,8 @@ def clsid_migrator(clsid: str) -> str:
         # so CAP/AntiShip loadouts silently lost their fuselage tank on CJS 2.4.5.
         "{SUPERHORNET_PYLON_06_FT_1X_FPU-8A}": "{SUPERHORNET_PYLON_06_FT_1X_FPU-12A}",
         "{SUPERHORNET_PYLON_06_FT_1X_FPU-8A_HV}": "{SUPERHORNET_PYLON_06_FT_1X_FPU-12A_HV}",
+        "{OH-6 M60 Door}": "{OH-6_M60_Door}",
+        "{OH-6 M134 Minigun}": "{OH-6_M134_Minigun}",
         # CJS 2.4.5 renamed the JSOW BRU->BRU55 clsids; we deliberately DON'T remap them.
         # The pydcs_data fallback passes the installed mod's own clsid straight to the .miz,
         # so a loadout works on whichever CJS version is installed. The old 02_MB remap sent
@@ -159,6 +161,9 @@ class Weapon:
         # Update any existing models with new data on load.
         updated = Weapon.with_clsid(state["clsid"])
         if updated is not None:
+            # A saved cached payload can still contain the old CLSID after migration.
+            if updated.clsid != state["clsid"]:
+                state.pop("pydcs_data", None)
             state.update(updated.__dict__)
         self.__dict__.update(state)
 
