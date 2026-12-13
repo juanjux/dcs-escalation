@@ -729,9 +729,12 @@ selected prerequisites succeed. Any prerequisite failure sends the package home.
 Several prerequisites and chains of packages are supported. Deleting a prerequisite
 flight removes its links from the remaining packages.
 
-Generated missions currently publish automatic outcomes for DEAD/SEAD only.
-SWEEP is accepted by the prerequisite model but requires scenario-provided
-outcome events. Do not use it to gate a standard generated mission yet.
+Generated missions score SWEEP at Sweep End or when the flight returns after
+starting the sweep. At least one aircraft must survive. No live airborne enemy
+fighter, interceptor or multirole fighter may remain within 50 NM of the
+planned sweep leg, including both endpoints. Detection and kill credit do not
+matter. A player can complete the leg by passing within 3 NM of Sweep End.
+Loss of the whole flight or an abort before the sweep fails the prerequisite.
 
 The dependent package's TOT, including its earliest flight offset, must be later
 than every selected prerequisite's TOT. Invalid IDs, duplicates, own-package or

@@ -83,9 +83,9 @@ tool/resource of the same name.
   pick — like the human by hand) and `loadout` (a name from `/aircraft/loadouts`, or a
   custom `{pylon: clsid}` map). Give each package a one-line `rationale`; `ignore_range:true`
   reaches past the auto-planner's range limit. Created flights return their `loadout`+`weapons`.
-  Optional `prerequisite_flight_ids` links existing DEAD/SEAD flights from other
+  Optional `prerequisite_flight_ids` links existing DEAD, SEAD or SWEEP flights from other
   packages in your ATO. Create prerequisites first to obtain their flight IDs.
-  SWEEP links require scenario-provided outcome events; see `/howtoplay`.
+  See `/howtoplay` for the automatic success and failure conditions.
 - `POST /payload/validate` — check a custom `{pylon: clsid}` payload is valid for an airframe.
 - `POST /waypoints/edit` — move/adjust a flight waypoint (position/altitude); never deletes
   (waypoint 0 immovable). Read them first with `GET /waypoints/{flight_id}`.
