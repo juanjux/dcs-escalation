@@ -523,15 +523,159 @@ class AfacNavigationTests(unittest.TestCase):
         observer.point.x=-19500;observer.velocity={x=160,y=0,z=0}
         known();beginNavigation();tick()
         local first=orbit(assigned[1]).params
-        assert(first.point.x==-19500 and first.altitude==4500)
+        assert(first.point.x==-19500 and first.altitude==5000)
         assert(not RealisticCAS.afacNavigation.blue.waiting)
         for index=1,20 do
           observer.point.y=2000+index*100
           known();tick()
           assert(#assigned==1, 'safe climb must not restart while ascending')
         end
-        observer.point.y=4500;known();tick()
+        observer.point.y=4700
+        for index=1,20 do known();tick()end
         assert(#assigned==2 and orbit(assigned[2]).params.point.x==0)
+        """)
+
+    def test_station_climb_waits_for_stable_altitude_above_sam_margin(self):
+        self.rt.execute("""
+        observer.point.x=-19500;observer.velocity={x=160,y=0,z=0}
+        known();beginNavigation();tick()
+        assert(#assigned==1)
+        -- Reaching within 100 m of the old requested altitude is not enough:
+        -- a descending aircraft can lose the entire SAM margin in seconds.
+        observer.point.y=4410;observer.velocity.y=-6
+        for i=1,6 do known();tick()end
+        assert(#assigned==1, 'climb ended below the required safety margin')
+        -- The required route can briefly test clear while a still-known
+        -- threat moves. Do not leave an unstable climb on that single change.
+        gun.point.x=50000
+        for i=1,6 do known();tick()end
+        assert(#assigned==1, 'a brief clear path must not end an unstable climb')
+        gun.point.x=0
+        -- Nor is a brief crossing sufficient while descending.
+        observer.point.y=4650;observer.velocity.y=-15
+        for i=1,6 do known();tick()end
+        assert(#assigned==1, 'climb ended while descending through the margin')
+        -- Require sustained safe height and allow the native orbit to climb
+        -- above the minimum without repeatedly replacing the route.
+        observer.point.y=4700;observer.velocity.y=0
+        for i=1,20 do known();tick()end
+        assert(#assigned==2, 'stable safe altitude must allow reentry')
+        assert(orbit(assigned[2]).params.point.x==0)
+        assert(orbit(assigned[2]).params.altitude==5000,
+          'reentry must retain the commanded altitude reserve')
+        -- If the aircraft subsequently descends inside the safety margin,
+        -- it must not continue orbiting over the same threat.
+        observer.point.x=0;observer.point.y=4400;observer.velocity.y=-10
+        for i=1,6 do known();tick()end
+        assert(#assigned>2, 'loss of the safety margin must trigger a new route')
+        local exit=assigned[#assigned].params.route.points[2]
+        assert(exit.x~=0 or exit.y~=0, tostring(exit.x)..','..tostring(exit.y)..','..tostring(exit.alt)..','..tostring(RealisticCAS.afacNavigation.blue.waiting))
+        """)
+
+    def test_station_climb_waits_for_every_airborne_member(self):
+        self.rt.execute("""
+        observer.point.x=-19500;observer.velocity={x=160,y=0,z=0}
+        local wing=unit('wing',blue,'FA-18C_hornet',-19500,2000)
+        function wing:getName()return 'wing'end
+        function wing:getDesc()return {Hmax=9000}end
+        function wing:getFuel()return .8 end
+        wing.velocity={x=160,y=0,z=0}
+        config.observers[2]={name='wing',coalition=2,afac=config.observers[1].afac}
+        function blue:getUnits()return {observer,wing}end
+        known();beginNavigation();tick()
+        observer.point.y=4700;wing.point.y=4400
+        for i=1,20 do known();tick()end
+        assert(#assigned==1, 'a low wingman must keep the group climbing: '..#assigned)
+        wing.point.y=4700
+        for i=1,20 do known();tick()end
+        assert(#assigned==2, 'reentry should start after both are stable')
+        """)
+
+    def test_station_replans_if_wingman_alone_loses_sam_clearance(self):
+        self.rt.execute("""
+        observer.point.x=-19500;observer.velocity={x=160,y=0,z=0}
+        local wing=unit('wing',blue,'FA-18C_hornet',-19500,2000)
+        function wing:getName()return 'wing'end
+        function wing:getDesc()return {Hmax=9000}end
+        function wing:getFuel()return .8 end
+        wing.velocity={x=160,y=0,z=0}
+        config.observers[2]={name='wing',coalition=2,afac=config.observers[1].afac}
+        function blue:getUnits()return {observer,wing}end
+        known();beginNavigation();tick()
+        observer.point.y=4700;wing.point.y=4700
+        for i=1,20 do known();tick()end
+        assert(#assigned==2, 'both members must reach the station')
+        observer.point.x=0;wing.point.x=0;wing.point.y=4600
+        for i=1,6 do known();tick()end
+        local count=#assigned
+        wing.point.y=4400;wing.velocity.y=-10
+        for i=1,6 do known();tick()end
+        assert(#assigned>count, 'a low wingman must trigger group escape')
+        local exit=assigned[#assigned].params.route.points[2]
+        assert(exit.x~=0 or exit.y~=0, 'the escape must leave the threatened station')
+        """)
+
+    def test_no_common_escape_does_not_install_leader_only_plan(self):
+        self.rt.execute("""
+        observer.point.x=-19500;observer.velocity={x=160,y=0,z=0}
+        local wing=unit('wing',blue,'FA-18C_hornet',-19500,2000)
+        function wing:getName()return 'wing'end
+        function wing:getDesc()return {Hmax=9000}end
+        function wing:getFuel()return .8 end
+        wing.velocity={x=160,y=0,z=0}
+        config.observers[2]={name='wing',coalition=2,afac=config.observers[1].afac}
+        function blue:getUnits()return {observer,wing}end
+        known();beginNavigation();tick()
+        observer.point.y=4700;wing.point.y=4700
+        for i=1,20 do known();tick()end
+        observer.point.x=0;wing.point.x=0;wing.point.y=4400
+        RealisticCAS.AFACSafety.escape=function()return nil end
+        local count=#assigned
+        for i=1,10 do known();tick()end
+        assert(#assigned==count, 'must not issue a route safe only for the leader')
+        """)
+
+    def test_station_climb_replans_if_threat_ceiling_increases(self):
+        self.rt.execute("""
+        observer.point.x=-19500;observer.velocity={x=160,y=0,z=0}
+        known();beginNavigation();tick()
+        assert(orbit(assigned[1]).params.altitude==5000)
+        observer.point.y=4410;observer.velocity.y=-6
+        config.airDefenseThreats[1].ceiling=6000
+        for i=1,10 do known();tick()end
+        assert(#assigned>1, 'a higher ceiling must force a new plan')
+        assert(orbit(assigned[#assigned]).params.altitude==7000)
+        """)
+
+    def test_station_climb_releases_when_all_threats_are_destroyed(self):
+        self.rt.execute("""
+        observer.point.x=-19500;observer.velocity={x=160,y=0,z=0}
+        known();beginNavigation();tick()
+        observer.point.y=4410;observer.velocity.y=-6
+        gun.life=0
+        for i=1,10 do tick()end
+        assert(#assigned==2, 'a destroyed SAM must not keep the group waiting')
+        assert(jump(assigned[2])==config.observers[1].afac.navigation.searchWaypoint)
+        """)
+
+    def test_station_climb_still_returns_at_bingo(self):
+        self.rt.execute("""
+        observer.point.x=-19500;observer.velocity={x=160,y=0,z=0}
+        known();beginNavigation();tick()
+        observer.point.y=4410;observer.velocity.y=-6;observer.fuel=.1
+        for i=1,10 do known();tick()end
+        assert(RealisticCAS.afacReturn.blue=='BINGO fuel')
+        assert(#assigned>1, 'fuel exhaustion must preempt the climb')
+        """)
+
+    def test_reserved_sam_margin_also_applies_to_marking_orbits(self):
+        self.rt.execute("""
+        local safety=RealisticCAS.AFACSafety
+        local point={x=0,y=4400,z=0}
+        local threats={{point={x=0,y=0,z=0},radius=7000,ceiling=4000}}
+        local plan={point=point,altitude=5000,path={point}}
+        assert(not safety.markOrbitThreatened(point,500,threats,plan,1))
+        assert(safety.markOrbitThreatened(point,500,threats,plan,1,500))
         """)
 
     def test_on_station_aircraft_inside_threat_escapes_instead_of_climbing(self):
@@ -546,7 +690,7 @@ class AfacNavigationTests(unittest.TestCase):
         self.rt.execute("""
         observer.point.x=-19500;observer.velocity={x=160,y=0,z=0}
         known();beginNavigation();tick()
-        assert(orbit(assigned[1]).params.altitude==4500)
+        assert(orbit(assigned[1]).params.altitude==5000)
         gun.point.x=-15000
         for index=1,6 do known();tick()end
         assert(#assigned>1)
