@@ -9,6 +9,7 @@
 * **[Mods]** Add the F-16V PoBIT with its weapons, conformal tanks, drag chute and PIDS+.
 * **[High Command]** Squadron tickets grant six aircraft or two bombers for one to three turns by request priority.
 * **[Realistic CAS]** JTACs complete a search lap before marking targets.
+* **[DTC]** Include modded threats and friendly CAP and AEW&C stations on the F-16 HSD.
 * **[Realistic CAS]** AI JTACs orbit marked targets for a configurable time or until destroyed.
 * **[Realistic CAS]** AI CAS and Armed Recon prioritize revealed SAMs, then MANPADS, within their attack zones and mission window.
 * **[IMAC]** Make routine debug messages opt-in by category.

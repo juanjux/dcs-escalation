@@ -525,6 +525,10 @@ and it is longer than this section.
   #678 and #1032)
 
 - **More in the player aircraft's data cartridge:**
+  - up to 15 visible enemy threat rings on the Viper HSD, including modded sites.
+    The assigned site and threats overlapping the route take priority. Spare
+    lines show friendly boom tanker, CAP and AEW&C stations nearest the objective.
+    These are planned tracks. The front, saved drawings and work area take precedence.
   - the Hornet family's TACAN station list and ingress-to-split attack corridor,
     plus CAS/SEAD work areas on the Viper's HSD, when the flight plan defines one
     (adapted from [Retribution #966](https://github.com/dcs-retribution/dcs-retribution/pull/966));

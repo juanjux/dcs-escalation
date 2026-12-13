@@ -15,6 +15,7 @@ from dcs import Point
 
 from game.ato.flighttype import FlightType
 from game.ato.flightwaypointtype import FlightWaypointType
+from game.theater.player import Player
 from game.utils import nautical_miles
 
 if TYPE_CHECKING:
@@ -83,7 +84,11 @@ class Orbit:
     def box(self) -> tuple[tuple[float, float], ...]:
         """The rectangle round the orbit, aligned with its leg: four corners and the
         first one again, since no cockpit display closes a line by itself."""
-        width = self.half_width
+        width = (
+            MIN_HALF_WIDTH_M
+            if self.flight.flight_type in CAP_FLIGHT_TYPES
+            else self.half_width
+        )
         half_length = self.length_m / 2 + width
         course = math.radians(self.course)
         along = (math.cos(course), math.sin(course))
@@ -118,12 +123,12 @@ def orbit_of(flight: FlightData) -> Optional[Orbit]:
     return Orbit(flight, start, end)
 
 
-def _blue_orbits(
-    mission_data: MissionData, types: tuple[FlightType, ...]
+def _orbits(
+    mission_data: MissionData, types: tuple[FlightType, ...], side: Player
 ) -> list[Orbit]:
     orbits = []
     for flight in mission_data.flights:
-        if flight.flight_type not in types or not flight.friendly.is_blue:
+        if flight.flight_type not in types or flight.friendly != side:
             continue
         orbit = orbit_of(flight)
         if orbit is not None:
@@ -131,14 +136,16 @@ def _blue_orbits(
     return orbits
 
 
-def support_orbits(mission_data: MissionData) -> list[Orbit]:
-    """Every blue tanker and AEW&C racetrack."""
-    return _blue_orbits(mission_data, SUPPORT_FLIGHT_TYPES)
+def support_orbits(
+    mission_data: MissionData, side: Player = Player.BLUE
+) -> list[Orbit]:
+    """Every friendly tanker and AEW&C racetrack."""
+    return _orbits(mission_data, SUPPORT_FLIGHT_TYPES, side)
 
 
 def tanker_orbits(mission_data: MissionData) -> list[Orbit]:
     """Every blue tanker racetrack."""
-    return _blue_orbits(mission_data, (FlightType.REFUELING,))
+    return _orbits(mission_data, (FlightType.REFUELING,), Player.BLUE)
 
 
 def _same_station(first: Orbit, second: Orbit) -> bool:
@@ -149,15 +156,15 @@ def _same_station(first: Orbit, second: Orbit) -> bool:
     return min(difference, 180 - difference) <= SAME_STATION_COURSE_DEG
 
 
-def cap_stations(mission_data: MissionData) -> list[Orbit]:
-    """Every blue BARCAP and TARCAP station once, however many flights fly it.
+def cap_stations(mission_data: MissionData, side: Player = Player.BLUE) -> list[Orbit]:
+    """Every friendly BARCAP and TARCAP station once, however many flights fly it.
 
     Flights relieving each other on a station plan racetracks a few miles apart, and
     sometimes in opposite directions. The first flight's racetrack stands for the
     station.
     """
     stations: list[Orbit] = []
-    for orbit in _blue_orbits(mission_data, CAP_FLIGHT_TYPES):
+    for orbit in _orbits(mission_data, CAP_FLIGHT_TYPES, side):
         if not any(_same_station(orbit, station) for station in stations):
             stations.append(orbit)
     return stations

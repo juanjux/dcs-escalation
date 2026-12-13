@@ -12,6 +12,7 @@ from game.missiongenerator.aircraft.flightdata import FlightData
 from game.runways import RunwayData
 
 if TYPE_CHECKING:
+    from .viperhsd import Threat
     from game.radio.radios import RadioFrequency
     from game.radio.tacan import TacanChannel
     from game.theater.player import Player
@@ -110,3 +111,4 @@ class MissionData:
     cp_stack: dict[UUID, Distance] = field(default_factory=dict)
     # Includes support infantry/MANPADS, independently of inventory tracking.
     frontline_visibility_groups: set[str] = field(default_factory=set)
+    hsd_threats: list[Threat] = field(default_factory=list)
