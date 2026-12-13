@@ -17,6 +17,7 @@ from typing import Any, Iterable, TYPE_CHECKING, Union
 from uuid import UUID
 
 from game.ato.flighttype import FlightType
+from game.ato import prerequisites
 from game.commander.missionproposals import EscortType, ProposedFlight, ProposedMission
 from game.commander.packagefulfiller import PackageFulfiller
 from game.profiling import MultiEventTracer
@@ -31,6 +32,7 @@ from game.utils import meters, nautical_miles
 
 if TYPE_CHECKING:
     from game import Game
+    from game.ato import Package
     from game.theater import MissionTarget
 
 
@@ -395,6 +397,54 @@ def _push_map_events(events) -> None:
         pass
 
 
+def _validate_prerequisites(packages: list[Package]) -> None:
+    if any(getattr(package, "prerequisite_flights", []) for package in packages):
+        prerequisites.validate(packages)
+
+
+def _replace_prerequisites(
+    package: Package, flight_ids: Iterable[UUID | str], packages: list[Package]
+) -> None:
+    keys = [UUID(str(key)) for key in flight_ids]
+    if len(set(keys)) != len(keys):
+        raise ValueError("Duplicate prerequisite flight IDs are not allowed.")
+    own_ids = {flight.id for owner in packages for flight in owner.flights}
+    if any(key not in own_ids for key in keys):
+        raise ValueError("A prerequisite flight is missing from this ATO.")
+    previous = package.prerequisite_flights
+    package.prerequisite_flights = keys
+    try:
+        _validate_prerequisites(packages)
+    except Exception:
+        package.prerequisite_flights = previous
+        raise
+
+
+def _notify_package_changes(side: str, packages: Iterable[Any]) -> None:
+    """Refresh dependency labels and routes without recalculating validated TOTs."""
+    packages = list(packages)
+    if not packages:
+        return
+    try:
+        from game.server import GameContext
+
+        ato_model = GameContext.get_model().ato_model_for(views.player_for_side(side))
+        for package in packages:
+            model = ato_model.find_matching_package_model(package)
+            if model is not None:
+                model.notify_tot_changed()
+        ato_model.refresh_rows()
+    except Exception:
+        pass  # The Qt model is optional in headless mode.
+    try:
+        events = _new_map_events()
+        for package in packages:
+            events.update_flights_in_package(package)
+        _push_map_events(events)
+    except Exception:
+        pass  # A live map is optional in headless mode.
+
+
 def resolve_target(game: Game, target_id: str) -> MissionTarget:
     """Resolve a target id to a control point or ground object."""
     try:
@@ -706,6 +756,9 @@ def create_packages(
                     _apply_tot_offsets(package, keep)
                     _apply_remain(package, keep)
                     _apply_tot(package, spec, now)
+                    _replace_prerequisites(
+                        package, spec.prerequisite_flight_ids, coalition.ato.packages
+                    )
                     if spec.rationale:
                         package.custom_name = spec.rationale
                     index = len(coalition.ato.packages) - 1
@@ -728,6 +781,8 @@ def create_packages(
                     coalition.ato.remove_package(package)
                     raise
                 results.append(result)
+                if spec.prerequisite_flight_ids:
+                    _notify_package_changes(side, [package])
             except Exception as exc:  # report, don't abort the whole batch
                 results.append(
                     schemas.CreateResult(ok=False, target=target_name, error=str(exc))
@@ -780,8 +835,12 @@ def evaluate_package(
         coalition.ato.add_package(package)
         try:
             _apply_loadouts(package, spec.flights)
+            _apply_tot_offsets(package, spec.flights)
             _apply_remain(package, spec.flights)
             _apply_tot(package, spec, now)
+            _replace_prerequisites(
+                package, spec.prerequisite_flight_ids, coalition.ato.packages
+            )
             view = views.build_package(-1, package)
             tot = package.time_over_target
             window = _mission_window_min(game)
@@ -1024,9 +1083,11 @@ def validate_plan(game: Game, side: str) -> schemas.ValidateResult:
                 earliest_tot_minutes=earliest,
             )
         )
-    hard = list(
-        issues
-    )  # only crewing/window/empty flip ok; idle aircraft is a soft warning
+    try:
+        _validate_prerequisites(coalition.ato.packages)
+    except ValueError as exc:
+        issues.append(f"Mission prerequisites: {exc}")
+    hard = list(issues)  # Idle aircraft below are a soft warning.
     idle = views.idle_flyable_total(game, side)
     if idle:
         issues.append(
@@ -1095,6 +1156,29 @@ def set_package_shared_route(
         return schemas.OpResult(ok=False, error=str(exc))
 
 
+def set_package_prerequisites(
+    game: Game, side: str, index: int, prerequisite_flight_ids: Iterable[UUID | str]
+) -> schemas.OpResult:
+    """Replace a package's required flights using the coalition's existing ATO."""
+    try:
+        packages = views.coalition_for_side(game, side).ato.packages
+        if index < 0 or index >= len(packages):
+            raise ValueError(f"no package at index {index}")
+        package = packages[index]
+        if not package.all_flights_waiting_for_start():
+            raise ValueError(
+                "A package has already started and its prerequisites are locked."
+            )
+        _replace_prerequisites(package, prerequisite_flight_ids, packages)
+        _notify_package_changes(side, [package])
+        return schemas.OpResult(
+            ok=True,
+            detail=f"package {index}: {len(package.prerequisite_flights)} prerequisite flight(s)",
+        )
+    except ValueError as exc:
+        return schemas.OpResult(ok=False, error=str(exc))
+
+
 def set_package_tot(
     game: Game, side: str, index: int, tot_minutes: int | None
 ) -> schemas.OpResult:
@@ -1107,31 +1191,35 @@ def set_package_tot(
         if index < 0 or index >= len(ato.packages):
             raise ValueError(f"no package at index {index}")
         pkg = ato.packages[index]
+        previous_tot = pkg.time_over_target
+        previous_asap = getattr(pkg, "auto_asap", False)
         now = game.conditions.start_time
-        if tot_minutes is None:
-            pkg.auto_asap = True
-            pkg.set_tot_asap(now)
-            return schemas.OpResult(
-                ok=True, detail=f"package {index} TOT reset to ASAP"
-            )
-        pkg.auto_asap = False
-        floor = earliest_tot_minutes(pkg, now)
-        if floor is not None and tot_minutes < floor[0]:
-            earliest, where = floor
-            pkg.time_over_target = now + timedelta(minutes=earliest)
-            _push_map_events(_new_map_events())
-            return schemas.OpResult(
-                ok=True,
-                detail=(
-                    f"package {index}: TOT +{tot_minutes} min is unreachable"
-                    + (f" from {where}" if where else "")
-                    + f" — set to the earliest it can make, +{earliest} min"
-                ),
-            )
-        pkg.time_over_target = now + timedelta(minutes=tot_minutes)
-        return schemas.OpResult(
-            ok=True, detail=f"package {index} TOT set to +{tot_minutes} min"
-        )
+        try:
+            if tot_minutes is None:
+                pkg.auto_asap = True
+                pkg.set_tot_asap(now)
+                detail = f"package {index} TOT reset to ASAP"
+            else:
+                pkg.auto_asap = False
+                floor = earliest_tot_minutes(pkg, now)
+                if floor is not None and tot_minutes < floor[0]:
+                    earliest, where = floor
+                    pkg.time_over_target = now + timedelta(minutes=earliest)
+                    detail = (
+                        f"package {index}: TOT +{tot_minutes} min is unreachable"
+                        + (f" from {where}" if where else "")
+                        + f" — set to the earliest it can make, +{earliest} min"
+                    )
+                else:
+                    pkg.time_over_target = now + timedelta(minutes=tot_minutes)
+                    detail = f"package {index} TOT set to +{tot_minutes} min"
+            _validate_prerequisites(ato.packages)
+        except Exception:
+            pkg.time_over_target = previous_tot
+            pkg.auto_asap = previous_asap
+            raise
+        _notify_package_changes(side, ato.packages)
+        return schemas.OpResult(ok=True, detail=detail)
     except ValueError as exc:
         return schemas.OpResult(ok=False, error=str(exc))
 
@@ -1146,7 +1234,8 @@ def delete_package(game: Game, side: str, index: int) -> schemas.OpResult:
         pkg = ato.packages[index]
         target = getattr(pkg.target, "name", "?")
         ferrying = _ferrying([pkg])
-        ato.remove_package(pkg)
+        affected = ato.remove_package(pkg)
+        _notify_package_changes(side, affected or [])
         detail = f"removed package {index} ({target})"
         return schemas.OpResult(
             ok=True, detail=detail + _cancel_relocations(coalition, ferrying)
@@ -1912,13 +2001,24 @@ def set_flight_tot_offset(
     flight = flight_for_side(game, side, flight_id)
     if flight is None:
         return schemas.OpResult(ok=False, error=f"no flight with id {flight_id!r}")
+    package = package_of(game, side, flight)
+    plan = flight.flight_plan
+    previous_offset = plan.tot_offset
+    previous_tot = package.time_over_target if package is not None else None
+    previous_asap = getattr(package, "auto_asap", False)
     try:
         apply_tot_offset(flight, minutes)
-        package = package_of(game, side, flight)
         if package is not None and getattr(package, "auto_asap", False):
             package.set_tot_asap(game.conditions.start_time)
+        _validate_prerequisites(views.coalition_for_side(game, side).ato.packages)
     except Exception as exc:
+        plan.tot_offset = previous_offset
+        if package is not None:
+            package.time_over_target = previous_tot
+            package.auto_asap = previous_asap
         return schemas.OpResult(ok=False, error=str(exc))
+    if package is not None:
+        _notify_package_changes(side, views.coalition_for_side(game, side).ato.packages)
     where = "ahead of" if minutes < 0 else "after"
     return schemas.OpResult(
         ok=True,

@@ -274,6 +274,21 @@ def clear_packages(side: str = "red") -> schemas.OpResult:
 
 
 @router.post(
+    "/packages/{index}/prerequisites",
+    operation_id="ai_set_package_prerequisites",
+    response_model=schemas.OpResult,
+    response_model_exclude_none=True,
+)
+def set_package_prerequisites(
+    index: int, body: schemas.PackagePrerequisitesRequest
+) -> schemas.OpResult:
+    """Replace the required DEAD/SEAD/Fighter Sweep flights; [] removes all links."""
+    return service.set_package_prerequisites(
+        body.side, index, body.prerequisite_flight_ids
+    )
+
+
+@router.post(
     "/packages/{index}/shared-route", operation_id="ai_set_package_shared_route"
 )
 def set_package_shared_route(
