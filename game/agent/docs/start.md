@@ -61,7 +61,8 @@ tool/resource of the same name.
   `repairs` (YOUR damaged SAMs/buildings/runways you can pay to fix with `POST /repair`),
   and optional `ground_movement` (YOUR reserve groups, SAM/radar sites and saved journeys).
 - `GET /prev_turns?n=1` — after-action of prior turns (losses, who-killed-what, captures)
-- `GET /packages?side=red` — current packages/flights (each with `id` + pilots + waypoints)
+- `GET /packages?side=red` — current packages/flights and optional `prerequisite_flight_ids`.
+  Use the returned flight `id` values to link packages.
 - `GET /waypoints/{flight_id}` — a flight's waypoints
 - `GET /squadrons/{squadron_id}/pilots` — the squadron's roster: rank, experience,
   skill, wounds, kills, and `assigned_to` for anyone already crewing a flight
@@ -82,6 +83,9 @@ tool/resource of the same name.
   pick — like the human by hand) and `loadout` (a name from `/aircraft/loadouts`, or a
   custom `{pylon: clsid}` map). Give each package a one-line `rationale`; `ignore_range:true`
   reaches past the auto-planner's range limit. Created flights return their `loadout`+`weapons`.
+  Optional `prerequisite_flight_ids` links existing DEAD/SEAD flights from other
+  packages in your ATO. Create prerequisites first to obtain their flight IDs.
+  SWEEP links require scenario-provided outcome events; see `/howtoplay`.
 - `POST /payload/validate` — check a custom `{pylon: clsid}` payload is valid for an airframe.
 - `POST /waypoints/edit` — move/adjust a flight waypoint (position/altitude); never deletes
   (waypoint 0 immovable). Read them first with `GET /waypoints/{flight_id}`.
@@ -101,6 +105,9 @@ tool/resource of the same name.
   a squadron relocation launches its ferries with an **Empty** loadout.
 - `POST /packages/evaluate` — score a package before committing to it.
 - `POST /packages/{index}/tot` — set a package's time over target.
+- `POST /packages/{index}/prerequisites` `{side, prerequisite_flight_ids}` — replace a
+  package's dependencies; `[]` removes all. Multiple and chained prerequisites are allowed.
+  Invalid links, cycles and conflicting TOTs are rejected without changing the plan.
 - `GET /validate?side=red` — dry-run lint of the plan (TOT window, SAM coverage, pilots,
   budget…); fix warnings before committing.
 - `DELETE /packages/{index}` (one package, by its index in `GET /packages`) ·

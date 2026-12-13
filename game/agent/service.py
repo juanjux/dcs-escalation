@@ -246,7 +246,7 @@ def capabilities() -> dict:
             " each asks, turns left and prize; your tickets, effects, loans and history)",
         ],
         "writes": [
-            "packages (create; each flight may set squadron_id + loadout; package may set tot_minutes)",
+            "packages (create; each flight may set squadron_id + loadout; package may set tot_minutes + prerequisite_flight_ids)",
             "packages/evaluate (dry-run a package's TOT, no commit)",
             "payload/validate (check a {pylon: clsid} loadout is valid for an airframe)",
             "waypoints/edit (move/adjust a flight waypoint — never deletes)",
@@ -257,6 +257,7 @@ def capabilities() -> dict:
             "flights/tot_offset (shift ONE flight's TOT off its package's — negative puts escorts over the target ahead of the strikers)",
             "packages/{index} (delete)",
             "packages/{index}/tot (set/clear a committed package's TOT — stagger multi-axis strikes)",
+            "packages/{index}/prerequisites (replace required DEAD/SEAD/Fighter Sweep flight IDs; [] removes all links)",
             "buy/aircraft",
             "sell/aircraft",
             "buy/ground",
@@ -320,6 +321,16 @@ def evaluate_package(side, spec):
     from game.agent import planner
 
     return planner.evaluate_package(_require_game(), side, spec)
+
+
+@opfor_order
+def set_package_prerequisites(side, index, prerequisite_flight_ids):
+    """Replace a package's prerequisite flights; an empty list removes all links."""
+    from game.agent import planner
+
+    return planner.set_package_prerequisites(
+        _require_game(), side, index, prerequisite_flight_ids
+    )
 
 
 @opfor_order

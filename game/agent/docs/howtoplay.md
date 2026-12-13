@@ -714,6 +714,32 @@ package's FLOOR, not from zero: if the SEAD can make +29 and the strike +35, tha
 `evaluate_package` reports each package's transit before you commit; if you need the
 suppression to genuinely lead, base it CLOSE to the target.
 
+**Require success across packages** with `prerequisite_flight_ids`. Create the
+prerequisite packages first, then use their flight `id` values from `GET /packages`
+in the dependent package's create/evaluate spec. You can also replace the links of
+an existing package with `POST /packages/{index}/prerequisites`; send `[]` to remove
+them all. These are flight IDs, not package indices. Forward references to packages
+that have not been created are not supported.
+
+Eligible prerequisite flights are DEAD/SEAD against a catalogue objective with
+tracking radars, or SWEEP. DEAD/SEAD success requires destruction of all of that
+objective's missile-guidance radars; temporary suppression is insufficient. Every
+flight in the dependent package waits at **Wait for DEAD/Fighter Sweep** until all
+selected prerequisites succeed. Any prerequisite failure sends the package home.
+Several prerequisites and chains of packages are supported. Deleting a prerequisite
+flight removes its links from the remaining packages.
+
+Generated missions currently publish automatic outcomes for DEAD/SEAD only.
+SWEEP is accepted by the prerequisite model but requires scenario-provided
+outcome events. Do not use it to gate a standard generated mission yet.
+
+The dependent package's TOT, including its earliest flight offset, must be later
+than every selected prerequisite's TOT. Invalid IDs, duplicates, own-package or
+other-coalition links, cycles and timing conflicts are refused. Set suitable TOTs
+explicitly and retry; the API does not move other packages to make a link fit.
+Later TOT and flight-offset edits must preserve the dependencies too, and rejected
+edits leave the previous plan intact. `GET /validate` checks the committed links.
+
 Let flight plans (routes/waypoints) build automatically — the engine routes around
 threats. Only hand-edit waypoints when you have a specific reason; hand-drawn routes
 bypass the automatic threat-avoidance.
@@ -1897,13 +1923,16 @@ when false, `cruise_missiles_remaining` never appears and no raid ever flies),
 missile raid, spending your magazine without asking you)}. Settings the
 human changes mid-campaign apply from the NEXT turn, not the one being planned.
 
-`GET /packages?side=red` → `[{index, target, task, tot (HH:MM), desc?,
+`GET /packages?side=red` → `[{index, target, task, tot (HH:MM), desc?, prerequisite_flight_ids?,
 flights:[{id, task, aircraft, count, squadron, start?, dep?, clients?, uncrewed?,
 loadout?, weapons?, startup_min?, tot_offset_min?}]}]`.
 - `loadout?` the payload's name, `weapons?` the `{pylon: clsid}` it actually carries.
 - `startup_min?` minutes from MISSION START to engine start (negative = this flight
   cannot make its TOT). `tot_offset_min?` its arrival relative to the PACKAGE TOT,
   negative = ahead of it. Both are absent when zero.
+- `prerequisite_flight_ids?` lists the flights that gate the whole package. It is
+  omitted when there are no dependencies. Resolve the IDs against the same ATO's
+  returned flights.
 
 `GET /iads?side=red` →
 `{advanced, nodes:[{id, name, role, alive, depends_on?, state?, state_reason?, blind?}]}`
@@ -1949,7 +1978,8 @@ named loadouts you can pick instead of building one by hand.
 within_window, uncrewed?, earliest_tot_minutes?}], issues?}`. `ok:false` + `issues` lists any
 uncrewed flights, packages whose TOT is past the window, and packages whose TOT is **below the
 floor** — too early for the flights to reach the target, with `earliest_tot_minutes` giving the
-first minute they can. (`evaluate` checks ONE not-yet-created package; `validate` checks
+first minute they can. Invalid prerequisite links and timing conflicts also make
+`ok:false`. (`evaluate` checks ONE not-yet-created package; `validate` checks
 everything you've already created.)
 
 `GET /capabilities` → a small manifest of the available reads/writes (so you needn't
@@ -2025,7 +2055,7 @@ impact counts are not tracked — read the *result* here, plus the target's live
 
 Write bodies:
 - `POST /packages` `{side, packages:[{target_id, flights:[{task, count, escort?,
-  squadron_id?, loadout?, remain?}], rationale, ignore_range?, tot_minutes?}]}` — `ignore_range:true` plans even
+  squadron_id?, loadout?, remain?}], rationale, ignore_range?, tot_minutes?, prerequisite_flight_ids?}]}` — `ignore_range:true` plans even
   when the target is past the auto-planner's range limit. Per-flight you may FORCE the
   SQUADRON with `squadron_id` (from `turn_context.air_wing`) — that exact squadron, not
   merely its airframe, so two squadrons flying the same jet stay distinct and the one you
@@ -2051,6 +2081,9 @@ Write bodies:
   **stagger or synchronise** packages — e.g. give co-target flights slightly different TOTs so
   they don't stack on the same waypoint (AI groups sharing a route can collide), or line up a
   multi-axis strike to hit together. Keep TOTs inside the mission window (see `/settings`).
+  `prerequisite_flight_ids` optionally selects existing eligible flights from other
+  packages in your ATO. Links apply to every flight of this package and are validated
+  before it is committed. A rejected dependency leaves no new package or crew claims.
   A package is **partial by default**: it's planned with whatever flights CAN be filled, and
   any that can't are left out and returned in **`dropped: [{flight, reason}]`** (reason =
   capability / not enough free aircraft — counting other flights drawing from the same
@@ -2093,6 +2126,8 @@ Write bodies:
   plans the package and returns its `package` (with `tot`), `tot_minutes_into_mission`,
   `mission_window_min` and `within_window` — WITHOUT committing it. Use it to check a
   strike's feasibility and timing (does it make the window?) before `POST /packages`.
+  It accepts the same `prerequisite_flight_ids`, validates their links and timing,
+  and releases the temporary package and crew claims afterwards.
   NOTE: `evaluate` does NOT check aircraft availability — it plans the flight even when
   the squadron can't field it; only the real `POST /packages` reports `dropped`.
 - `POST /packages/{index}/tot` `{side, tot_minutes}` — set/clear the TOT of an ALREADY-created
@@ -2105,7 +2140,14 @@ Write bodies:
   time you thought. When you stagger a SEAD ahead of a strike, stagger from the floor, not from
   zero — `evaluate_package` reports the transit before you commit, and `validate` flags any
   committed package whose TOT is below its floor with `earliest_tot_minutes`.
-  This command selects manual timing or ASAP. Package prerequisites are edited in the ATO.
+  This command selects manual timing or ASAP. A change that would violate existing
+  prerequisites is refused, retaining the previous TOT and timing mode.
+- `POST /packages/{index}/prerequisites` `{side, prerequisite_flight_ids:["flight-uuid", ...]}`
+  replaces the package's complete prerequisite list; `[]` clears it. The MCP tool is
+  `set_package_prerequisites`. Only existing eligible flights in other packages of
+  your ATO may be selected. Cycles, duplicates and conflicting TOTs are rejected
+  without changing existing links or package times. See sequencing across packages
+  in §4 for wait, release and cancellation behaviour.
 - `POST /buy/aircraft` · `POST /sell/aircraft` `{side, squadron_id, quantity}` — a buy
   is refused when the squadron is at its `max_ac` cap, its base has no free parking, or
   you lack budget. An aircraft bought at a base whose runway is cratered is born
@@ -2131,6 +2173,7 @@ Write bodies:
   same field is readable as `tot_offset_min` on every flight in `get_packages`, and
   settable up front as `tot_offset_min` in a `FlightSpec`. SEAD and sweep tasks
   already lead the package by default; leave theirs alone unless you have a reason.
+  An offset that invalidates a prerequisite is rejected and the old offset is retained.
 - `GET /ground/mine?side=red` → YOUR OWN ground objects with their ids:
   `[{id, name, kind (sam/ground), pos, threat_nm?, …}]`. The only place to get the id of
   one of your sites — `turn_context.targets` is the enemy's, always. Turn 0 rebuilds

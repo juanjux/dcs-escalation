@@ -261,6 +261,7 @@ class PackageView(BaseModel):
     flights: list[FlightView]
     single_route_for_all_flights: bool = False
     shared_route_unavailable_reason: str | None = None
+    prerequisite_flight_ids: list[str] | None = None
 
 
 class RebuildView(BaseModel):
@@ -1843,6 +1844,10 @@ def build_package(index: int, pkg) -> PackageView:
         flights=[build_flight(f) for f in pkg.flights],
         single_route_for_all_flights=enabled(pkg),
         shared_route_unavailable_reason=unavailable_reason(pkg),
+        prerequisite_flight_ids=[
+            str(key) for key in getattr(pkg, "prerequisite_flights", [])
+        ]
+        or None,
     )
 
 

@@ -49,6 +49,10 @@ class PackageSpec(BaseModel):
     rationale: str | None = None  # one line "why this exists" — shown to the player
     asap: bool = True
     single_route_for_all_flights: bool | None = None
+    prerequisite_flight_ids: list[UUID] = Field(
+        default_factory=list,
+        description="Own DEAD, SEAD or Fighter Sweep flight IDs required by this package.",
+    )
     ignore_range: bool = (
         False  # plan even if the target is past the auto-planner's range limit — a
         # capable but far airframe the human could send manually (accept the fuel risk)
@@ -152,6 +156,11 @@ class PackageTotRequest(BaseModel):
 class PackageSharedRouteRequest(BaseModel):
     side: str = "red"
     single_route_for_all_flights: bool
+
+
+class PackagePrerequisitesRequest(BaseModel):
+    side: str = "red"
+    prerequisite_flight_ids: list[UUID]  # replaces all links; [] removes them
 
 
 class ValidatePayloadRequest(BaseModel):

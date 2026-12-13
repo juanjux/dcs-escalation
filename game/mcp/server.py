@@ -281,6 +281,8 @@ def turn_status() -> dict:
 @_tool()
 def create_packages(side: str, packages: list[dict]) -> list:
     """Plan packages: each spec is target_id + flights[{task,count,escort?}] + rationale.
+    Optional prerequisite_flight_ids require own DEAD/SEAD/Fighter Sweep flights from
+    existing packages. The dependency applies to the whole package; its TOT must be later.
     Optional per-package ignore_range:true sends a capable airframe even past the
     auto-planner's range limit (parity with the human's manual planner; accept the risk).
     PARTIAL by default: flights that can't be filled are dropped and returned in the result's
@@ -295,6 +297,7 @@ def create_packages(side: str, packages: list[dict]) -> list:
 def evaluate_package(side: str, package: dict) -> dict:
     """Dry-run ONE package spec (target_id + flights[{task,count,escort?}]) to see its
     time-over-target and whether it fits the mission window — WITHOUT committing it.
+    Accepts prerequisite_flight_ids with the same validation as create_packages.
     Use this to check a strike's feasibility/timing before create_packages."""
     return _dump(service.evaluate_package(side, package))
 
@@ -335,6 +338,20 @@ def sell_aircraft(side: str, squadron_id: str, quantity: int = 1) -> dict:
 def buy_ground(side: str, cp_id: str, unit_name: str, quantity: int = 1) -> dict:
     """Order ground units of a type (from turn_context.buyable_ground) at your base."""
     return _dump(service.buy_ground(side, cp_id, unit_name, quantity))
+
+
+@_tool()
+def set_package_prerequisites(
+    index: int, prerequisite_flight_ids: list[str], side: str = "red"
+) -> dict:
+    """Replace a package's required DEAD/SEAD/Fighter Sweep flight IDs from your ATO.
+
+    [] removes all links. Rejects cycles, self-dependencies and invalid TOT ordering.
+    No changes are made when validation fails.
+    """
+    return _dump(
+        service.set_package_prerequisites(side, index, prerequisite_flight_ids)
+    )
 
 
 @_tool()

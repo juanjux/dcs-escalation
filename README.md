@@ -29,7 +29,9 @@ An external LLM (Claude, ChatGPT, etc) can play the enemy commander. A REST API 
 token-frugal turn context (forces, targets, threats, economy, naval, motorpools, runway
 states, plus an optional rendered map image) and full player parity to act on it:
 packages and flights, buying and selling, front-line stances, squadron relocation,
-fleet movement, repairs and rebuilds. The LLM gets its own briefing at `/start` and
+fleet movement, repairs and rebuilds. Package dependencies can require DEAD or SEAD
+flights to succeed before another package proceeds, with timing and cycle validation.
+Fighter Sweep dependencies require scenario-provided outcome events. The LLM gets its own briefing at `/start` and
 `/howtoplay`. Just copy the local URL from the button to Claude Coword, ChatGPT Codex, Grok build
 or any other LLM that has a local interface, and start playing with it controlling OPFOR.
 
