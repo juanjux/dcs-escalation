@@ -3,6 +3,14 @@ import backend from "../../api/backend";
 import { MapContainer } from "react-leaflet";
 import { renderWithProviders } from "../../testutils";
 import MapLayersControl from "./MapLayersControl";
+import { LatLngTuple } from "leaflet";
+
+jest.mock("react-leaflet", () => ({
+  ...jest.requireActual("react-leaflet"),
+  Polygon: ({ positions }: { positions: LatLngTuple[][] }) => (
+    <div data-testid="movement-mask">{JSON.stringify(positions)}</div>
+  ),
+}));
 
 jest.mock("react-esri-leaflet", () => ({ BasemapLayer: () => null }));
 jest.mock("../../api/backend", () => ({
@@ -57,6 +65,34 @@ it.each([true, false])(
     }
   },
 );
+
+it("temporarily replaces placement exclusions with the movement mask", async () => {
+  localStorage.setItem(
+    "fjg.mapLayers.v2",
+    JSON.stringify({ visible: { exclusionZones: true } }),
+  );
+  const mask: LatLngTuple[][] = [
+    [
+      [65, 20],
+      [66, 20],
+      [65, 21],
+    ],
+  ];
+  const view = (selecting: boolean) => (
+    <MapContainer center={[65, 20]} zoom={8}>
+      <MapLayersControl groundDestination={selecting && mask} />
+    </MapContainer>
+  );
+  const rendered = renderWithProviders(view(true));
+  await act(async () => {});
+  expect(screen.queryByTestId("existing-exclusions")).toBeNull();
+  expect(screen.getByTestId("movement-mask")).toHaveTextContent(
+    JSON.stringify(mask),
+  );
+  rendered.rerender(view(false));
+  expect(screen.queryByTestId("movement-mask")).toBeNull();
+  expect(screen.getByTestId("existing-exclusions")).toBeInTheDocument();
+});
 
 async function renderPanel() {
   const rendered = renderWithProviders(

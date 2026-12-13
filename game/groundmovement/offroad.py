@@ -7,8 +7,8 @@ import itertools
 import math
 from typing import Callable
 
-from shapely import constrained_delaunay_triangles
-from shapely.geometry import MultiPolygon, Point, Polygon, box
+import shapely
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 
 from game.groundmovement.journey import GroundRoute, GroundSegment
 from game.groundmovement.orders import GroundPosition
@@ -31,17 +31,17 @@ def offroad_route(
     if allowed(direct):
         return GroundRoute((direct,))
     start, end = Point(origin.x, origin.z), Point(destination.x, destination.z)
-    # Start locally so large theater masks do not create a theater-wide mesh
-    # for a short movement. Widen only when the local corridor cannot connect.
-    margin = max(1000.0, direct.length / 2)
+    # Separate islands cannot connect off road, even at the widest search.
+    parts = shapely.get_parts(landmap.inclusion_zones)
+    if not (shapely.covers(parts, start) & shapely.covers(parts, end)).any():
+        return None
+    # A long diagonal move can otherwise triangulate most of a theater.
+    # Start with a narrow strip and widen it until the whole map is covered.
+    corridor = LineString([start, end])
+    extent = landmap.inclusion_zones.envelope
+    margin = max(1000.0, min(10000.0, direct.length / 2))
     while True:
-        bounds = (
-            min(origin.x, destination.x) - margin,
-            min(origin.z, destination.z) - margin,
-            max(origin.x, destination.x) + margin,
-            max(origin.z, destination.z) + margin,
-        )
-        window = box(*bounds)
+        window = corridor.buffer(margin, cap_style="square")
         blocked = landmap.exclusion_zones.intersection(window).union(
             landmap.sea_zones.intersection(window)
         )
@@ -50,14 +50,13 @@ def offroad_route(
         free = landmap.inclusion_zones.intersection(window).difference(
             blocked.buffer(clearance)
         )
-        polygons = [free] if isinstance(free, Polygon) else list(free.geoms)
+        polygons = (p for p in shapely.get_parts(free) if isinstance(p, Polygon))
         area = next((p for p in polygons if p.covers(start) and p.covers(end)), None)
         if area is not None:
             route = _triangle_route(area, origin, destination, allowed)
             if route is not None:
                 return route
-        a, b, c, d = landmap.inclusion_zones.bounds
-        if bounds[0] <= a and bounds[1] <= b and bounds[2] >= c and bounds[3] >= d:
+        if window.covers(extent):
             return None
         margin *= 2
 
@@ -69,8 +68,9 @@ def _triangle_route(
     allowed: Callable[[GroundSegment], bool],
 ) -> GroundRoute | None:
     start, end = Point(origin.x, origin.z), Point(destination.x, destination.z)
-    triangles = list(constrained_delaunay_triangles(area).geoms)
-    centers = [GroundPosition(t.centroid.x, t.centroid.y) for t in triangles]
+    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(area))
+    vertices = shapely.get_coordinates(triangles).reshape(-1, 4, 2).tolist()
+    centers = shapely.get_coordinates(shapely.centroid(triangles)).tolist()
     graph: dict[GroundPosition, list[GroundPosition]] = {}
     portals: dict[GroundPosition, tuple[GroundPosition, GroundPosition]] = {}
 
@@ -81,58 +81,37 @@ def _triangle_route(
 
     # Midpoints of shared edges are portals. Center-to-portal segments stay
     # inside their convex triangle, unlike arbitrary links between centers.
-    for triangle, center in zip(triangles, centers):
-        coords = list(triangle.exterior.coords)
+    for coords, xy, at_start, at_end in zip(
+        vertices,
+        centers,
+        shapely.covers(triangles, start),
+        shapely.covers(triangles, end),
+    ):
+        center = GroundPosition(*xy)
         for a, b in zip(coords, coords[1:]):
             portal = GroundPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
             portals[portal] = (GroundPosition(*a), GroundPosition(*b))
             connect(center, portal)
-            if triangle.covers(start):
+            if at_start:
                 connect(origin, portal)
-            if triangle.covers(end):
+            if at_end:
                 connect(destination, portal)
-        if triangle.covers(start):
+        if at_start:
             connect(origin, center)
-        if triangle.covers(end):
+        if at_end:
             connect(destination, center)
 
-    serial = itertools.count()
-    queue = [(0.0, next(serial), origin)]
-    costs = {origin: 0.0}
-    previous: dict[GroundPosition, GroundPosition] = {}
-    checked: dict[frozenset[GroundPosition], bool] = {}
-    visited: set[GroundPosition] = set()
-    while queue:
-        _, _, current = heapq.heappop(queue)
-        if current in visited:
-            continue
-        visited.add(current)
-        if current == destination:
+    # Most journeys stay well inside friendly territory. Validate the shortened
+    # path first instead of running a campaign-wide ownership query per edge.
+    # If any leg fails, search again with the full restrictions on every edge.
+    for check_edges in (False, True):
+        points = _search(graph, origin, destination, allowed if check_edges else None)
+        if not points:
+            return None
+        pulled = _pull_string(points, portals)
+        if all(allowed(GroundSegment(a, b, False)) for a, b in zip(pulled, pulled[1:])):
+            points = pulled
             break
-        for neighbor in graph.get(current, []):
-            key = frozenset((current, neighbor))
-            if key not in checked:
-                checked[key] = allowed(GroundSegment(current, neighbor, False))
-            if not checked[key]:
-                continue
-            distance = math.hypot(neighbor.x - current.x, neighbor.z - current.z)
-            candidate = costs[current] + distance
-            if candidate < costs.get(neighbor, math.inf):
-                costs[neighbor] = candidate
-                previous[neighbor] = current
-                estimate = candidate + math.hypot(
-                    destination.x - neighbor.x, destination.z - neighbor.z
-                )
-                heapq.heappush(queue, (estimate, next(serial), neighbor))
-    if destination not in previous:
-        return None
-    points = [destination]
-    while points[-1] != origin:
-        points.append(previous[points[-1]])
-    points.reverse()
-    pulled = _pull_string(points, portals)
-    if all(allowed(GroundSegment(a, b, False)) for a, b in zip(pulled, pulled[1:])):
-        points = pulled
     segments = []
     index = 0
     while index < len(points) - 1:
@@ -144,6 +123,49 @@ def _triangle_route(
         segments.append(GroundSegment(points[index], points[following], False))
         index = following
     return GroundRoute(tuple(segments))
+
+
+def _search(
+    graph: dict[GroundPosition, list[GroundPosition]],
+    origin: GroundPosition,
+    destination: GroundPosition,
+    allowed: Callable[[GroundSegment], bool] | None,
+) -> list[GroundPosition]:
+    serial = itertools.count()
+    queue = [(0.0, next(serial), origin)]
+    costs = {origin: 0.0}
+    previous: dict[GroundPosition, GroundPosition] = {}
+    visited: set[GroundPosition] = set()
+    while queue:
+        _, _, current = heapq.heappop(queue)
+        if current in visited:
+            continue
+        visited.add(current)
+        if current == destination:
+            break
+        for neighbor in graph.get(current, []):
+            if neighbor in visited:
+                continue
+            distance = math.hypot(neighbor.x - current.x, neighbor.z - current.z)
+            candidate = costs[current] + distance
+            if candidate < costs.get(neighbor, math.inf):
+                if allowed is not None and not allowed(
+                    GroundSegment(current, neighbor, False)
+                ):
+                    continue
+                costs[neighbor] = candidate
+                previous[neighbor] = current
+                estimate = candidate + math.hypot(
+                    destination.x - neighbor.x, destination.z - neighbor.z
+                )
+                heapq.heappush(queue, (estimate, next(serial), neighbor))
+    if destination not in previous:
+        return []
+    points = [destination]
+    while points[-1] != origin:
+        points.append(previous[points[-1]])
+    points.reverse()
+    return points
 
 
 def _pull_string(

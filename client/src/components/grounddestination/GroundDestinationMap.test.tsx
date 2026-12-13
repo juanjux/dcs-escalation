@@ -372,7 +372,7 @@ it("can enter and leave selection repeatedly without a second map", async () => 
         new CustomEvent("ground-destination-start", { detail: { id, bridge } }),
       );
     });
-    expect(changed).toHaveBeenLastCalledWith(true, "ground");
+    expect(changed).toHaveBeenLastCalledWith(true, "ground", undefined);
     expect(screen.getByRole("status")).toBeInTheDocument();
     act(() => {
       window.dispatchEvent(
@@ -393,6 +393,43 @@ it("can enter and leave selection repeatedly without a second map", async () => 
   expect(bridge.ready).toHaveBeenCalledTimes(2);
   unmount();
   expect(window.groundDestinationModeReady).toBe(false);
+});
+
+it("passes the movement mask to the active map only while selecting", async () => {
+  const changed = jest.fn();
+  const mask = [
+    [
+      [65, 20],
+      [66, 20],
+      [65, 21],
+    ],
+  ];
+  const bridge: DestinationBridge = {
+    ready: jest.fn(),
+    initial: (done) =>
+      done(
+        JSON.stringify({
+          origin: { lat: 65, lng: 20 },
+          name: "Reserve",
+          movement_mask: mask,
+        }),
+      ),
+    preview: jest.fn(),
+    pick: jest.fn(),
+    dismiss: jest.fn(),
+  };
+  render(<GroundDestinationMode onActiveChange={changed} />);
+  const detail = { id: "movement", bridge };
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent("ground-destination-start", { detail }),
+    );
+  });
+  expect(changed).toHaveBeenLastCalledWith(true, "ground", mask);
+  act(() => {
+    window.dispatchEvent(new CustomEvent("ground-destination-end", { detail }));
+  });
+  expect(changed).toHaveBeenLastCalledWith(false);
 });
 
 it("discards an initial response received after cancellation", async () => {
@@ -449,6 +486,6 @@ it("reports missile selection without forcing the ground exclusion overlay", asy
       }),
     );
   });
-  expect(changed).toHaveBeenLastCalledWith(true, "missile");
-  expect(changed).not.toHaveBeenCalledWith(true, "ground");
+  expect(changed).toHaveBeenLastCalledWith(true, "missile", undefined);
+  expect(changed).not.toHaveBeenCalledWith(true, "ground", undefined);
 });

@@ -15,6 +15,7 @@ from game.groundmovement.egress import allowed_origin_exit, origin_exits
 from game.groundmovement.journey import GroundRoute, GroundSegment
 from game.groundmovement.orders import GroundPosition
 from game.groundmovement.offroad import offroad_route
+from game.groundmovement.terrain import movement_landmap
 
 if TYPE_CHECKING:
     from game import Game
@@ -153,14 +154,16 @@ class CampaignGroundRouter:
             and not self.landmap.sea_zones.intersects(line)
         )
 
-    def _validate_position(self, position: GroundPosition) -> None:
+    def _validate_position(
+        self, position: GroundPosition, label: str = "Ground movement"
+    ) -> None:
         point = Point(position.x, position.z)
         if self._convoy_roads is not None and self._convoy_roads.covers(point):
             return
         if not self.landmap.inclusion_zones.covers(point):
-            raise GroundRouteError("Ground movement position is outside mapped land")
+            raise GroundRouteError(f"{label} position is outside mapped land")
         if self.landmap.exclusion_zones.intersects(point):
-            raise GroundRouteError("Ground movement position is in an exclusion zone")
+            raise GroundRouteError(f"{label} position is in an exclusion zone")
 
     def allowed_exit_remainder(
         self, segment: GroundSegment, original: GroundSegment
@@ -257,7 +260,7 @@ class CampaignGroundRouter:
                     if position != endpoint:
                         access.append(GroundSegment(position, endpoint, False))
         return cls(
-            game.theater.landmap,
+            movement_landmap(game.theater),
             roads,
             access,
             convoy_corridors=True,
@@ -359,7 +362,7 @@ class CampaignGroundRouter:
                     "Ground movement budgets must be positive and finite"
                 )
         try:
-            self._validate_position(origin)
+            self._validate_position(origin, "Starting")
         except GroundRouteError:
             # Existing groups can originate inside a coarse placement mask.
             # Only their first, local off-road exit gets an exception; normal
@@ -371,7 +374,7 @@ class CampaignGroundRouter:
                 or self.landmap.sea_zones.intersects(point)
             ):
                 raise
-            self._validate_position(destination)
+            self._validate_position(destination, "Destination")
             for exit_segment in origin_exits(self.landmap, origin):
                 if self.offroad_permission is not None and not self.offroad_permission(
                     exit_segment
@@ -390,7 +393,7 @@ class CampaignGroundRouter:
                 "Ground movement origin is in an exclusion zone and has no safe "
                 "local exit route within 600 m"
             )
-        self._validate_position(destination)
+        self._validate_position(destination, "Destination")
         if origin == destination:
             raise GroundRouteError("The ground group is already at that position")
         try:
