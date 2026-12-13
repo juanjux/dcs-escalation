@@ -1,6 +1,7 @@
 """BigEye reports use the recipient's altitude preference independently of range."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -10,7 +11,7 @@ ALTITUDES = ROOT / "resources/plugins/base/message_altitudes.lua"
 
 
 @pytest.fixture
-def runtime():
+def runtime() -> Any:
     lua = pytest.importorskip("lupa.lua51").LuaRuntime(unpack_returned_tuples=True)
     lua.execute("""
         local function noop() end
@@ -59,8 +60,8 @@ def runtime():
     ],
 )
 def test_gci_and_contact_altitude_follow_setting_not_range_menu(
-    runtime, mode, side, expected
-):
+    runtime: Any, mode: str, side: str, expected: str
+) -> None:
     runtime.globals().dcsRetribution = runtime.table_from(
         {"messageAltitudeUnits": mode}
     )
@@ -87,7 +88,7 @@ def test_gci_and_contact_altitude_follow_setting_not_range_menu(
     assert "011 miles" in gci and "011 miles" in picture
 
 
-def test_standalone_bigeye_defaults_to_coalition_units(runtime):
+def test_standalone_bigeye_defaults_to_coalition_units(runtime: Any) -> None:
     runtime.globals().EscalationAltitude = None
     report = runtime.globals().EWR.formatReportAltitude
     assert report(3048, "blue") == "10000 ft"
@@ -96,7 +97,7 @@ def test_standalone_bigeye_defaults_to_coalition_units(runtime):
     assert report(999, "blue") == "low"
 
 
-def test_menu_labels_and_preference_are_explicitly_for_distance(runtime):
+def test_menu_labels_and_preference_are_explicitly_for_distance(runtime: Any) -> None:
     runtime.execute("""
         menuNames={}
         missionCommands={
