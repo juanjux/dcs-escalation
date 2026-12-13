@@ -516,6 +516,44 @@ class AfacNavigationTests(unittest.TestCase):
         assert(orbit(assigned[2]).params.point.x==0)
         """)
 
+    def test_on_station_fixed_wing_climbs_from_safe_position_before_reentry(self):
+        self.rt.execute("""
+        -- The large turn footprint prevents a level safe orbit inside the
+        -- station, although the current position is safe enough to climb.
+        observer.point.x=-19500;observer.velocity={x=160,y=0,z=0}
+        known();beginNavigation();tick()
+        local first=orbit(assigned[1]).params
+        assert(first.point.x==-19500 and first.altitude==4500)
+        assert(not RealisticCAS.afacNavigation.blue.waiting)
+        for index=1,20 do
+          observer.point.y=2000+index*100
+          known();tick()
+          assert(#assigned==1, 'safe climb must not restart while ascending')
+        end
+        observer.point.y=4500;known();tick()
+        assert(#assigned==2 and orbit(assigned[2]).params.point.x==0)
+        """)
+
+    def test_on_station_aircraft_inside_threat_escapes_instead_of_climbing(self):
+        self.rt.execute("""
+        observer.point.x=-15000;observer.velocity={x=160,y=0,z=0}
+        known();beginNavigation();tick()
+        local route=assigned[1].params.route.points
+        assert(route[2].x < observer.point.x and route[2].alt==observer.point.y)
+        """)
+
+    def test_on_station_climb_is_interrupted_when_threat_moves_closer(self):
+        self.rt.execute("""
+        observer.point.x=-19500;observer.velocity={x=160,y=0,z=0}
+        known();beginNavigation();tick()
+        assert(orbit(assigned[1]).params.altitude==4500)
+        gun.point.x=-15000
+        for index=1,6 do known();tick()end
+        assert(#assigned>1)
+        local route=assigned[#assigned].params.route.points
+        assert(route[2].x < observer.point.x and route[2].alt==observer.point.y)
+        """)
+
     def test_cloud_ceiling_and_unknown_native_aircraft_limit_force_standoff(self):
         for change in (
             "config.afacAvoidance.clouds={base=2500,top=4000}",

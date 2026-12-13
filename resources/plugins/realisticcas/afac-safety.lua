@@ -127,8 +127,8 @@ do
   function A.safePlan(input,plan,nextPoint)
     local altitude=math.min(input.source.y,plan.altitude)
     if plan.altitude>input.maxAltitude then return false end
-    if plan.approach then
-      if not input.approach or not A.clear({x=plan.point.x,y=altitude,z=plan.point.z},
+    if plan.approach or plan.climb then
+      if (plan.approach and not input.approach) or not A.clear({x=plan.point.x,y=altitude,z=plan.point.z},
         input.threats,1000+input.footprint) then return false end
     elseif not A.orbit(plan.point,altitude,input.zone,input.threats,input.footprint) then return false end
     if not orbitTerrainSafe(input,plan.point,plan.altitude) then return false end
@@ -265,11 +265,12 @@ do
       end
     end
     if best then return best end
-    if input.approach and altitude>source.y+100 and
+    if (input.approach or RealisticCAS.AFACSearch.inside(hold,zone)) and altitude>source.y+100 and
       A.clear({x=hold.x,y=source.y,z=hold.z},threats,1000+footprint) and
-      A.leg(source,hold,source.y,threats,true) and terrainSafe(input,source,hold,altitude) and
+      A.leg(source,hold,source.y,threats,true,1000+footprint) and terrainSafe(input,source,hold,altitude) and
       orbitTerrainSafe(input,hold,altitude) then
-      return {mode='avoid',point=hold,altitude=altitude,path={hold},approach=true}
+      return {mode='avoid',point=hold,altitude=altitude,path={hold},
+        approach=input.approach,climb=not input.approach}
     end
     return {mode='abort',reason='no safe orbit and approach inside assigned zone'}
   end
