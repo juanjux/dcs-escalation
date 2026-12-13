@@ -61,6 +61,23 @@ EWR.maxThreatLevel = 99
 EWR.unitInternationalSystem = "isu"
 EWR.unitImperial = "imp"
 
+-- Altitude is a mission-wide preference, independent of the existing BigEye
+-- distance-unit menu. Standalone uses retain the coalition-native convention.
+function EWR.formatReportAltitude(altitude, playerCoalition)
+    if altitude == nil then
+        return "NA"
+    elseif altitude < 1000 then
+        return "low"
+    end
+    if EscalationAltitude and type(EscalationAltitude.format) == "function" then
+        return EscalationAltitude.format(altitude, playerCoalition)
+    end
+    if playerCoalition == EWR.blueCoalition or playerCoalition == 2 then
+        return string.format("%.0f ft", altitude / 0.3048)
+    end
+    return string.format("%.0f m", altitude)
+end
+
 -- Report timings and settings
 EWR.displayMessageTime = 10
 EWR.displayMessageTimeShort = 3
@@ -273,7 +290,8 @@ function EWR.setUnitPreference(groupId, unitPreference)
     playerPreferences["reportUnits"] = unitPreference
     local newReportScheduler = EWR.getReportSchedulerForPlayerGroup(groupId)
     EWR.replacePlayerReportSchedulerWith(groupId, newReportScheduler)
-    trigger.action.outTextForGroup(groupId, string.format("Unit to %s", unitPreference), 10, false)
+    local label = unitPreference == EWR.unitImperial and "imperial" or "metric"
+    trigger.action.outTextForGroup(groupId, string.format("Distance units: %s", label), 10, false)
 end
 
 -- @param #number groupId of client group
@@ -437,18 +455,8 @@ function EWR.printGciReport(groupId, assignedTargetGroup)
             local unitTextReport = string.format("%s %s | %s", bearingInClockFormat, relativeAltitude, unitDistanceToString)
             trigger.action.outTextForGroup(groupId, unitTextReport, EWR.displayMessageTimeShort, false)
         else
-            local altitudeString
-            if assignedTargetAltitude == nil then
-                altitudeString = "NA"
-            elseif assignedTargetAltitude < 1000 then
-                altitudeString = "low"
-            else
-                if clientPreferences["reportUnits"] == EWR.unitImperial then
-                    altitudeString = string.format("%02d thousand", UTILS.Round(UTILS.MetersToFeet(assignedTargetAltitude), -3) / 1000)
-                else
-                    altitudeString = string.format("%02d thousand", UTILS.Round(assignedTargetAltitude, -2) / 1000)
-                end
-            end
+            local altitudeString = EWR.formatReportAltitude(
+                    assignedTargetAltitude, clientPreferences["playerCoalition"])
 
             local bearing = EWR.getAbsoluteBearing(clientVec2, assignedTargetUnitVec2)
             local UnitCoordinate = assignedTargetGroup:GetCoordinate()
@@ -651,18 +659,8 @@ function EWR.getTextReportForGroup(group, clientPreferences, referenceVec2, isFr
 
     local isAltitudeFromGround = false
     local unitAltitude = group:GetAltitude(isAltitudeFromGround)
-    local altitudeString
-    if unitAltitude == nil then
-        altitudeString = "NA               " -- watch for formatting here, spaces count
-    elseif unitAltitude < 1000 then
-        altitudeString = "low              " -- watch for formatting here, spaces count
-    else
-        if clientPreferences["reportUnits"] == EWR.unitImperial then
-            altitudeString = string.format("%02d thousand", UTILS.Round(UTILS.MetersToFeet(unitAltitude), -3) / 1000)
-        else
-            altitudeString = string.format("%02d thousand", UTILS.Round(unitAltitude, -2) / 1000)
-        end
-    end
+    local altitudeString = EWR.formatReportAltitude(
+            unitAltitude, clientPreferences["playerCoalition"])
 
     local unitVec2 = group:GetVec2()
     local bearing = EWR.getAbsoluteBearing(referenceVec2, unitVec2)
@@ -791,11 +789,11 @@ function EWR.setupClientsHelper(playerGroupId, client, playerCoalition)
             playerGroupId, "disable contact reports", ewrsReportsMenuRoot, EWR.setReportEnabledPreference, playerGroupId, false)
 
     local ewrsUnitsMenuRoot = missionCommands.addSubMenuForGroup(
-            playerGroupId, "Units", ewrsMenuRoot)
+            playerGroupId, "Distance units", ewrsMenuRoot)
     missionCommands.addCommandForGroup(
-            playerGroupId, "unit imperial", ewrsUnitsMenuRoot, EWR.setUnitPreference, playerGroupId, EWR.unitImperial)
+            playerGroupId, "distance imperial", ewrsUnitsMenuRoot, EWR.setUnitPreference, playerGroupId, EWR.unitImperial)
     missionCommands.addCommandForGroup(
-            playerGroupId, "unit metric", ewrsUnitsMenuRoot, EWR.setUnitPreference, playerGroupId, EWR.unitInternationalSystem)
+            playerGroupId, "distance metric", ewrsUnitsMenuRoot, EWR.setUnitPreference, playerGroupId, EWR.unitInternationalSystem)
 
     local ewrsFrequencyMenuRoot = missionCommands.addSubMenuForGroup(
             playerGroupId, "Frequency", ewrsMenuRoot)

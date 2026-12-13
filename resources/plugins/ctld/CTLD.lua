@@ -1788,6 +1788,19 @@ function ctld.metersToFeet(_meters)
     return mist.utils.round(_feet)
 end
 
+local function fastRopeHeightText(_heli)
+    if type(EscalationAltitude) == "table" and type(EscalationAltitude.format) == "function" then
+        local ok, result = pcall(function()
+            return EscalationAltitude.format(ctld.fastRopeMaximumHeight, _heli:getCoalition())
+        end)
+        if ok and type(result) == "string" and result ~= "" then
+            return result
+        end
+    end
+    -- Standalone CTLD missions may not load Escalation's formatter.
+    return tostring(ctld.metersToFeet(ctld.fastRopeMaximumHeight)) .. " feet"
+end
+
 function ctld.inAir(_heli)
 
     if _heli:inAir() == false then
@@ -1856,7 +1869,7 @@ function ctld.deployTroops(_heli, _troops)
                     end
                 end
             else
-                ctld.displayMessageToGroup(_heli, "Too high or too fast to drop troops into combat! Hover below " .. ctld.metersToFeet(ctld.fastRopeMaximumHeight) .. " feet or land.", 10)
+                ctld.displayMessageToGroup(_heli, "Too high or too fast to drop troops into combat! Hover below " .. fastRopeHeightText(_heli) .. " or land.", 10)
             end
         end
 
