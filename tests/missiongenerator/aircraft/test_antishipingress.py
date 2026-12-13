@@ -151,7 +151,9 @@ def _motorpool_ingress_builder(
         client_count=0,
         coalition=SimpleNamespace(
             game=SimpleNamespace(
-                settings=SimpleNamespace(armed_recon_engagement_range_distance=5)
+                settings=SimpleNamespace(
+                    armed_recon_engagement_range_distance=5, plugins={}
+                )
             )
         ),
         package=SimpleNamespace(target=target),
@@ -315,7 +317,10 @@ def _motorpool_zone_task(waypoint: MovingPoint) -> Any:
     )
 
 
-def test_armed_recon_motorpool_zone_is_garage_centered_full_grid() -> None:
+@pytest.mark.parametrize("realistic_cas", [False, True])
+def test_armed_recon_motorpool_zone_is_garage_centered_full_grid(
+    realistic_cas: bool,
+) -> None:
     """Spec: the zone is centered on the garage (the TGO position, not the ToT
     waypoint) and sized to a FULL 5x5 grid plus 20 m. The fixture's configured
     engagement range is 5 NM (~9260 m) and must never size this zone."""
@@ -326,12 +331,14 @@ def test_armed_recon_motorpool_zone_is_garage_centered_full_grid() -> None:
         ]
     )
     builder, waypoint = _motorpool_ingress_builder(ArmedReconIngressBuilder, target)
+    builder.flight.coalition.game.settings.plugins["realisticcas"] = realistic_cas
 
     cast(Any, builder).add_tasks(waypoint)
 
     params = _motorpool_zone_task(waypoint).params["task"]["params"]
     assert params["zoneRadius"] == _FULL_GRID_RADIUS_M
     assert (params["x"], params["y"]) == (target.position.x, target.position.y)
+    assert params["priority"] == (2 if realistic_cas else 0)
 
 
 def test_armed_recon_motorpool_radius_is_stable_when_empty() -> None:

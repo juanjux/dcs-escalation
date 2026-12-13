@@ -41,15 +41,17 @@ class ArmedReconIngressBuilder(PydcsWaypointBuilder):
         else:
             zone_position = self.flight.flight_plan.tot_waypoint.position
             radius = int(nautical_miles(configured_range).meters)
-        waypoint.add_task(
-            ControlledTask(
-                EngageTargetsInZone(
-                    position=zone_position,
-                    radius=radius,
-                    targets=[
-                        Targets.All.GroundUnits,
-                        Targets.All.Air.Helicopters,
-                    ],
-                )
-            )
+        task = EngageTargetsInZone(
+            position=zone_position,
+            radius=radius,
+            targets=[
+                Targets.All.GroundUnits,
+                Targets.All.Air.Helicopters,
+            ],
         )
+        if (
+            self.flight.client_count == 0
+            and self.flight.coalition.game.settings.plugins.get("realisticcas", False)
+        ):
+            task.params["priority"] = 2
+        waypoint.add_task(ControlledTask(task))

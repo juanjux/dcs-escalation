@@ -30,6 +30,11 @@ Adapters for arbitrary CTLD/MOOSE runtime-created units remain unsupported.
   visibility is unchanged unless its separate frontline option is enabled.
   Weapon accuracy is unchanged. AI CAS and Armed Recon receive
   moving search routes, and AFACs receive known-threat avoidance.
+- AI-only CAS and Armed Recon flights prioritize delivered, revealed SAM
+  contacts, then MANPADS, then other ground contacts. This applies to both
+  coalitions within the flight's native engagement zones, attack window and
+  BINGO reserve. IMAC holds, evasions and recovery suspend these permissions.
+  The permissions are rebuilt when the flight resumes its attack route.
 - Terrain profile0 selects an explicit approximate biome by theater;1..5 override
   it (desert, grassland, tundra, forest, city). This is currently homogeneous,
   not a real per-position cover map. Unknown theaters require a manual profile.

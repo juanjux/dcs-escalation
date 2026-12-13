@@ -289,6 +289,7 @@ def main():
             "environment.lua",
             "detection.lua",
             "knowledge.lua",
+            "priority.lua",
             "detectors-dcs.lua",
         )
     ]

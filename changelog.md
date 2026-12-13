@@ -10,6 +10,7 @@
 * **[High Command]** Squadron tickets grant six aircraft or two bombers for one to three turns by request priority.
 * **[Realistic CAS]** JTACs complete a search lap before marking targets.
 * **[Realistic CAS]** AI JTACs orbit marked targets for a configurable time or until destroyed.
+* **[Realistic CAS]** AI CAS and Armed Recon prioritize revealed SAMs, then MANPADS, within their attack zones and mission window.
 * **[IMAC]** Make routine debug messages opt-in by category.
 * **[Pilots]** Add an opt-in setting to show pilot names in the Latin alphabet in Escalation and DCS.
 * **[Plugins]** Remove Moose Soundhandler and its sound files.
