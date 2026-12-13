@@ -126,6 +126,23 @@ def test_imac_pause_order_reset_and_resume_do_not_resend_contacts(lua: Any) -> N
     """)
 
 
+def test_imac_overlay_can_delay_native_retirement_until_after_release(lua: Any) -> None:
+    lua.execute("""
+        start();share('tank',1,'other');run()
+        EscalationIMAC={instance={active=true,paused={},states={CAS={index=2,meta={recoveryIndex=5}}}}}
+        local s=EscalationIMAC.instance.states.CAS
+        s.order={kind='hold'}
+        for i=1,20 do now=i;run() end
+        assert(#pushed==1 and not api:diagnostics('CAS').active)
+        -- DCS can suspend the lower task's condition while Orbit owns the stack.
+        s.order=nil
+        for i=21,40 do now=i;run() end
+        assert(#pushed==1,'resumed before the revoked native task acknowledged retirement')
+        assert(stopTask(1));run()
+        assert(#pushed==2 and not stopTask(2))
+    """)
+
+
 def test_route_and_time_limits_and_explicit_returning_are_terminal(lua: Any) -> None:
     lua.execute(
         "start();share('tank',1,'other');run();RealisticCAS.priorityReached('CAS',5)"
