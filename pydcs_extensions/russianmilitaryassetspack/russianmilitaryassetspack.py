@@ -27,7 +27,7 @@ class WeaponsRU:
     Kh_555_ALCM = {"clsid": "{CH_Kh555}", "name": "Kh-555 ALCM", "weight": 1280}
 
     _6_x_Kh_555_ALCM = {
-        "clsid": "{CH_Kh555x6}",
+        "clsid": "{CHAP_Kh555x6}",
         "name": "6 x Kh-555 ALCM",
         "weight": 7680,
     }
@@ -49,13 +49,13 @@ class WeaponsRU:
     Kh_101_ALCM_ = {"clsid": "{Tu160M2_Kh101}", "name": "Kh-101 ALCM", "weight": 2400}
 
     _6_x_Kh_101_ALCM = {
-        "clsid": "{Tu160M2_Kh101x6}",
+        "clsid": "{CH_Tu160M2_Kh101x6}",
         "name": "6 x Kh-101 ALCM",
-        "weight": 14400,
+        "weight": 13800,
     }
 
     _6_x_Kh_555_ALCM = {
-        "clsid": "{CH_Kh555x6}",
+        "clsid": "{CHAP_Kh555x6}",
         "name": "6 x Kh-555 ALCM",
         "weight": 7680,
     }
