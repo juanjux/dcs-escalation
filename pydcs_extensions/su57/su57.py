@@ -9,16 +9,13 @@ from pydcs_extensions.weapon_injector import inject_weapons
 
 
 class Su57Weapons:
-    RVV_AE = {"clsid": "{RVV-AE}", "name": "RVV-AE", "weight": 250}
+    RVV_PD = {"clsid": "{RVV-PD}", "name": "R-77PD Active rdr", "weight": 250}
+    RVV_AE = RVV_PD
     RVV_BD = {"clsid": "{RVV-BD}", "name": "RVV-BD", "weight": 600}
     RVV_L = {"clsid": "{RVV-L}", "name": "RVV-L", "weight": 748}
     RVV_M = {"clsid": "{RVV-M}", "name": "RVV-M", "weight": 190}
     R_37M_Active_Rdr = {"clsid": "{RVV-BD}", "name": "R-37M Active Rdr", "weight": 600}
-    R_77PD_Active_rdr = {
-        "clsid": "{RVV-AE}",
-        "name": "R-77PD Active rdr",
-        "weight": 250,
-    }
+    R_77PD_Active_rdr = RVV_PD
     K_77M_Active_Rdr = {"clsid": "{RVV-M}", "name": "K-77M Active Rdr", "weight": 190}
     KS_172_Passive_Rdr = {
         "clsid": "{RVV-L}",
@@ -51,7 +48,6 @@ class Su_57(PlaneType):
     class Pylon1:
         R_73__AA_11_Archer____Infra_Red = (1, Weapons.R_73__AA_11_Archer____Infra_Red)
         KS_172_Passive_Rdr = (1, Weapons.KS_172_Passive_Rdr)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (1, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (1, Weapons.K_77M_Active_Rdr)
         L_081_Fantasmagoria_ELINT_pod = (1, Weapons.L_081_Fantasmagoria_ELINT_pod)
@@ -157,7 +153,6 @@ class Su_57(PlaneType):
             Weapons.MBD3_U6_68___6_x_OFAB_250_270___250_kg_GP_Bomb_LD,
         )
         R_37M_Active_Rdr = (2, Weapons.R_37M_Active_Rdr)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (2, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (2, Weapons.K_77M_Active_Rdr)
         KS_172_Passive_Rdr = (2, Weapons.KS_172_Passive_Rdr)
@@ -277,7 +272,6 @@ class Su_57(PlaneType):
             Weapons.MBD3_U6_68___6_x_OFAB_250_270___250_kg_GP_Bomb_LD,
         )
         R_37M_Active_Rdr = (4, Weapons.R_37M_Active_Rdr)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (4, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (4, Weapons.K_77M_Active_Rdr)
         KS_172_Passive_Rdr = (4, Weapons.KS_172_Passive_Rdr)
@@ -288,42 +282,36 @@ class Su_57(PlaneType):
 
     class Pylon5:
         R_77__AA_12_Adder____Active_Rdr = (5, Weapons.R_77__AA_12_Adder____Active_Rdr)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (5, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (5, Weapons.K_77M_Active_Rdr)
         KS_172_Passive_Rdr = (5, Weapons.KS_172_Passive_Rdr)
 
     class Pylon6:
         R_77__AA_12_Adder____Active_Rdr = (6, Weapons.R_77__AA_12_Adder____Active_Rdr)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (6, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (6, Weapons.K_77M_Active_Rdr)
         KS_172_Passive_Rdr = (6, Weapons.KS_172_Passive_Rdr)
 
     class Pylon7:
         R_77__AA_12_Adder____Active_Rdr = (7, Weapons.R_77__AA_12_Adder____Active_Rdr)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (7, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (7, Weapons.K_77M_Active_Rdr)
         KS_172_Passive_Rdr = (7, Weapons.KS_172_Passive_Rdr)
 
     class Pylon8:
         R_77__AA_12_Adder____Active_Rdr = (8, Weapons.R_77__AA_12_Adder____Active_Rdr)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (8, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (8, Weapons.K_77M_Active_Rdr)
         KS_172_Passive_Rdr = (8, Weapons.KS_172_Passive_Rdr)
 
     class Pylon9:
         R_77__AA_12_Adder____Active_Rdr = (9, Weapons.R_77__AA_12_Adder____Active_Rdr)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (9, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (9, Weapons.K_77M_Active_Rdr)
         KS_172_Passive_Rdr = (9, Weapons.KS_172_Passive_Rdr)
 
     class Pylon10:
         R_77__AA_12_Adder____Active_Rdr = (10, Weapons.R_77__AA_12_Adder____Active_Rdr)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (10, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (10, Weapons.K_77M_Active_Rdr)
         KS_172_Passive_Rdr = (10, Weapons.KS_172_Passive_Rdr)
@@ -429,7 +417,6 @@ class Su_57(PlaneType):
             Weapons.MBD3_U6_68___6_x_OFAB_250_270___250_kg_GP_Bomb_LD,
         )
         R_37M_Active_Rdr = (11, Weapons.R_37M_Active_Rdr)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (11, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (11, Weapons.K_77M_Active_Rdr)
         KS_172_Passive_Rdr = (11, Weapons.KS_172_Passive_Rdr)
@@ -549,7 +536,6 @@ class Su_57(PlaneType):
         )
         # ERRR {R-33}
         R_37M_Active_Rdr = (13, Weapons.R_37M_Active_Rdr)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (13, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (13, Weapons.K_77M_Active_Rdr)
         KS_172_Passive_Rdr = (13, Weapons.KS_172_Passive_Rdr)
@@ -567,7 +553,6 @@ class Su_57(PlaneType):
 
     class Pylon14:
         R_73__AA_11_Archer____Infra_Red = (14, Weapons.R_73__AA_11_Archer____Infra_Red)
-        # ERRR {RVV-AE}
         R_77PD_Active_rdr = (14, Weapons.R_77PD_Active_rdr)
         K_77M_Active_Rdr = (14, Weapons.K_77M_Active_Rdr)
         Smoke_Generator___red = (14, Weapons.Smoke_Generator___red)

@@ -65,6 +65,8 @@ def clsid_migrator(clsid: str) -> str:
         "{SUPERHORNET_PYLON_09_MB_FT_1X_FPU-8A}": "{SUPERHORNET_PYLON_09_MB_FT_1X_FPU-12A}",
         "{SUPERHORNET_PYLON_03_IB_FT_1X_FPU-8A_HV}": "{SUPERHORNET_PYLON_03_IB_FT_1X_FPU-12A_HV}",
         "{SUPERHORNET_PYLON_04_IB_FT_1X_FPU-8A_HV}": "{SUPERHORNET_PYLON_04_IB_FT_1X_FPU-12A_HV}",
+        # Su-57 Felon Project registers its R-77PD launcher under this ID.
+        "{RVV-AE}": "{RVV-PD}",
         "{SUPERHORNET_PYLON_08_IB_FT_1X_FPU-8A_HV}": "{SUPERHORNET_PYLON_08_IB_FT_1X_FPU-12A_HV}",
         "{SUPERHORNET_PYLON_09_IB_FT_1X_FPU-8A_HV}": "{SUPERHORNET_PYLON_09_IB_FT_1X_FPU-12A_HV}",
         "{SUPERHORNET_PYLON_03_MB_FT_1X_FPU-8A_HV}": "{SUPERHORNET_PYLON_03_MB_FT_1X_FPU-12A_HV}",
@@ -159,6 +161,9 @@ class Weapon:
         # Update any existing models with new data on load.
         updated = Weapon.with_clsid(state["clsid"])
         if updated is not None:
+            # A saved cached payload can still contain the old CLSID after migration.
+            if updated.clsid != state["clsid"]:
+                state.pop("pydcs_data", None)
             state.update(updated.__dict__)
         self.__dict__.update(state)
 

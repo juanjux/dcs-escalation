@@ -3,6 +3,7 @@ year: 2002
 fallback: R-27ER
 clsids:
   - "{RVV-AE}"   # R-77PD Active rdr
+  - "{RVV-PD}"   # R-77PD Active rdr (Su-57 Felon Project)
   - "Herc_Ammo_R77_missiles"   # Ammo R-77*24 [9240lb]
   - "{DUAL_77M}"   # R-77M (AA-12 Adder C) x 2
   - "{DUAL_771}"   # R-77-1 (AA-12 Adder B) x 2
