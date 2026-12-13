@@ -154,6 +154,137 @@ def test_last_release_resolves_before_winchester(
     assert vm.eval("flags['scenario-outcome-x']") == (1 if objective_destroyed else 2)
 
 
+def test_sweep_export(tmp_path: Path) -> None:
+    from zipfile import ZipFile
+    from dcs import Mission, lua
+    from dcs.terrain import Caucasus
+    from game.ato.flightwaypointtype import FlightWaypointType as WP
+    from game.missiongenerator.flightoutcomes import inject, mark_return, sweep_zone
+    from game.missiongenerator.luagenerator import LuaGenerator
+
+    source, dependent = packages = [package("Sweep", 1), package("Follow", 2)]
+    provider = flight(source, FlightType.SWEEP)
+    add(dependent, provider, packages)
+    provider.client_count = 0
+    provider.blue = SimpleNamespace(is_blue=False)
+    start = SimpleNamespace(
+        waypoint_type=WP.INGRESS_SWEEP, position=SimpleNamespace(x=1, y=2)
+    )
+    end = SimpleNamespace(waypoint_type=WP.EGRESS, position=SimpleNamespace(x=3, y=4))
+    provider.flight_plan.layout = SimpleNamespace(sweep_start=start, sweep_end=end)
+    provider.coalition = SimpleNamespace(ato=SimpleNamespace(packages=packages))
+    route: Any = [(wp, SimpleNamespace(tasks=[])) for wp in (start, end)]
+    mark_return(provider, route)
+    for (_, point), event in zip(route, ("start", "end")):
+        assert f"sweep-{event}-{provider.id}" in str(point.tasks[0].dict())
+    assert sweep_zone(provider) == dict(
+        x1=1, z1=2, x2=3, z2=4, enemy=2, radius=92600, manual=False
+    )
+    mission = Mission(Caucasus())
+    unit_map: Any = SimpleNamespace(
+        aircraft={"Demo": SimpleNamespace(flight=provider)}, theater_objects={}
+    )
+    game: Any = SimpleNamespace(coalitions=[provider.coalition])
+    inject(LuaGenerator(game, mission, SimpleNamespace(), unit_map))  # type: ignore[arg-type]
+    path = tmp_path / "sweep.miz"
+    mission.save(str(path))
+    with ZipFile(path) as archive:
+        rules = lua.loads(archive.read("mission").decode())["mission"][
+            "trigrules"
+        ].values()
+    assert not any(rule["comment"].startswith("Objective complete") for rule in rules)
+    init = next(rule for rule in rules if rule["comment"] == "Flight outcomes")
+    assert "92600" in init["actions"][1]["text"]
+
+
+@pytest.fixture
+def sweep_vm(outcome_vm: Any) -> Any:
+    vm = outcome_vm
+    vm.execute("""
+        Group.Category={AIRPLANE=0}
+        zone={x1=0,z1=0,x2=200000,z2=0,radius=92600,enemy=2}
+        EscalationFlightOutcomes.start({x={"one","two"}},{x=zone})
+        advance()
+        assert(not flags['scenario-outcome-x'])
+        world.event.S_EVENT_EJECTION=5
+        for _, name in ipairs({'one','two','enemy'}) do
+            spawn(name)
+            units[name].getLife=function() return 1 end
+            units[name].getAmmo=function() error('No ground inventory checks') end
+            units[name].getPoint=function() return {x=200000,y=10000,z=0} end
+        end
+        enemy=units.enemy
+        attrs={Fighters=true}
+        enemy.getDesc=function() return {attributes=attrs} end
+        pos={x=100000,y=10000,z=92600}
+        enemy.getPoint=function() return pos end
+        coalition={getGroups=function(side,cat)
+            assert(side==2 and cat==0)
+            return {{isExist=function() return true end,getUnits=function() return {enemy} end}}
+        end}
+        advance()
+        assert(not flags['scenario-outcome-x'])
+        event('one',5)
+    """)
+    return vm
+
+
+@pytest.mark.parametrize(
+    "change,expected",
+    [
+        ("", 2),
+        ("attrs={Interceptors=true}", 2),
+        ("attrs={['Multirole fighters']=true}", 2),
+        ("attrs={Bombers=true}", 1),
+        ("enemy.inAir=function() return false end", 1),
+        ("enemy.getLife=function() return 0 end", 1),
+        ("pos.z=92601", 1),
+        ("pos.x=-1", 1),
+        ("pos.x=200001", 1),
+        ("pos.z=0; pos.x=-92600", 2),
+        ("pos.z=92601; event('two',3)", 2),
+        ("flags['scenario-outcome-x']=1", 1),
+    ],
+)
+def test_sweep_results(sweep_vm: Any, change: str, expected: int) -> None:
+    sweep_vm.execute("flags['sweep-end-x']=1\n" + change + "\nadvance()")
+    assert sweep_vm.eval("flags['scenario-outcome-x']") == expected
+
+
+@pytest.mark.parametrize(
+    "finish,expected",
+    [
+        ("zone.manual=true", 1),
+        ("event('two',4)", 2),
+        ("flags['sweep-start-x']=1; event('two',2); units.two=nil", 1),
+        ("flags['sweep-start-x']=1; EscalationFlightOutcomes.returning('group')", 1),
+        ("event('two',5)", 2),
+    ],
+)
+def test_sweep_alternative_endings(sweep_vm: Any, finish: str, expected: int) -> None:
+    sweep_vm.execute(
+        "pos.z=92601; advance(); assert(not flags['scenario-outcome-x']); "
+        + finish
+        + "; advance()"
+    )
+    assert sweep_vm.eval("flags['scenario-outcome-x']") == expected
+
+
+def test_sweep_waits_for_pending_outcome(sweep_vm: Any) -> None:
+    sweep_vm.execute("""
+        flying=true
+        event('two',1,{getDesc=function() return {missileCategory=1} end,
+                        isExist=function() return flying end})
+        flags['sweep-end-x']=1
+        advance()
+        assert(not flags['scenario-outcome-x'])
+        flying=false
+        enemy=nil
+        advance()
+        assert(flags['scenario-outcome-x']==1)
+    """)
+
+
 def package(name: str, hour: int) -> Any:
     from game.data.units import UnitClass
     from game.theater.theatergroundobject import SamGroundObject

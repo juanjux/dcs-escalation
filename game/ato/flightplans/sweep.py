@@ -6,7 +6,7 @@ from typing import Iterator, TYPE_CHECKING, Type
 
 from dcs import Point
 
-from game.utils import Heading
+from game.utils import Heading, nautical_miles
 from .ibuilder import IBuilder
 from .loiter import LoiterFlightPlan, LoiterLayout
 from .waypointbuilder import WaypointBuilder
@@ -14,6 +14,9 @@ from ...flightplan import HoldZoneGeometry
 
 if TYPE_CHECKING:
     from ..flightwaypoint import FlightWaypoint
+
+
+SWEEP_RANGE_METERS = int(nautical_miles(50).meters)
 
 
 @dataclass

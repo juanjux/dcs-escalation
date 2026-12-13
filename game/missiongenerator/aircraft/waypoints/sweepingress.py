@@ -3,8 +3,7 @@ import logging
 from dcs.point import MovingPoint
 from dcs.task import EngageTargets, OptFormation, Targets, OptROE
 
-from game.ato.flightplans.sweep import SweepFlightPlan
-from game.utils import nautical_miles
+from game.ato.flightplans.sweep import SWEEP_RANGE_METERS, SweepFlightPlan
 from .pydcswaypointbuilder import PydcsWaypointBuilder
 
 
@@ -28,7 +27,7 @@ class SweepIngressBuilder(PydcsWaypointBuilder):
 
         waypoint.tasks.append(
             EngageTargets(
-                max_distance=int(nautical_miles(50).meters),
+                max_distance=SWEEP_RANGE_METERS,
                 targets=[
                     Targets.All.Air.Planes.Fighters,
                     Targets.All.Air.Planes.MultiroleFighters,

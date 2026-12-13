@@ -10,9 +10,11 @@ from dcs.condition import FlagEquals, UnitDead
 from dcs.task import RunScript
 from dcs.triggers import Event, TriggerOnce
 
+from game.ato.flightplans.sweep import SWEEP_RANGE_METERS
+from game.ato.flighttype import FlightType
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.ato.prerequisites import (
-    OBJECTIVE_FLIGHTS,
+    ELIGIBLE,
     flight_name,
     objective_units,
     outcome_flag,
@@ -38,6 +40,23 @@ def objective_ids(target: object, exported: dict[int, int]) -> list[int] | None:
     return [exported[key] for key in alive]
 
 
+def sweep_zone(flight: Flight) -> dict[str, float | bool]:
+    # Custom routes without a sweep leg use a circle at the package target.
+    layout = flight.flight_plan.layout
+    end = getattr(layout, "sweep_end", flight.package.target).position
+    start = getattr(layout, "sweep_start", None)
+    origin = start.position if start else end
+    return {
+        "x1": origin.x,
+        "z1": origin.y,
+        "x2": end.x,
+        "z2": end.y,
+        "radius": SWEEP_RANGE_METERS,
+        "enemy": 1 if flight.blue.is_blue else 2,
+        "manual": bool(flight.client_count) or not start,
+    }
+
+
 def inject(generator: LuaGenerator) -> None:
     unit_map = generator.unit_map
     if unit_map is None:
@@ -48,7 +67,7 @@ def inject(generator: LuaGenerator) -> None:
         f.id: f
         for p in packages
         for f in p.flights
-        if f.id in selected and f.flight_type in OBJECTIVE_FLIGHTS
+        if f.id in selected and f.flight_type in ELIGIBLE
     }
     if not providers:
         return
@@ -60,7 +79,11 @@ def inject(generator: LuaGenerator) -> None:
         mapping.theater_unit.id: mapping.dcs_unit.id
         for mapping in unit_map.theater_objects.values()
     }
+    sweeps = {}
     for key, flight in providers.items():
+        if flight.flight_type is FlightType.SWEEP:
+            sweeps[str(key)] = sweep_zone(flight)
+            continue
         ids = objective_ids(flight.package.target, exported)
         if ids is None:
             continue
@@ -78,14 +101,15 @@ def inject(generator: LuaGenerator) -> None:
     generator.inject_plugin_script("base", "flight-outcomes.lua", "flight-outcomes.lua")
     config = {str(key): names for key, names in members.items()}
     generator.inject_lua_trigger(
-        f"EscalationFlightOutcomes.start({lua_literal(config)})", "Flight outcomes"
+        f"EscalationFlightOutcomes.start({lua_literal(config)}, {lua_literal(sweeps)})",
+        "Flight outcomes",
     )
 
 
 def mark_return(
     flight: Flight, generated: list[tuple[FlightWaypoint, MovingPoint]]
 ) -> None:
-    if flight.flight_type not in OBJECTIVE_FLIGHTS or not any(
+    if flight.flight_type not in ELIGIBLE or not any(
         flight.id in p.prerequisite_flights for p in flight.coalition.ato.packages
     ):
         return
@@ -97,16 +121,27 @@ def mark_return(
         *getattr(layout, "nav_from", ()),
     ]
     for source, native in generated:
+        if flight.flight_type is FlightType.SWEEP and source is getattr(
+            layout, "sweep_start", None
+        ):
+            native.tasks.insert(
+                0,
+                RunScript(f'trigger.action.setUserFlag("sweep-start-{flight.id}", 1)'),
+            )
         if (
             any(source is wp for wp in return_points)
             or source.waypoint_type
             in {FlightWaypointType.EGRESS, FlightWaypointType.SPLIT}
             or is_route_destination(flight, source)
         ):
+            flag = "prerequisite-return"
+            if flight.flight_type is FlightType.SWEEP and (
+                source is getattr(layout, "sweep_end", None)
+                or source in getattr(layout, "nav_from", ())
+            ):
+                flag = "sweep-end"
             native.tasks.insert(
                 0,
-                RunScript(
-                    f'trigger.action.setUserFlag("prerequisite-return-{flight.id}", 1)'
-                ),
+                RunScript(f'trigger.action.setUserFlag("{flag}-{flight.id}", 1)'),
             )
             break
