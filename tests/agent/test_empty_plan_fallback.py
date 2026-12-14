@@ -1,6 +1,6 @@
 """An empty ATO does not mean the external commander has issued no orders."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import pickle
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,6 +17,8 @@ from dcs.point import PointAction
 from dcs.vehicles import Armor
 
 from game import Game
+from game import coalition
+from game.coalition import Coalition
 from game.agent import planner, schemas, service
 from game.ato.airtaaskingorder import AirTaskingOrder
 from game.ground_forces.ai_ground_planner import CombatGroupRole
@@ -29,17 +31,27 @@ from game.utils import Heading
 @pytest.fixture
 def state(monkeypatch: pytest.MonkeyPatch) -> Any:
     own = SimpleNamespace(stances={"enemy": CombatStance.DEFENSIVE})
-    red = SimpleNamespace(ato=AirTaskingOrder(), plan_missions=Mock())
+    red = SimpleNamespace(
+        ato=AirTaskingOrder(), plan_missions=Mock(), player=Player.RED
+    )
     game = SimpleNamespace(
         turn=17,
         opfor_ai_orders_turn=None,
-        settings=SimpleNamespace(opfor_ai_enabled=True),
+        settings=SimpleNamespace(
+            opfor_ai_enabled=True, desired_player_mission_duration=timedelta(hours=1)
+        ),
         conditions=SimpleNamespace(start_time=datetime(2020, 1, 1)),
         red=red,
         theater=SimpleNamespace(control_points_for=Mock(return_value=[own])),
     )
+    red.game = game
+    commander, scheduler = Mock(), Mock()
+    monkeypatch.setattr(coalition, "TheaterCommander", commander)
+    monkeypatch.setattr(coalition, "MissionScheduler", scheduler)
     monkeypatch.setattr(service, "_require_game", lambda: game)
-    return SimpleNamespace(game=game, own=own, red=red)
+    return SimpleNamespace(
+        game=game, own=own, red=red, commander=commander, scheduler=scheduler
+    )
 
 
 def test_ground_order_keeps_an_empty_air_plan(state: Any) -> None:
@@ -52,15 +64,17 @@ def test_ground_order_keeps_an_empty_air_plan(state: Any) -> None:
     )
     assert service.set_stance("red", str(state.own.id), str(enemy.id), "defend").ok
     assert state.game.opfor_ai_orders_turn == 17
-    assert not service.run_opfor_fallback_if_needed()["ran"]
-    state.red.plan_missions.assert_not_called()
+    Coalition.plan_missions(state.red, state.game.conditions.start_time)
+    state.commander.assert_not_called()
     assert state.own.stances[enemy.id] is CombatStance.DEFENSIVE
 
 
 def test_explicitly_clearing_an_empty_ato_counts_as_an_order(state: Any) -> None:
     state.game.coalition_for = lambda _: state.red
     assert service.clear_packages("red").ok
-    assert not service.run_opfor_fallback_if_needed()["ran"]
+    Coalition.plan_missions(state.red, state.game.conditions.start_time)
+    assert state.red.ato.packages == []
+    state.commander.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -83,7 +97,7 @@ def test_explicitly_clearing_an_empty_ato_counts_as_an_order(state: Any) -> None
         ),
     ],
 )
-def test_only_successful_orders_suppress_fallback(
+def test_only_successful_orders_mark_the_turn(
     state: Any, result: Any, expected: bool
 ) -> None:
     @service.opfor_order
@@ -118,56 +132,50 @@ def test_reads_and_previews_do_not_mark_the_turn(
     service.validate_plan("red")
     service.evaluate_package("red", {})
     assert state.game.opfor_ai_orders_turn is None
-    assert service.run_opfor_fallback_if_needed()["ran"]
+    Coalition.plan_missions(state.red, state.game.conditions.start_time)
+    state.commander.assert_not_called()
 
 
-def test_marker_expires_at_next_turn_and_fallback_runs_only_once(state: Any) -> None:
-    state.game.opfor_ai_orders_turn = 17
+@pytest.mark.parametrize("marker", [None, 17, 18])
+def test_empty_turn_never_runs_the_scripted_commander(state: Any, marker: Any) -> None:
+    state.game.opfor_ai_orders_turn = marker
     state.game.turn = 18
-    assert service.run_opfor_fallback_if_needed()["ran"]
-    assert state.game.opfor_ai_orders_turn == 18
-    assert not service.run_opfor_fallback_if_needed()["ran"]
-    state.red.plan_missions.assert_called_once_with(state.game.conditions.start_time)
+    Coalition.plan_missions(state.red, state.game.conditions.start_time)
+    assert state.red.ato.packages == []
+    assert state.game.opfor_ai_orders_turn == marker
+    state.commander.assert_not_called()
+    state.scheduler.assert_not_called()
 
 
-def test_existing_packages_and_disabled_opfor_still_skip_fallback(state: Any) -> None:
+def test_existing_external_plan_is_preserved(state: Any) -> None:
     state.red.ato.packages.append(object())
-    assert not service.run_opfor_fallback_if_needed()["ran"]
-    state.red.ato.packages.clear()
-    state.game.settings.opfor_ai_enabled = False
-    assert not service.run_opfor_fallback_if_needed()["ran"]
-    state.red.plan_missions.assert_not_called()
+    packages = list(state.red.ato.packages)
+    Coalition.plan_missions(state.red, state.game.conditions.start_time)
+    assert state.red.ato.packages == packages
+    state.commander.assert_not_called()
 
 
-@pytest.mark.parametrize("fail", [False, True])
-def test_legacy_fallback_restores_ground_orders_even_on_error(
-    state: Any, fail: bool
-) -> None:
+def test_legacy_save_preserves_ground_orders_without_planning(state: Any) -> None:
     del state.game.opfor_ai_orders_turn
-
-    flight = object()
-    package = SimpleNamespace(flights=[flight], remove_flight=Mock(return_value=set()))
-
-    def replan(_: datetime) -> None:
-        state.own.stances["enemy"] = CombatStance.RETREAT
-        state.own.stances["other"] = CombatStance.AGGRESSIVE
-        state.red.ato.add_package(package)
-        if fail:
-            raise ValueError("planning failed")
-
-    state.red.plan_missions.side_effect = replan
-    if fail:
-        with pytest.raises(ValueError):
-            service.run_opfor_fallback_if_needed()
-        assert not hasattr(state.game, "opfor_ai_orders_turn")
-        assert state.red.ato.packages == []
-        package.remove_flight.assert_called_once_with(flight)
-    else:
-        assert service.run_opfor_fallback_if_needed()["ran"]
-        assert state.red.ato.packages == [package]
-        package.remove_flight.assert_not_called()
+    Coalition.plan_missions(state.red, state.game.conditions.start_time)
+    assert not hasattr(state.game, "opfor_ai_orders_turn")
+    assert state.red.ato.packages == []
     assert state.own.stances == {"enemy": CombatStance.DEFENSIVE}
-    state.game.theater.control_points_for.assert_called_once_with(Player.RED)
+    state.commander.assert_not_called()
+
+
+@pytest.mark.parametrize("player,enabled", [(Player.BLUE, True), (Player.RED, False)])
+def test_scripted_commander_runs_for_native_control(
+    state: Any, player: Player, enabled: bool
+) -> None:
+    state.red.player = player
+    state.game.settings.opfor_ai_enabled = enabled
+    Coalition.plan_missions(state.red, state.game.conditions.start_time)
+    state.commander.assert_called_once_with(state.game, player)
+    state.commander.return_value.plan_missions.assert_called_once()
+    state.scheduler.return_value.schedule_missions.assert_called_once_with(
+        state.game.conditions.start_time
+    )
 
 
 @pytest.mark.parametrize("marker", [None, 0, 17])
@@ -184,14 +192,12 @@ def test_order_marker_survives_save_load_and_defaults_for_old_saves(
     assert pickle.loads(pickle.dumps(game)).opfor_ai_orders_turn == marker
 
 
-def test_fallback_generates_defensive_tank_route_not_a_20km_retreat(
+def test_external_command_preserves_the_defensive_tank_route(
     state: Any, tmp_path: Path
 ) -> None:
     del state.game.opfor_ai_orders_turn
-    state.red.plan_missions.side_effect = lambda _: state.own.stances.update(
-        enemy=CombatStance.RETREAT
-    )
-    assert service.run_opfor_fallback_if_needed()["ran"]
+    Coalition.plan_missions(state.red, state.game.conditions.start_time)
+    state.commander.assert_not_called()
 
     mission = Mission()
     state.own.position = Point(-50000, 0, mission.terrain)

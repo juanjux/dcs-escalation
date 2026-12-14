@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[OPFOR AI]** Warn before launching an empty external commander ATO and remove automatic planning at Take Off.
 
 * **[Missile Sites]** Limit the CH M270A1 ATACMS to its tested 160 km firing envelope in target selection and mission generation.
 * **[ATO]** List escort squadrons nearest to the primary flight's departure base first.

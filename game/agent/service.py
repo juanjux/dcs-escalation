@@ -884,46 +884,6 @@ def prev_turns(n: int = 3) -> list:
     return views.build_prev_turns(_require_game(), n)
 
 
-# --- autonomous wiring / scripted fallback ---
-
-
-def run_opfor_fallback_if_needed() -> dict:
-    """Plan missing air missions only if OPFOR has issued no orders this turn."""
-    from game.theater.player import Player
-
-    game = _require_game()
-    if not getattr(game.settings, "opfor_ai_enabled", False):
-        return {"ran": False, "reason": "opfor_ai disabled"}
-    red = game.red
-    if red.ato.packages:
-        return {
-            "ran": False,
-            "reason": "AI already planned",
-            "packages": len(red.ato.packages),
-        }
-    if getattr(game, "opfor_ai_orders_turn", None) == game.turn:
-        return {"ran": False, "reason": "AI already issued orders this turn"}
-
-    # Older saves have no order marker. Even then, an air-plan fallback must not
-    # replace existing ground orders with the scripted commander's chosen stance.
-    stances = [
-        (cp, dict(cp.stances)) for cp in game.theater.control_points_for(Player.RED)
-    ]
-    try:
-        red.plan_missions(game.conditions.start_time)
-    except Exception:
-        # The fallback starts with an empty ATO. A failed planning pass can leave
-        # packages whose flights are reserved but whose times are still unset.
-        red.ato.clear()
-        raise
-    finally:
-        for cp, previous in stances:
-            cp.stances.clear()
-            cp.stances.update(previous)
-    game.opfor_ai_orders_turn = game.turn
-    return {"ran": True, "packages": len(red.ato.packages)}
-
-
 def _server_base() -> str:
     from game.server.settings import ServerSettings
 
