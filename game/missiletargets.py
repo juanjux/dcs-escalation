@@ -11,7 +11,7 @@ from dcs import Point
 from dcs.mapping import LatLng
 
 from game.cruise_raids import LACM_SHIP_DCS_IDS, remaining_missiles
-from game.data.missile_ranges import MISSILE_SITE_MIN_RANGE_M, USABLE_RANGE_FRACTION
+from game.data.missile_ranges import MISSILE_SITE_MIN_RANGE_M, usable_range_m
 from game.theater.player import Player
 from game.theater.theatergroundobject import MissileSiteGroundObject
 
@@ -62,8 +62,8 @@ def launchers(game: Game, source: TheaterGroundObject) -> list[MissileLauncher]:
                 continue
             kind = unit.type.id
             if isinstance(source, MissileSiteGroundObject):
-                maximum = (
-                    float(getattr(unit.type, "threat_range", 0)) * USABLE_RANGE_FRACTION
+                maximum = usable_range_m(
+                    kind, float(getattr(unit.type, "threat_range", 0))
                 )
                 minimum = float(MISSILE_SITE_MIN_RANGE_M.get(kind, 0))
             elif kind in LACM_SHIP_DCS_IDS:

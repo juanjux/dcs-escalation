@@ -98,11 +98,7 @@ if TYPE_CHECKING:
 FARP_FRONTLINE_DISTANCE = 10000
 AA_CP_MIN_DISTANCE = 40000
 
-from game.data.missile_ranges import MISSILE_SITE_MIN_RANGE_M
-
-# How much of a launcher's nominal envelope is worth using. The last few per cent
-# are brochure range: the round leaves but does not arrive where it was sent.
-from game.data.missile_ranges import USABLE_RANGE_FRACTION
+from game.data.missile_ranges import MISSILE_SITE_MIN_RANGE_M, usable_range_m
 
 # Offset (meters) from airport position to place the portable TACAN beacon
 _PORTABLE_TACAN_OFFSET_M = 50
@@ -656,7 +652,16 @@ class MissileSiteGenerator(GroundObjectGenerator):
                     continue
                 target = SimpleNamespace(position=point, name=assignment.name)
             else:
-                targets = self.possible_missile_targets()
+                targets = [
+                    candidate
+                    for candidate in self.possible_missile_targets()
+                    if missiletargets.in_range(
+                        self.game,
+                        self.ground_object,
+                        candidate.position,
+                        group.group_name,
+                    )
+                ]
                 if not targets:
                     logging.info("No valid missile-site target in range")
                     continue
@@ -685,11 +690,7 @@ class MissileSiteGenerator(GroundObjectGenerator):
         have a minimum range as well, which nothing here used to respect.
         """
         minimum = self.missile_site_min_range
-        # Not the last metre of the envelope: an ATACMS tasked at 296 of its nominal
-        # 300 km flew over the aimpoint and came down 18 km beyond, measured in game.
-        # A launcher that can reach nothing worth shooting holds its fire, which beats
-        # cratering empty desert.
-        maximum = int(self.missile_site_range * USABLE_RANGE_FRACTION)
+        maximum = self.missile_site_range
         origin = self.ground_object.position
         targets: List[TheaterGroundObject] = []
         for cp in self.game.theater.controlpoints:
@@ -721,18 +722,19 @@ class MissileSiteGenerator(GroundObjectGenerator):
 
     @property
     def missile_site_range(self) -> int:
-        """
-        Get the missile site range
-        :return: Missile site range
-        """
+        """Maximum usable firing range of the generated launchers, in meters."""
         site_range = 0
         for group in self.ground_object.groups:
             vg = self.m.find_group(group.group_name)
             if vg is not None:
                 for u in vg.units:
                     if u.type in vehicle_map:
-                        if vehicle_map[u.type].threat_range > site_range:
-                            site_range = vehicle_map[u.type].threat_range
+                        site_range = max(
+                            site_range,
+                            int(
+                                usable_range_m(u.type, vehicle_map[u.type].threat_range)
+                            ),
+                        )
         return site_range
 
 

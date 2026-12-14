@@ -1,4 +1,4 @@
-"""Minimum engagement ranges for the launchers that arm missile sites.
+"""Operational engagement ranges for the launchers that arm missile sites.
 
 pydcs exposes ``threat_range`` but not the minimum, and several of these launchers have
 one that nothing in Escalation has ever respected: a DF-21D battery cannot engage
@@ -11,6 +11,16 @@ lands its rounds somewhere near the target while an ATACMS site does not.
 """
 
 USABLE_RANGE_FRACTION = 0.85
+
+# CH USA 1.5.0 reaches its point at 120--160 km, but overshoots by
+# kilometers at 180--250 km in FireAtPoint tests without campaign scripts.
+MISSILE_SITE_MAX_RANGE_M: dict[str, int] = {"CH_M270A1_ATACMS": 160000}
+
+
+def usable_range_m(unit_type: str, declared_range: float) -> float:
+    maximum = declared_range * USABLE_RANGE_FRACTION
+    return min(maximum, MISSILE_SITE_MAX_RANGE_M.get(unit_type, maximum))
+
 
 MISSILE_SITE_MIN_RANGE_M: dict[str, int] = {
     "CH_M270A1_ATACMS": 75000,
