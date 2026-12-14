@@ -130,11 +130,13 @@ class QFlightCreator(QDialog):
             key_value("Aircraft", styled_input(self.aircraft_selector), key_width=72)
         )
 
+        primary = package.primary_flight
         self.squadron_selector = SquadronSelector(
             self.air_wing,
             self.task_selector.currentData(),
             self.aircraft_selector.currentData(),
             package.target,
+            primary_departure=primary.departure if primary is not None else None,
         )
         self.squadron_selector.setCurrentIndex(0)
         mission_layout.addWidget(

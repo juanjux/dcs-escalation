@@ -1,9 +1,9 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+
+* **[ATO]** List escort squadrons nearest to the primary flight's departure base first.
 * **[Mission Generation]** Distribute coordinate-guided DEAD weapons across live components and flights, giving SR/TR double weight.
-* **[Campaigns]** Give each side four dispersed command centers in The Anvil of War.
-* **[ATO]** Resolve Fighter Sweep prerequisites by enemy fighter presence in the sweep area, regardless of friendly losses.
 * **[OPFOR API]** Create, inspect and edit package prerequisites through REST and MCP, with dependency and timing validation.
 * **[Settings]** Choose feet, meters or coalition-native altitude units for mission messages.
 * **[Engine]** Update the DCS 2.9.32 catalog, fill in missing ground units and distinguish duplicate variants.
