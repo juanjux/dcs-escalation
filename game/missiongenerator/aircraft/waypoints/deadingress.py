@@ -1,11 +1,15 @@
 import logging
 import math
+import re
+from itertools import cycle, islice
 
+from dcs import Point
 from dcs.point import MovingPoint
 from dcs.task import AttackGroup, Bombing, Expend, OptECMUsing, WeaponType
 from dcs.weapons_data import weapon_ids
 
 from game.data.fueltanks import external_fuel
+from game.data.units import UnitClass
 from game.data.weapons import Weapon, WeaponType as LoadoutWeaponType
 from game.gpsjamming import (
     GPS_CRUISE_MISSILE_PATTERNS,
@@ -26,9 +30,81 @@ SUPPORT_STORE_TYPES = {
     LoadoutWeaponType.JAMMER,
     LoadoutWeaponType.OFFENSIVE_JAMMER,
 }
+RADAR_PRIORITY = {
+    UnitClass.EARLY_WARNING_RADAR: 0,
+    UnitClass.SEARCH_RADAR: 0,
+    UnitClass.SPECIALIZED_RADAR: 0,
+    UnitClass.SEARCH_TRACK_RADAR: 1,
+    UnitClass.TRACK_RADAR: 1,
+    UnitClass.TELAR: 1,
+    UnitClass.COMMAND_POST: 2,
+}
 
 
 class DeadIngressBuilder(PydcsWaypointBuilder):
+    def _coordinate_weapon_count(self) -> int:
+        count = 0
+        for unit in self.group.units:
+            for pylon in unit.pylons.values():
+                clsid = pylon["CLSID"]
+                data = weapon_ids.get(clsid)
+                name = str(data.get("name", "")) if isinstance(data, dict) else ""
+                store = f"{clsid} {name}".upper().replace("-", "_").replace(" ", "_")
+                if not any(pattern in store for pattern in GPS_AIR_STORE_PATTERNS):
+                    continue
+                # Rack counts are exposed in store names, not pydcs metadata.
+                rack = re.search(r"\b(\d+)\s*[x*]\s*", name.replace("_", " "), re.I)
+                if rack is None:
+                    rack = re.search(
+                        r"\b(\d+)\s*[x*]\s*", clsid.replace("_", " "), re.I
+                    )
+                count += int(rack[1]) if rack else 1
+        return count
+
+    def _add_coordinate_tasks(
+        self, waypoint: MovingPoint, target: TheaterGroundObject
+    ) -> None:
+        components: list[tuple[int, Point]] = []
+        for group in target.groups:
+            miz_group = self.mission.find_group(group.group_name)
+            if miz_group is None:
+                logging.error(
+                    "Could not find group for DEAD mission %s", group.group_name
+                )
+                continue
+            live = {unit.name: unit for unit in miz_group.units}
+            for unit in group.units:
+                exported = live.get(unit.unit_name)
+                if not unit.alive or exported is None:
+                    continue
+                unit_type = unit.unit_type
+                role = unit_type.unit_class if unit_type else UnitClass.UNKNOWN
+                components.append((RADAR_PRIORITY.get(role, 3), exported.position))
+        if not components:
+            return
+
+        # A cycle gives SR/TR two slots and every other live component one.
+        points = [
+            point
+            for priority, point in sorted(components, key=lambda item: item[0])
+            for _ in range(2 if priority < 2 else 1)
+        ]
+        offsets = self.mission_data.dead_target_offsets
+        offset = offsets.get(target.id, 0)
+        count = self._coordinate_weapon_count()
+        for point in islice(
+            cycle(points), offset % len(points), offset % len(points) + count
+        ):
+            bombing = Bombing(
+                point,
+                weapon_type=WeaponType.Guided,
+                expend=Expend.One,
+                altitude=waypoint.alt,
+            )
+            bombing.params["attackQtyLimit"] = True
+            waypoint.tasks.append(bombing)
+        offsets[target.id] = offset + count
+
     def _uses_coordinate_tasks(self) -> bool:
         # Use the exported payload so this also sees date substitutions and racks.
         clsids = {
@@ -74,7 +150,9 @@ class DeadIngressBuilder(PydcsWaypointBuilder):
         ecm_option = OptECMUsing(value=OptECMUsing.Values.UseIfDetectedLockByRadar)
         waypoint.tasks.append(ecm_option)
 
-        use_coordinates = self._uses_coordinate_tasks()
+        if self._uses_coordinate_tasks():
+            self._add_coordinate_tasks(waypoint, target)
+            return
         for group in target.groups:
             miz_group = self.mission.find_group(group.group_name)
             if miz_group is None:
@@ -114,13 +192,4 @@ class DeadIngressBuilder(PydcsWaypointBuilder):
                 ),
             ]
             tasks[-1].params["altitudeEnabled"] = False
-            if use_coordinates and miz_group.units:
-                # Keep the full task order and parameters of the point sequence
-                # verified in DCS. The point comes from the exported group's lead.
-                for task in tasks:
-                    bombing = Bombing(miz_group.units[0].position)
-                    bombing.params.update(task.params)
-                    del bombing.params["groupId"]
-                    waypoint.tasks.append(bombing)
-            else:
-                waypoint.tasks.extend(tasks)
+            waypoint.tasks.extend(tasks)
