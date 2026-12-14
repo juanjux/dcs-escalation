@@ -84140,8 +84140,8 @@
           -94455.823887731
         ],
         "new": [
-          -27751.59803719,
-          -94455.823887731
+          -22000,
+          -139000
         ],
         "positions": [
           [
@@ -84485,7 +84485,7 @@
     },
     "exceptions": [],
     "island_anchors": [],
-    "retained_mission_sha256": "40f1bbdbbceca3cf5888f03eaf6125b7f3058534bf8bafcdaf7fdb06062aa725",
+    "retained_mission_sha256": "3664b71b3dbfd04010da08f3086c23c83901c6f364d53e0d147db0e53ec09598",
     "other_entries_sha256": "2fb5f1ffb7c2688518602371a73c39bb94e4661607a8f40a8b61f77cbb121c97",
     "iads": {
       "targets": [
@@ -84585,7 +84585,21 @@
         {
           "failure": [
             "command",
-            "BLUE IADS Regional Command Andoya 03"
+            "BLUE IADS Regional Command Bardufoss 03"
+          ],
+          "connected": "0xfffffffffffff"
+        },
+        {
+          "failure": [
+            "command",
+            "RED IADS Regional Command Ivalo 02"
+          ],
+          "connected": "0xfffffffffffff"
+        },
+        {
+          "failure": [
+            "command",
+            "RED IADS Regional Command Rovaniemi 03"
           ],
           "connected": "0xfffffffffffff"
         },

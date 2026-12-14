@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 from copy import deepcopy
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
@@ -18,12 +19,30 @@ from game.settings import Settings
 from game.theater.iadsnetwork.connectivity import IadsConnectivity
 from game.theater.iadsnetwork.iadsnetwork import IadsNetwork
 from game.theater.iadsnetwork.iadsrole import IadsRole
-from game.utils import Heading
+from game.theater.player import Player
+from game.utils import Heading, nautical_miles
 from tests.campaignloader.test_iads_campaign_expansion import ROLES, digest
 from tests.test_iads_automatic_topology import site
 
 ROOT = Path("resources/campaigns")
 MANIFEST = json.loads(Path(__file__).with_name("objective_spacing.json").read_text())
+
+
+def test_anvil_command_centers_are_balanced_and_dispersed() -> None:
+    theater = Campaign.from_file(ROOT / "the_anvil_of_war.yaml").load_theater(True)
+    for side in (Player.BLUE, Player.RED):
+        centers = [
+            point
+            for cp in theater.controlpoints
+            if cp.starting_coalition is side
+            for point in cp.preset_locations.iads_command_center
+        ]
+        assert len(centers) == 4, side
+        for first, second in combinations(centers, 2):
+            assert first.distance_to_point(second) >= nautical_miles(25).meters, (
+                first.original_name,
+                second.original_name,
+            )
 
 
 def group_positions(group: dict[str, Any]) -> list[dict[str, Any]]:
