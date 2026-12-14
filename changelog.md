@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[ATO]** List escort squadrons nearest to the primary flight's departure base first.
 * **[ATO]** Resolve Fighter Sweep prerequisites by enemy fighter presence in the sweep area, regardless of friendly losses.
 * **[OPFOR API]** Create, inspect and edit package prerequisites through REST and MCP, with dependency and timing validation.
 * **[Settings]** Choose feet, meters or coalition-native altitude units for mission messages.

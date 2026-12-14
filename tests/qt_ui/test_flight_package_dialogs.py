@@ -101,10 +101,11 @@ def make_creator(
         red=SimpleNamespace(air_wing=wing),
     )
     package: Any = SimpleNamespace(
+        primary_flight=None,
         target=Named(
             name="Training target",
             mission_types=lambda **_: [FlightType.STRIKE, FlightType.ANTISHIP],
-        )
+        ),
     )
     first = Loadout.empty_loadout()
     second = Loadout.empty_loadout()
@@ -126,6 +127,69 @@ def creator(qt_app: Any, monkeypatch: Any) -> Iterator[Any]:
     dialog.reject()
     dialog.deleteLater()
     qt_app.processEvents()
+
+
+@pytest.mark.parametrize("role", ["ESCORT", "SEAD_ESCORT"])
+def test_escort_selector_orders_eligible_squadrons_by_primary_departure(
+    qt_app: Any, role: str
+) -> None:
+    from game.ato.flighttype import FlightType
+    from qt_ui.windows.mission.flight.SquadronSelector import SquadronSelector
+
+    carrier: Any = Named(name="Carrier", x=0)
+    target: Any = Named(name="Objective", x=100_000)
+
+    def squad(name: str, x: int, spare: int = 2, runway: bool = True) -> Any:
+        return Named(
+            name=name,
+            location=Named(
+                name=name,
+                distance_to=lambda other: abs(x - other.x),
+                runway_is_operational=lambda: runway,
+            ),
+            primary_task=FlightType.BARCAP,
+            untasked_aircraft=spare,
+            capable_of=lambda _: True,
+            can_auto_assign=lambda _: True,
+        )
+
+    far = squad("Bodo", 100_000)
+    near = squad("Bardufoss", 10_000)
+    colocated = squad("Second squadron", 10_000)
+    aircraft: Any = object()
+    wing: Any = SimpleNamespace(
+        squadrons_for=lambda ac: (
+            [
+                far,
+                squad("No aircraft", 0, spare=0),
+                squad("Closed", 0, runway=False),
+                near,
+                colocated,
+            ]
+            if ac is aircraft
+            else []
+        )
+    )
+    task = FlightType[role]
+    chooser = SquadronSelector(wing, task, None, target, primary_departure=carrier)
+    try:
+        chooser.update_items(task, aircraft)
+        assert [chooser.itemData(i) for i in range(chooser.count())] == [
+            near,
+            colocated,
+            far,
+        ]
+        assert "primary flight departure (Carrier): 5 NM" in chooser.toolTip()
+        chooser.setCurrentIndex(2)
+        chooser.update_items(task, aircraft)
+        assert chooser.currentData() == far
+        chooser.update_items(FlightType.STRIKE, aircraft)
+        assert chooser.itemData(0) == far
+        chooser.primary_departure = None
+        chooser.update_items(task, aircraft)
+        assert chooser.itemData(0) == far
+    finally:
+        chooser.deleteLater()
 
 
 def test_creator_roster_resize_player_and_cancel(creator: Any) -> None:
