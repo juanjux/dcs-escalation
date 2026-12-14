@@ -568,6 +568,8 @@ class Game:
         self.blue.faction.apply_mod_settings()
         self.red.faction.apply_mod_settings()
         if not game_still_initializing:
+            for coalition in (self.blue, self.red):
+                coalition.armed_forces.migrate_catalog(coalition.faction)
             # We don't need to push events that happen during load. The UI will fully
             # reset when we're done.
             self.compute_threat_zones(GameUpdateEvents())
