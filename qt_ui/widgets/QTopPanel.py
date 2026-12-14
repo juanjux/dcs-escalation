@@ -467,6 +467,21 @@ class QTopPanel(QFrame):
         mbox.exec_()
         return True
 
+    def confirm_empty_opfor_ato(self) -> bool:
+        if not self.game.settings.opfor_ai_enabled or any(
+            package.flights for package in self.game.red.ato.packages
+        ):
+            return True
+        result = QMessageBox.warning(
+            self,
+            "Empty OPFOR air plan",
+            "The external OPFOR commander has no flights planned for this turn.\n\n"
+            "Continue with an empty OPFOR air plan?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return result == QMessageBox.StandardButton.Yes
+
     def launch_mission(self):
         """Finishes planning and waits for mission completion."""
         from game.agent.session import AI_SESSION
@@ -483,14 +498,8 @@ class QTopPanel(QFrame):
 
         LuaPluginManager.load_settings(self.game.settings)
 
-        # Fill an unplanned OPFOR air turn, but preserve ground orders and any
-        # deliberately empty air plan recorded by the external commander.
-        try:
-            from game.agent import service
-
-            service.run_opfor_fallback_if_needed()
-        except Exception:
-            logging.exception("OPFOR-AI scripted fallback failed; continuing")
+        if not self.confirm_empty_opfor_ato():
+            return
 
         if not self.game.ato_has_clients() and not self.confirm_no_client_launch():
             return

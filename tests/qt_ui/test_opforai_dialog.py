@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit
+from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit, QMessageBox
 
 from game.agent.session import _AiSession
 from qt_ui.windows import opforai
@@ -90,3 +93,88 @@ def test_unavailable_connections_disable_copy(app: Any, monkeypatch: Any) -> Non
     assert all(not button.isEnabled() for button in dialog.copy_buttons)
     assert all(not field.text() for field in dialog.fields)
     dialog.close()
+
+
+@pytest.mark.parametrize(
+    "enabled,packages,answer,warns,continues",
+    [
+        (True, [], QMessageBox.StandardButton.No, True, False),
+        (True, [], QMessageBox.StandardButton.Yes, True, True),
+        (
+            True,
+            [SimpleNamespace(flights=[])],
+            QMessageBox.StandardButton.No,
+            True,
+            False,
+        ),
+        (
+            True,
+            [SimpleNamespace(flights=[object()])],
+            QMessageBox.StandardButton.No,
+            False,
+            True,
+        ),
+        (False, [], QMessageBox.StandardButton.No, False, True),
+    ],
+)
+def test_empty_external_ato_launch_warning(
+    monkeypatch: Any,
+    enabled: bool,
+    packages: list[Any],
+    answer: QMessageBox.StandardButton,
+    warns: bool,
+    continues: bool,
+) -> None:
+    from qt_ui.widgets.QTopPanel import QTopPanel
+
+    panel: Any = SimpleNamespace(
+        game=SimpleNamespace(
+            settings=SimpleNamespace(opfor_ai_enabled=enabled),
+            red=SimpleNamespace(ato=SimpleNamespace(packages=packages)),
+        )
+    )
+    warning = Mock(return_value=answer)
+    monkeypatch.setattr(QMessageBox, "warning", warning)
+    assert QTopPanel.confirm_empty_opfor_ato(panel) is continues
+    assert warning.called is warns
+    if warns:
+        assert warning.call_args.args[-1] == QMessageBox.StandardButton.No
+
+
+@pytest.mark.parametrize(
+    "answer", [QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No]
+)
+def test_takeoff_does_not_fill_an_empty_external_ato(
+    monkeypatch: Any, answer: QMessageBox.StandardButton
+) -> None:
+    from game.agent import service, session
+    from qt_ui.widgets.QTopPanel import QTopPanel, LuaPluginManager
+
+    red = SimpleNamespace(ato=SimpleNamespace(packages=[]), plan_missions=Mock())
+    game = SimpleNamespace(
+        settings=SimpleNamespace(opfor_ai_enabled=True),
+        red=red,
+        ato_has_clients=lambda: False,
+        opfor_ai_orders_turn=None,
+        turn=17,
+        conditions=SimpleNamespace(start_time=datetime(2020, 1, 1)),
+        theater=SimpleNamespace(control_points_for=lambda _: []),
+    )
+    panel: Any = SimpleNamespace(
+        game=game,
+        confirm_no_client_launch=Mock(return_value=False),
+    )
+    panel.confirm_empty_opfor_ato = lambda: QTopPanel.confirm_empty_opfor_ato(panel)
+    monkeypatch.setattr(service, "_require_game", lambda: game)
+    monkeypatch.setattr(session, "AI_SESSION", SimpleNamespace(active=False))
+    monkeypatch.setattr(LuaPluginManager, "load_settings", Mock())
+    warning = Mock(return_value=answer)
+    monkeypatch.setattr(QMessageBox, "warning", warning)
+    QTopPanel.launch_mission(panel)
+    warning.assert_called_once()
+    assert panel.confirm_no_client_launch.called is (
+        answer == QMessageBox.StandardButton.Yes
+    )
+    red.plan_missions.assert_not_called()
+    assert red.ato.packages == []
+    assert game.opfor_ai_orders_turn is None

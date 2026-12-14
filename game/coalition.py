@@ -232,10 +232,7 @@ class Coalition:
         with logged_duration("Transport planning"):
             self.transfers.plan_transports(self.game.conditions.start_time, events)
 
-        # When the LLM commands OPFOR, leave red's air plan empty for it to author
-        # via the API. The scripted commander still runs as a fallback at Take Off if
-        # the AI issues no orders (see game.agent.service.run_opfor_fallback_if_needed).
-        # Procurement still runs so red reinforces automatically either way.
+        # The external commander authors red's air plan through the API.
         ai_controls_red = self.player.is_red and self.game.settings.opfor_ai_enabled
         if not is_turn_0 and not ai_controls_red:
             self.plan_missions(self.game.conditions.start_time)
@@ -255,6 +252,8 @@ class Coalition:
             squadron.refund_orders()
 
     def plan_missions(self, now: datetime) -> None:
+        if self.player.is_red and self.game.settings.opfor_ai_enabled:
+            return
         color = "Blue" if self.player.is_blue else "Red"
         with MultiEventTracer() as tracer:
             with tracer.trace(f"{color} mission planning"):
