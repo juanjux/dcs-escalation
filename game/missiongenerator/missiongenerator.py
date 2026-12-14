@@ -169,9 +169,15 @@ class MissionGenerator:
         # The cockpit's own copy of the threat rings and the front line. Not part of
         # the mission: the player loads it from the DTC page in the rearm window.
         if self.game.settings.dtc_cartridge:
-            from game.missiongenerator.dtc import write_cartridges
+            from game.missiongenerator.dtc import cartridges_of, write_cartridges
+            from game.missiongenerator.viperhsd import collect
             from game.persistency import data_cartridge_dir
 
+            if any(
+                f.aircraft_type.dcs_unit_type.id == "F-16C_50"
+                for f in cartridges_of(self.mission_data)
+            ):
+                self.mission_data.hsd_threats = collect(self.mission, self.unit_map)
             write_cartridges(self.game, data_cartridge_dir(), self.mission_data)
 
         self.setup_combined_arms()

@@ -1324,6 +1324,154 @@ def test_a_box_is_closed_and_encloses_the_orbit() -> None:
     assert min(ys) < 0 < max(ys)
 
 
+def test_viper_shares_lines_between_distinct_friendly_tracks() -> None:
+    from game.ato.flighttype import FlightType
+
+    data = _tankers()
+    for name, kind, side in (
+        ("Bandit", FlightType.BARCAP, Player.RED),
+        ("Ford 1", FlightType.BARCAP, Player.BLUE),
+        ("Relief", FlightType.TARCAP, Player.BLUE),
+        ("Magic", FlightType.AEWC, Player.BLUE),
+    ):
+        track = _orbiting("test", name, (0, 0), (50000, 0))
+        track.flight_type, track.friendly = kind, side
+        data.flights.append(track)
+    assert [b.name for b in dtc.viper_boxes(data, Player.BLUE, None)] == [
+        "Shell 1",
+        "Ford 1",
+        "Magic",
+    ]
+    assert [b.name for b in dtc.viper_boxes(data, Player.RED, None)] == ["Bandit"]
+
+
+def test_viper_only_collects_exported_visible_operational_rings() -> None:
+    from game.missiongenerator.viperhsd import collect
+    from game.data.units import UnitClass
+    from game.utils import meters
+
+    groups: list[Any] = []
+    country = SimpleNamespace(vehicle_group=groups, ship_group=[])
+    mission: Any = SimpleNamespace(
+        coalition={"red": SimpleNamespace(countries={1: country})}
+    )
+    registry: Any = SimpleNamespace(theater_objects={}, front_line_units={})
+    for name in ("assigned", "hidden", "dead", "offline", "manpad", "culled"):
+        site = SimpleNamespace(
+            name=name,
+            position=Point(20, 30, TERRAIN),
+            max_threat_range=lambda n=name: meters(0 if n == "offline" else 15000),
+        )
+        unit = SimpleNamespace(
+            ground_object=site,
+            is_anti_air=True,
+            alive=name != "dead",
+            unit_type=SimpleNamespace(
+                display_name="[CH] HQ-17A",
+                unit_class=UnitClass.MANPAD if name == "manpad" else UnitClass.SHORAD,
+            ),
+            threat_range=meters(15000),
+        )
+        registry.theater_objects[name] = SimpleNamespace(theater_unit=unit)
+        native = SimpleNamespace(type="HQ17A", name=name)
+        if name != "culled":
+            groups.append(
+                SimpleNamespace(
+                    name=name, units=[native, native], hidden_on_mfd=name == "hidden"
+                )
+            )
+    (ring,) = collect(mission, registry)
+    assert (ring.side, ring.name, ring.label, ring.radius) == (
+        Player.RED,
+        "assigned",
+        "H17",
+        15000,
+    )
+
+
+def test_viper_exports_every_registered_mod_air_defence_family() -> None:
+    from dcs.vehicles import vehicle_map
+    from game.data.radar_db import LAUNCHER_TRACKER_PAIRS
+    from game.data.units import UnitClass, ANTI_AIR_UNIT_CLASSES
+    from game.dcs.groundunittype import GroundUnitType
+    from game.missiongenerator.viperhsd import collect, points
+    from game.theater.theatergroup import TheaterGroup, TheaterUnit
+
+    covered = set()
+    for kind in vehicle_map.values():
+        if kind.__module__.startswith("dcs.") and not kind.id.startswith("CHAP_"):
+            continue
+        variant = next(GroundUnitType.for_dcs_type(kind), None)
+        if not variant or variant.unit_class not in ANTI_AIR_UNIT_CLASSES:
+            continue
+        if variant.unit_class is UnitClass.MANPAD or not kind.threat_range:
+            continue
+        # Use the real catalogue, including dependent launchers with working radars.
+        site: Any = SimpleNamespace(name="XYZ", position=Point(20, 30, TERRAIN))
+        units = [
+            TheaterUnit(i, str(i), t, site.position, site)
+            for i, t in enumerate([kind, *LAUNCHER_TRACKER_PAIRS.get(kind, ())])
+        ]
+        group = TheaterGroup(1, "Battery", site.position, units, site)
+        site.max_threat_range = group.max_threat_range
+        native = SimpleNamespace(
+            hidden_on_mfd=False,
+            units=[SimpleNamespace(type=u.type.id, name=u.name) for u in units],
+        )
+        country = SimpleNamespace(vehicle_group=[native], ship_group=[])
+        mission: Any = SimpleNamespace(
+            coalition={"red": SimpleNamespace(countries={1: country})}
+        )
+        registry: Any = SimpleNamespace(
+            theater_objects={u.name: SimpleNamespace(theater_unit=u) for u in units}
+        )
+        exported = points(collect(mission, registry), Player.BLUE, None)
+        assert len(exported) == 1, kind.id
+        assert exported[0]["radius"] == kind.threat_range, kind.id
+        assert exported[0]["text"] != "XYZ", kind.id
+        covered.add(kind.id)
+    assert {"HQ17A", "SAMPT_MLT_Blk1", "S-400 51P6A ln", "CH_SkySabre"} <= covered
+
+
+def test_viper_custom_points_prioritize_target_and_route_before_slot_limit() -> None:
+    from game.missiongenerator.viperhsd import Threat
+    from game.ato.flightwaypointtype import FlightWaypointType as WP
+
+    data = _tankers()
+    data.hsd_threats = [
+        Threat(Player.RED, str(i), (100, 500 + i), 10, "other", "CST")
+        for i in range(20)
+    ] + [
+        Threat(Player.RED, "assigned", (1000, 2000), 15, "HQ17A", "H17"),
+        Threat(Player.RED, "crossing", (50, 10), 10, "other", "H7"),
+        Threat(Player.BLUE, "own", (0, 0), 30, "other", "OWN"),
+    ]
+    flight = _striking((100, 0))
+    flight.waypoints.insert(
+        0, SimpleNamespace(waypoint_type=WP.NAV, position=Point(0, 0, TERRAIN))
+    )
+    flight.package = SimpleNamespace(
+        target=SimpleNamespace(name="assigned", position=Point(1000, 2000, TERRAIN))
+    )
+    card = dtc.cartridge(
+        _game(), Player.BLUE, "F-16C_50", "test", mission_data=data, flight=flight
+    )
+    mpd = card["data"]["MPD"]
+    assert not mpd["mirror_THREAT_PTS"]
+    points = mpd["THREAT_PTS"]
+    assert [p["text"] for p in points] == ["H17", "H7"] + ["CST"] * 13
+    assert [p["id"] for p in points] == [f"THREAT_PTS{i}" for i in range(56, 71)]
+    assert all(p["def_num"] == 1 and p["ring"] for p in points)
+    assert (points[0]["x"], points[0]["y"], points[0]["radius"]) == (1000, 2000, 15)
+    crewed = _flight_data("F-16C_50")
+    crewed.package, crewed.waypoints = flight.package, flight.waypoints
+    data.flights.append(crewed)
+    manual = dtc.cartridge(
+        _game(), Player.BLUE, "F-16C_50", "manual", mission_data=data
+    )
+    assert manual["data"]["MPD"]["THREAT_PTS"] == points
+
+
 def test_the_hornet_takes_the_boxes_on_its_faor_lines() -> None:
     boxes = dtc.tanker_boxes(dtc.HornetCartridge(), _tankers())
     sa = dtc.HornetCartridge().sections([], [], boxes)["SA"]

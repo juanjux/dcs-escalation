@@ -11,7 +11,7 @@ at all however its units are flagged. (The Viper never lost it.) That is what th
 forums reported as the SA page losing its threats, and it is why a campaign that
 wants rings has to write a cartridge.
 
-What the cartridge says is one word: **mirror**. With ``mirror_MEZ_THRTS`` on, the
+The Hornet cartridge uses **mirror**. With ``mirror_MEZ_THRTS`` on, the
 aircraft derives the rings from the mission exactly as it used to, ``hiddenOnMFD`` and
 all -- measured on probe missions: a site flagged hidden stays off the page while its
 neighbours show. So the campaign's existing MFD settings go on deciding which sites
@@ -346,8 +346,8 @@ class HornetCartridge(Cartridge):
 class ViperCartridge(Cartridge):
     """F-16C: the MPD.
 
-    Its rings never stopped working, so mirroring them only keeps the page as it
-    already is. The lines are what this is really for. Limits from
+    The campaign writes custom threat points for sites the native mirror can miss.
+    Limits from
     ``F-16C/DTC/MPD``: twenty-five line points shared between four lines rather than
     a fixed number per line -- which is why the points carry a flag saying which line
     they belong to instead of nesting.
@@ -1155,6 +1155,38 @@ def _target_of(flight: Any) -> Optional[tuple[float, float]]:
     return None
 
 
+def viper_boxes(mission_data: Any, side: Player, flight: Any) -> list[Box]:
+    """Share the available lines between boom tankers, CAP stations and AEW&C."""
+    from game.ato.flightplans.refueledit import BOOM_ONLY_TANKERS
+    from game.missiongenerator.orbits import cap_stations, support_orbits
+
+    support = support_orbits(mission_data, side)
+    buckets = [
+        [
+            t
+            for t in support
+            if t.flight.flight_type is FlightType.REFUELING
+            and t.flight.aircraft_type.dcs_id in BOOM_ONLY_TANKERS
+        ],
+        cap_stations(mission_data, side),
+        [t for t in support if t.flight.flight_type is FlightType.AEWC],
+    ]
+    target = getattr(getattr(flight, "package", None), "target", None)
+    focus = (target.position.x, target.position.y) if target else _target_of(flight)
+    if focus:
+        for tracks in buckets:
+            tracks.sort(
+                key=lambda t: (t.flight is not flight, math.dist(t.centre, focus))
+            )
+    boxes = []
+    for i in range(ViperCartridge.max_boxes):
+        for tracks in buckets:
+            if i < len(tracks):
+                orbit = tracks[i]
+                boxes.append(Box(orbit.flight.callsign, orbit.box()))
+    return boxes[: ViperCartridge.max_boxes]
+
+
 def tanker_boxes(
     profile: Cartridge, mission_data: Any, flight: Optional[Any] = None
 ) -> list[Box]:
@@ -1489,7 +1521,23 @@ def cartridge(
         "type": aircraft,
         "terrain": game.theater.terrain.name,
     }
-    boxes = tanker_boxes(profile, mission_data, flight) if mission_data else []
+    if isinstance(profile, ViperCartridge) and mission_data:
+        # The manual copy is per airframe. Use the first crewed Viper's
+        # objective for its HSD as well, instead of sorting by range alone.
+        if flight is None:
+            flight = next(
+                (
+                    f
+                    for f in mission_data.flights
+                    if getattr(f, "client_units", None)
+                    and f.friendly == player
+                    and f.aircraft_type.dcs_unit_type.id == aircraft
+                ),
+                None,
+            )
+        boxes = viper_boxes(mission_data, player, flight)
+    else:
+        boxes = tanker_boxes(profile, mission_data, flight) if mission_data else []
     if (
         isinstance(profile, ViperCartridge)
         and (work := working_area(flight)) is not None
@@ -1524,6 +1572,13 @@ def cartridge(
     elif isinstance(profile, ApacheCartridge) and drawings:
         append_apache_drawings(data["NAV"]["Mission_1"], drawings)
     _merge(data, profile.campaign_sections(game, flight, mission_data))
+    hsd_threats = getattr(mission_data, "hsd_threats", None)
+    if isinstance(profile, ViperCartridge) and hsd_threats:
+        from .viperhsd import points
+
+        threats = points(hsd_threats, player, flight)
+        if threats:
+            data["MPD"].update(mirror_THREAT_PTS=False, THREAT_PTS=threats)
     return {"name": name, "type": aircraft, "data": data}
 
 
@@ -1663,7 +1718,7 @@ def write_into_mission(game: Game, mission_data: Any, mission: Path) -> list[str
         profile = CARTRIDGES[aircraft]
         card = cartridge(
             game,
-            Player.BLUE,
+            getattr(flight, "friendly", Player.BLUE),
             aircraft,
             name,
             (
