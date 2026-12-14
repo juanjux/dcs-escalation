@@ -121,13 +121,6 @@ def mark_return(
         *getattr(layout, "nav_from", ()),
     ]
     for source, native in generated:
-        if flight.flight_type is FlightType.SWEEP and source is getattr(
-            layout, "sweep_start", None
-        ):
-            native.tasks.insert(
-                0,
-                RunScript(f'trigger.action.setUserFlag("sweep-start-{flight.id}", 1)'),
-            )
         if (
             any(source is wp for wp in return_points)
             or source.waypoint_type
