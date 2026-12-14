@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Campaigns]** Give each side four dispersed command centers in The Anvil of War.
 * **[ATO]** Resolve Fighter Sweep prerequisites by enemy fighter presence in the sweep area, regardless of friendly losses.
 * **[OPFOR API]** Create, inspect and edit package prerequisites through REST and MCP, with dependency and timing validation.
 * **[Settings]** Choose feet, meters or coalition-native altitude units for mission messages.

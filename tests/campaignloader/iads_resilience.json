@@ -7183,7 +7183,7 @@
     },
     "after": {
       "relays": 33,
-      "command_centres": 6
+      "command_centres": 8
     },
     "removed_scenery_zones": [
       "New Trigger Zone-18",
@@ -7314,7 +7314,7 @@
       },
       "after": {
         "target": 52,
-        "command": 6,
+        "command": 8,
         "relay": 33,
         "power": 25
       },
