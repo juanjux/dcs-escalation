@@ -11,6 +11,7 @@ from typing import Any, List, Tuple
 
 from dcs.mapping import Point
 
+from game.data.missile_ranges import USABLE_RANGE_FRACTION
 from game.missiongenerator.tgogenerator import MissileSiteGenerator
 
 
@@ -31,7 +32,7 @@ class _Generator(MissileSiteGenerator):
 
     @property
     def missile_site_range(self) -> int:
-        return self._site_range
+        return int(self._site_range * USABLE_RANGE_FRACTION)
 
     @property
     def missile_site_min_range(self) -> int:

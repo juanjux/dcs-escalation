@@ -2,6 +2,7 @@
 
 ## Features/Improvements
 
+* **[Missile Sites]** Limit the CH M270A1 ATACMS to its tested 160 km firing envelope in target selection and mission generation.
 * **[ATO]** List escort squadrons nearest to the primary flight's departure base first.
 * **[Mission Generation]** Distribute coordinate-guided DEAD weapons across live components and flights, giving SR/TR double weight.
 * **[OPFOR API]** Create, inspect and edit package prerequisites through REST and MCP, with dependency and timing validation.

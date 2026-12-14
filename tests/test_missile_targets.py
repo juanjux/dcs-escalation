@@ -274,13 +274,49 @@ def test_assignment_and_generator_use_same_site_safety_fraction(missiles: Any) -
     )
 
 
+@pytest.mark.parametrize("kind", ["CH_M270A1_ATACMS", "CH_CJ10", "Scud_B"])
+def test_assignment_and_automatic_targets_share_usable_ranges(
+    missiles: Any, kind: str
+) -> None:
+    from game.data.missile_ranges import USABLE_RANGE_FRACTION
+    from game.missiongenerator.tgogenerator import MissileSiteGenerator
+
+    w = missiles
+    w.site.groups[0].units[0].type = vehicle_map[kind]
+    generator: Any = object.__new__(MissileSiteGenerator)
+    generator.ground_object, generator.game = w.site, w.game
+    generator.m = SimpleNamespace(
+        find_group=lambda name: SimpleNamespace(units=[SimpleNamespace(type=kind)])
+    )
+    expected = (
+        160000
+        if kind == "CH_M270A1_ATACMS"
+        else vehicle_map[kind].threat_range * USABLE_RANGE_FRACTION
+    )
+    assert mt.launchers(w.game, w.site)[0].maximum == expected
+    assert generator.missile_site_range == int(expected)
+    for distance, allowed in ((120000, True), (180000, kind != "CH_M270A1_ATACMS")):
+        w.target.position = Point(distance, 0, w.game.theater.terrain)
+        assert mt.in_range(w.game, w.site, w.target.position) is allowed
+        assert (w.target in generator.possible_missile_targets()) is allowed
+    if kind == "CH_M270A1_ATACMS":
+        with pytest.raises(ValueError, match="engagement ranges"):
+            mt.assign(w.game, w.site.id, Player.BLUE, target_id=w.target.id)
+
+
+@pytest.mark.parametrize(
+    ("kind", "inside", "outside"),
+    [("Scud_B", 50000, 1000000), ("CH_M270A1_ATACMS", 120000, 180000)],
+)
 def test_missile_site_generator_fires_at_assignment_not_an_automatic_target(
-    missiles: Any,
+    missiles: Any, kind: str, inside: int, outside: int
 ) -> None:
     from dcs.task import FireAtPoint
     from tests.missiongenerator.test_missile_site_targets import _Generator
 
     w = missiles
+    w.site.groups[0].units[0].type = vehicle_map[kind]
+    w.target.position = Point(inside, 0, w.game.theater.terrain)
     w.game.settings.generate_fire_tasks_for_missile_sites = True
     mt.assign(w.game, w.site.id, Player.BLUE, target_id=w.target.id)
     tasks: list[Any] = []
@@ -295,9 +331,43 @@ def test_missile_site_generator_fires_at_assignment_not_an_automatic_target(
     assert fired[0].params["x"] == w.target.position.x
     assert fired[0].params["y"] == w.target.position.y
     tasks.clear()
-    w.target.position = Point(1000000, 0, w.game.theater.terrain)
+    w.target.position = Point(outside, 0, w.game.theater.terrain)
     generator.plan_fire_mission()
     assert tasks == []
+
+
+def test_automatic_fire_respects_each_group_range_in_a_mixed_site(
+    missiles: Any,
+) -> None:
+    from dcs.task import FireAtPoint
+    from tests.missiongenerator.test_missile_site_targets import _Generator
+
+    w = missiles
+    w.game.settings.generate_fire_tasks_for_missile_sites = True
+    w.target.position = Point(180000, 0, w.game.theater.terrain)
+    w.site.groups[0].units[0].type = vehicle_map["CH_M270A1_ATACMS"]
+    at = PointWithHeading.from_point(w.site.position, Heading.from_degrees(0))
+    w.site.groups.append(
+        TheaterGroup(
+            104,
+            "CJ10",
+            at,
+            [TheaterUnit(104, "CJ10", vehicle_map["CH_CJ10"], at, w.site)],
+            w.site,
+        )
+    )
+    tasks: dict[str, list[Any]] = {g.group_name: [] for g in w.site.groups}
+    generator = _Generator(w.site, w.game, 1500000)
+    generator.m = SimpleNamespace(  # type: ignore[assignment]
+        find_group=lambda name: SimpleNamespace(
+            name=name, points=[SimpleNamespace(add_task=tasks[name].append)]
+        )
+    )
+    generator.plan_fire_mission()
+    assert not tasks[w.site.groups[0].group_name]
+    assert any(
+        isinstance(task, FireAtPoint) for task in tasks[w.site.groups[1].group_name]
+    )
 
 
 def test_base_and_carrier_target_panel_lists_all_launchers(
