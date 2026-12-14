@@ -76,6 +76,26 @@ def test_a_selection_prices_what_it_holds() -> None:
     assert selection.price == 22 + 4 * 15 + 10
 
 
+def test_iskander_catalogue_choices_charge_per_unit() -> None:
+    from game.dcs.groundunittype import GroundUnitType
+
+    choices = [
+        unit
+        for kind in GroundUnitType.each_dcs_type()
+        for unit in GroundUnitType.for_dcs_type(kind)
+        if "Iskander" in unit.variant_id
+    ]
+    assert choices
+    for unit in choices:
+        group: Any = _ForceGroup(
+            "Missile",
+            {"main": [_UnitType(unit.display_name, unit.price, unit.dcs_unit_type)]},
+            _layout("Site", [("Site", [_unit_group("main", 3, 3)])]),
+        )
+        selection = Selection(group, group.layouts[0])
+        assert selection.price == 3 * unit.price > 0
+
+
 def test_a_slot_that_is_switched_off_costs_nothing() -> None:
     selection = Selection(_battery(), _battery().layouts[0])
     guns = selection.slots[-1]
