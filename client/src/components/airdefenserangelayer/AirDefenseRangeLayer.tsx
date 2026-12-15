@@ -114,7 +114,7 @@ const RangeCircles = (props: RangeCirclesProps) => {
       : props.detection_ranges
     : [...props.threat_ranges, ...passive];
   const color = colorFor(props.blue, props.detection === true);
-  const baseWeight = props.detection ? 1 : 2;
+  const baseWeight = props.detection ? 1 : 1.5;
   const dispatch = useAppDispatch();
 
   // Highlight when the feature is enabled and this emitter is the hovered one.
