@@ -17,9 +17,31 @@ class ArmedForces:
     """Represents all ForceGroups which are available to the faction"""
 
     def __init__(self, faction: Faction):
+        self.catalog_version = 1
         self.forces: list[ForceGroup] = []
         with logged_duration(f"Loading armed forces for {faction.name}"):
             self._load_forces(faction)
+
+    def migrate_catalog(self, faction: Faction) -> None:
+        """Refresh saved buy options once, preserving later faction edits."""
+        if getattr(self, "catalog_version", 0) >= 1:
+            return
+        from game.dcs.groundunittype import GroundUnitType
+
+        changed = faction.move_misclassified_missiles()
+        # Only extend the original roster of the two affected stock factions.
+        if faction.name in {"Blufor Current", "USA 2020"} and {
+            u.dcs_id for u in faction.missiles
+        } == {"CH_M270A1_ATACMS"}:
+            faction.missiles = set(faction.missiles) | {
+                GroundUnitType.named("MLRS M142 HIMARS ATACMS HE [CH]"),
+                GroundUnitType.named("MLRS M142 HIMARS ATACMS CM [CH]"),
+            }
+            faction.__dict__.pop("accessible_units", None)
+            changed = True
+        if changed:
+            self.forces = ArmedForces(faction).forces
+        self.catalog_version = 1
 
     def add_or_update_force_group(self, new_group: ForceGroup) -> None:
         """Adds or update a forcegroup depending if a forcegroup with the exact same

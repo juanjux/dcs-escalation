@@ -143,7 +143,9 @@
     "[CH] Ticonderoga CMP Cruiser"
   ],
   "missiles": [
-    "[CH] M270A1 MLRS (ATACMS)"
+    "[CH] M270A1 MLRS (ATACMS)",
+    "MLRS M142 HIMARS ATACMS HE [CH]",
+    "MLRS M142 HIMARS ATACMS CM [CH]"
   ],
   "air_defense_units": [
     "EWR AN/FPS-117 Radar",

@@ -136,6 +136,20 @@ class Faction:
         if not hasattr(self, "weapons_introduction_year_overrides"):
             self.weapons_introduction_year_overrides = {}
 
+    def move_misclassified_missiles(self) -> bool:
+        """Keep older faction exports consistent with the current catalogue."""
+        moved = {
+            unit
+            for unit in self.artillery_units
+            if unit.unit_class is UnitClass.MISSILE
+        }
+        if not moved:
+            return False
+        self.artillery_units = set(self.artillery_units) - moved
+        self.missiles = set(self.missiles) | moved
+        self.__dict__.pop("accessible_units", None)
+        return True
+
     def has_access_to_dcs_type(self, unit_type: Type[DcsUnitType]) -> bool:
         # Vehicle and Ship Units
         if any(unit_type == u.dcs_unit_type for u in self.accessible_units):
@@ -233,6 +247,7 @@ class Faction:
             GroundUnitType.named(n) for n in json.get("air_defense_units", [])
         }
         faction.missiles = {GroundUnitType.named(n) for n in json.get("missiles", [])}
+        faction.move_misclassified_missiles()
 
         faction.naval_units = {
             ShipUnitType.named(n) for n in json.get("naval_units", [])
