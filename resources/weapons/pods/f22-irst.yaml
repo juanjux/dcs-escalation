@@ -1,0 +1,4 @@
+name: F-22 IRST sensor pod
+type: SUPPORT
+clsids:
+  - "{F22_IRST}"

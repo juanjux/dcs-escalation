@@ -1,0 +1,5 @@
+name: U22 ECM pod
+type: JAMMER
+clsids:
+  - "{U22}"
+  - "{U22A}"

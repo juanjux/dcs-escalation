@@ -1,0 +1,4 @@
+name: Strike camera pod
+type: SUPPORT
+clsids:
+  - "{GD_F100_STRIKE_CAMERA}"

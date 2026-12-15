@@ -1,0 +1,5 @@
+name: AN/AAQ-13 LANTIRN navigation pod
+type: SUPPORT
+clsids:
+  - "{F-15E_AAQ-13_LANTIRN}"
+  - "{F16V_aaq13_pod}"

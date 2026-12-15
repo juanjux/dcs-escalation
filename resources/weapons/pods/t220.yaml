@@ -1,0 +1,5 @@
+name: T220 FLIR/LDT pod
+# Keep the mod's FLIR/LDT equipment separate from verified laser-designator pods.
+type: SUPPORT
+clsids:
+  - "{Su30SM_T220}"

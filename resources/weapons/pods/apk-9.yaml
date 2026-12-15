@@ -1,0 +1,5 @@
+name: APK-9 data-link pod
+type: SUPPORT
+clsids:
+  - "{APK_9}"
+  - "{SU30_APK-9}"

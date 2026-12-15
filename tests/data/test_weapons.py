@@ -21,6 +21,31 @@ def _bare_weapon(clsid: str) -> Weapon:
 
 
 @pytest.mark.parametrize(
+    "clsid", ["{F-15E_AAQ-13_LANTIRN}", "{AN_ASQ_213}", "{AWW-13}"]
+)
+def test_navigation_and_datalink_equipment_is_not_a_laser_targeting_pod(
+    clsid: str,
+) -> None:
+    pod = Weapon.with_clsid(clsid)
+    assert pod is not None
+    assert pod.weapon_group.type is WeaponType.SUPPORT
+    assert not Loadout("Equipment", {9: pod}, date=None).has_weapon_of_type(
+        WeaponType.TGP
+    )
+
+
+def test_saved_unknown_navigation_pod_uses_current_classification() -> None:
+    pod = object.__new__(Weapon)
+    pod.__setstate__(
+        {
+            "clsid": "{F-15E_AAQ-13_LANTIRN}",
+            "weapon_group": _bare_weapon("old-navigation-pod").weapon_group,
+        }
+    )
+    assert pod.weapon_group.type is WeaponType.SUPPORT
+
+
+@pytest.mark.parametrize(
     "clsid",
     [
         "{LAU-131 - 7 AGR-20A}",

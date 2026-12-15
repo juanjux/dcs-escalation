@@ -1,0 +1,17 @@
+name: AN/ASQ-T50 TCTS instrumentation pod
+type: SUPPORT
+clsids:
+  - "{AIS_ASQ_T50}"
+  - "LAU-105_AIS_ASQ_T50_L"
+  - "LAU-105_AIS_ASQ_T50_R"
+  - "{LAU-138 wtip - TCTS L}"
+  - "{LAU-138 wtip - TCTS R}"
+  - "{LAU-7 - TCTS}"
+  - "{LAU-7 wtip - TCTS L}"
+  - "{LAU-7 wtip - TCTS R}"
+  - "{LAU-7_AIS_ASQ_T50}"
+  - "{A4E-ASQ-T50-ON-ADAPTER}"
+  - "{SUPERHORNET_PYLON_01_PD_1X_ais-pod-t50}"
+  - "{SUPERHORNET_PYLON_02_PD_1X_ais-pod-t50}"
+  - "{SUPERHORNET_PYLON_10_PD_1X_ais-pod-t50}"
+  - "{SUPERHORNET_PYLON_11_PD_1X_ais-pod-t50}"

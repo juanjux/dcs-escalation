@@ -1,0 +1,4 @@
+name: AN/AAR-45 FLIR pod
+type: SUPPORT
+clsids:
+  - "{AAR_45}"

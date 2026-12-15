@@ -1,0 +1,4 @@
+name: EWS 39 integrated ECM
+type: JAMMER
+clsids:
+  - "{JAS39_EWS39}"

@@ -1,0 +1,4 @@
+name: L265 ECM pod
+type: JAMMER
+clsids:
+  - "{SU35_L265_R}"

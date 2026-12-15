@@ -1,0 +1,4 @@
+name: Gripen integrated ELINT
+type: SUPPORT
+clsids:
+  - "{JAS39_ELINT}"

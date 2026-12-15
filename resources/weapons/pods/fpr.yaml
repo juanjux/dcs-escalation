@@ -1,0 +1,5 @@
+name: Flight profile recorder pod
+# Eurofighter's FPR is flight instrumentation.
+type: SUPPORT
+clsids:
+  - "{FPREF}"

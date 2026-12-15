@@ -1,0 +1,4 @@
+name: KG-600 ECM pod
+type: JAMMER
+clsids:
+  - "DIS_SPJ_POD"
