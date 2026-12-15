@@ -66,6 +66,63 @@ class ArmorMovementPreview:
     warnings: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class ArmorMovementPlan:
+    """Inputs captured on the campaign thread for an independent route search."""
+
+    source_id: UUID
+    manifest: TransportManifest
+    remaining_unit_ids: tuple[int, ...]
+    destination: MovementDestination
+    origin: GroundPosition
+    router: CampaignGroundRouter | None
+    road_budget: float
+    offroad_budget: float
+    local_delivery: bool
+    transit_warning: str | None
+
+    def calculate(self) -> ArmorMovementPreview:
+        if self.local_delivery:
+            route = GroundRoute((), stationary_at=self.origin)
+        else:
+            assert self.router is not None
+            route = self.router.plan(
+                self.origin,
+                self.destination.position,
+                self.road_budget,
+                self.offroad_budget,
+            )
+        road = sum(s.length for s in route.segments if s.on_road)
+        offroad = sum(s.length for s in route.segments if not s.on_road)
+        turns = road / self.road_budget + offroad / self.offroad_budget
+        warnings = [
+            "Road planning uses the same authored campaign corridors as supply convoys, "
+            "not the complete DCS road network. Off-road access must stay on mapped "
+            "land and clear exclusion zones."
+        ]
+        if self.local_delivery:
+            warnings = [
+                "The selected units are already at the base and will join its stock immediately."
+            ]
+        elif road == 0:
+            warnings.append("This route contains only validated off-road travel")
+        if self.transit_warning:
+            warnings.append(self.transit_warning)
+        return ArmorMovementPreview(
+            self.source_id,
+            self.manifest,
+            self.remaining_unit_ids,
+            self.destination,
+            route,
+            road,
+            offroad,
+            turns,
+            0 if self.local_delivery else max(1, math.ceil(turns - 1e-9)),
+            GroundJourney(route).preview(self.road_budget, self.offroad_budget)[-1],
+            tuple(warnings),
+        )
+
+
 def armor_source(game: Game, source_id: UUID, owner: Player) -> MovementGroup:
     if owner not in (Player.BLUE, Player.RED):
         raise ValueError("Ground movement needs a BLUE or RED owner")
@@ -256,6 +313,18 @@ def preview_armor_movement(
     selected: Iterable[int],
     destination: MovementDestination,
 ) -> ArmorMovementPreview:
+    return prepare_armor_movement(
+        game, source_id, owner, selected, destination
+    ).calculate()
+
+
+def prepare_armor_movement(
+    game: Game,
+    source_id: UUID,
+    owner: Player,
+    selected: Iterable[int],
+    destination: MovementDestination,
+) -> ArmorMovementPlan:
     source = armor_source(game, source_id, owner)
     if not enabled(game.settings):
         raise ValueError("Ground Movement and Motor Pool must both be enabled")
@@ -304,42 +373,20 @@ def preview_armor_movement(
         origin == destination.position
         or (destination.target_id == source.control_point.id and origin == base_origin)
     )
-    if local_delivery:
-        route = GroundRoute((), stationary_at=origin)
-    else:
-        route = CampaignGroundRouter.for_game(game, owner).plan(
-            origin, destination.position, road_budget, offroad_budget
-        )
-    road = sum(segment.length for segment in route.segments if segment.on_road)
-    offroad = sum(segment.length for segment in route.segments if not segment.on_road)
-    turns = road / road_budget + offroad / offroad_budget
-    warnings = [
-        "Road planning uses the same authored campaign corridors as supply convoys, "
-        "not the complete DCS road network. Off-road access must stay on mapped "
-        "land and clear exclusion zones."
-    ]
-    if local_delivery:
-        warnings = [
-            "The selected units are already at the base and will join its stock immediately."
-        ]
-    elif road == 0:
-        warnings.append("This route contains only validated off-road travel")
-    if isinstance(source, IadsGroundObject):
-        restriction = transit_defense_warning(
-            unit.dcs_unit_type.id for unit in all_units.values()
-        )
-        if restriction:
-            warnings.append(restriction)
-    return ArmorMovementPreview(
+    restriction = (
+        transit_defense_warning(unit.dcs_unit_type.id for unit in all_units.values())
+        if isinstance(source, IadsGroundObject)
+        else None
+    )
+    return ArmorMovementPlan(
         source.id,
         manifest,
         tuple(sorted(set(all_units) - set(manifest.unit_ids))),
         destination,
-        route,
-        road,
-        offroad,
-        turns,
-        0 if local_delivery else max(1, math.ceil(turns - 1e-9)),
-        GroundJourney(route).preview(road_budget, offroad_budget)[-1],
-        tuple(warnings),
+        origin,
+        None if local_delivery else CampaignGroundRouter.for_game(game, owner),
+        road_budget,
+        offroad_budget,
+        local_delivery,
+        restriction,
     )

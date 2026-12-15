@@ -233,7 +233,7 @@ class CampaignGroundRouter:
 
     @classmethod
     def for_game(cls, game: Game, owner: Player) -> CampaignGroundRouter:
-        from game.groundmovement.territory import segment_is_friendly
+        from game.groundmovement.territory import friendly_segment_checker
 
         roads = []
         access = []
@@ -264,9 +264,7 @@ class CampaignGroundRouter:
             roads,
             access,
             convoy_corridors=True,
-            offroad_permission=lambda segment: segment_is_friendly(
-                game, owner, segment
-            ),
+            offroad_permission=friendly_segment_checker(game, owner),
         )
 
     @staticmethod
@@ -415,6 +413,7 @@ class CampaignGroundRouter:
                 and (
                     self.offroad_permission is None or self.offroad_permission(segment)
                 ),
+                edge_permission=self.offroad_permission,
             )
             if detour is not None:
                 return detour

@@ -5,6 +5,7 @@ from __future__ import annotations
 import heapq
 import itertools
 import math
+from functools import cache
 from typing import Callable
 
 import shapely
@@ -20,6 +21,7 @@ def offroad_route(
     origin: GroundPosition,
     destination: GroundPosition,
     allowed: Callable[[GroundSegment], bool],
+    edge_permission: Callable[[GroundSegment], bool] | None = None,
 ) -> GroundRoute | None:
     """Search connected land triangles, then remove unnecessary waypoints.
 
@@ -27,6 +29,11 @@ def offroad_route(
     routing exactly along their vertices. Every returned leg is checked against
     the original terrain and the caller's ownership restrictions.
     """
+    # Wider corridors revisit many of the same edges. The terrain and ownership
+    # snapshot do not change during this search, so validate each edge once.
+    allowed = cache(allowed)
+    if edge_permission is not None:
+        edge_permission = cache(edge_permission)
     direct = GroundSegment(origin, destination, False)
     if allowed(direct):
         return GroundRoute((direct,))
@@ -53,7 +60,7 @@ def offroad_route(
         polygons = (p for p in shapely.get_parts(free) if isinstance(p, Polygon))
         area = next((p for p in polygons if p.covers(start) and p.covers(end)), None)
         if area is not None:
-            route = _triangle_route(area, origin, destination, allowed)
+            route = _triangle_route(area, origin, destination, allowed, edge_permission)
             if route is not None:
                 return route
         if window.covers(extent):
@@ -66,6 +73,7 @@ def _triangle_route(
     origin: GroundPosition,
     destination: GroundPosition,
     allowed: Callable[[GroundSegment], bool],
+    edge_permission: Callable[[GroundSegment], bool] | None = None,
 ) -> GroundRoute | None:
     start, end = Point(origin.x, origin.z), Point(destination.x, destination.z)
     triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(area))
@@ -101,11 +109,15 @@ def _triangle_route(
         if at_end:
             connect(destination, center)
 
-    # Most journeys stay well inside friendly territory. Validate the shortened
-    # path first instead of running a campaign-wide ownership query per edge.
-    # If any leg fails, search again with the full restrictions on every edge.
-    for check_edges in (False, True):
-        points = _search(graph, origin, destination, allowed if check_edges else None)
+    # Mesh edges stay inside their terrain-validated triangle. A restricted
+    # search can therefore check ownership alone before validating the complete
+    # candidate against the original terrain. Retain the full edge check as a
+    # fallback for boundary precision issues and other caller restrictions.
+    checks = (
+        [None, allowed] if edge_permission is None else [None, edge_permission, allowed]
+    )
+    for check in checks:
+        points = _search(graph, origin, destination, check)
         if not points:
             return None
         pulled = _pull_string(points, portals)

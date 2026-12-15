@@ -5,10 +5,11 @@ from pathlib import Path
 import pytest
 from dcs.mapping import LatLng, Point
 from dcs.terrain import Afghanistan
-from shapely.geometry import MultiPolygon, box
+from shapely.geometry import LineString, MultiPolygon, box
 
 from game.groundmovement.journey import GroundJourney, GroundRoute, GroundSegment
 from game.groundmovement.orders import GroundPosition as P
+from game.groundmovement.offroad import offroad_route
 from game.groundmovement.routing import CampaignGroundRouter, GroundRouteError
 from game.theater.landmap import Landmap, load_landmap
 
@@ -73,6 +74,27 @@ def test_detour_can_choose_other_side_when_permission_blocks_one_side() -> None:
     planner.offroad_permission = lambda s: s.start.z >= 0 and s.end.z >= 0
     route = planner.plan(P(0, 0), P(100, 0), 200, 100)
     assert all(s.start.z >= 0 and s.end.z >= 0 for s in route.segments)
+
+
+def test_mesh_ownership_shortcut_preserves_other_segment_restrictions() -> None:
+    planner = router(box(45, -5, 55, 5))
+    blocked = box(35, -20, 65, 20)
+
+    def allowed(segment: GroundSegment) -> bool:
+        line = LineString(
+            [(segment.start.x, segment.start.z), (segment.end.x, segment.end.z)]
+        )
+        return planner.allowed(segment) and not blocked.intersects(line)
+
+    result = offroad_route(
+        planner.landmap,
+        P(0, 0),
+        P(100, 0),
+        allowed,
+        edge_permission=lambda segment: True,
+    )
+    assert result is not None
+    assert all(allowed(segment) for segment in result.segments)
 
 
 @pytest.mark.parametrize("origin", [(32.44069, 65.61963), (32.62, 65.88)])
