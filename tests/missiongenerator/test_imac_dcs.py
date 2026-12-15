@@ -935,6 +935,79 @@ def test_iads_shutdown_releases_an_existing_strike_hold_instead_of_cancelling() 
     """)
 
 
+@pytest.mark.parametrize("offset", [0, 40000])
+@pytest.mark.parametrize("support", [False, True])
+def test_destroyed_battery_radar_leaves_only_independent_point_defence(
+    offset: int, support: bool
+) -> None:
+    lua = runtime()
+    lua.globals().strikeMeta = lua.table_from(
+        metadata("STRIKE", "strike"), recursive=True
+    )
+    lua.globals().deadMeta = lua.table_from(metadata("DEAD", "dead"), recursive=True)
+    lua.globals().offset = offset
+    lua.globals().support = support
+    lua.execute("""
+        cfg.options.debug=true
+        cfg.flights[#cfg.flights+1]=strikeMeta
+        strike=add('STRIKE',2,0,true);strike.velocity.x=220
+        if support then cfg.flights[#cfg.flights+1]=deadMeta;add('DEAD',2,0,true)end
+        launcher=add('LAUNCHER',1,120000,false);launcher.alt=0
+        radar=add('RADAR',1,120000,false);radar.life=0
+        shorad=add('SHORAD',1,40000,false);shorad.alt=0
+        function shorad:getPoint()return {x=self.x,y=self.alt,z=offset}end
+        cfg.threats={
+          {name='LAUNCHER-unit',group='MAIN BATTERY',side=1,known=true,
+            radius=120000,ceiling=25000,needsRadar=true,radars={'RADAR-unit'}},
+          {name='SHORAD-unit',group='POINT DEFENCE',side=1,known=true,
+            radius=15000,ceiling=10000,needsRadar=false,radars={}}
+        }
+    """)
+    start(lua)
+    lua.execute("EscalationIMAC.reached('STRIKE',2);tick(5)")
+    if offset:
+        assert lua.eval("#groups.STRIKE.pushes==0 and #groups.STRIKE.rtbs==0")
+        return
+    entry = lua.eval("EscalationIMAC.instance.history[1]")
+    assert entry["kind"] == ("hold" if support else "rtb")
+    assert "POINT DEFENCE: SHORAD-unit" in entry["reason"]
+    assert "MAIN BATTERY" not in entry["reason"]
+    diagnostic = next(
+        line for line in lua.globals().logs.values() if "SAM blocker" in line
+    )
+    assert "POINT DEFENCE: SHORAD-unit" in diagnostic
+    assert "range=15000m; safety margin=10000m" in diagnostic
+
+
+def test_expired_dead_support_names_the_remaining_point_defence() -> None:
+    lua = runtime()
+    lua.globals().strikeMeta = lua.table_from(
+        metadata("STRIKE", "strike"), recursive=True
+    )
+    lua.globals().deadMeta = lua.table_from(metadata("DEAD", "dead"), recursive=True)
+    lua.execute("""
+        cfg.flights[#cfg.flights+1]=strikeMeta;cfg.flights[#cfg.flights+1]=deadMeta
+        strike=add('STRIKE',2,0,true);strike.velocity.x=220;add('DEAD',2,0,true)
+        sam=add('SAM',1,40000,false);radar=add('RADAR',1,40000,false)
+        shorad=add('SHORAD',1,40000,false)
+        cfg.threats={
+          {name='SAM-unit',group='MAIN BATTERY',side=1,known=true,
+            radius=5000,needsRadar=true,radars={'RADAR-unit'}},
+          {name='SHORAD-unit',group='POINT DEFENCE',side=1,known=true,radius=5000}
+        }
+    """)
+    start(lua)
+    lua.execute("""
+        EscalationIMAC.reached('STRIKE',2);tick(5)
+        assert(EscalationIMAC.instance.states.STRIKE.order.kind=='hold')
+        radar.life=0;EscalationIMAC.instance.states.DEAD.finished=true;tick(15)
+        local history=EscalationIMAC.instance.history
+        assert(history[#history].kind=='rtb')
+        assert(history[#history].reason==
+          'DEAD/SEAD ended; attack corridor still unsafe (POINT DEFENCE: SHORAD-unit)')
+    """)
+
+
 def test_failed_known_sam_query_keeps_its_conservative_ring() -> None:
     lua = runtime()
     lua.execute("""

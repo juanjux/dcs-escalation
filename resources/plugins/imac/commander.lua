@@ -346,6 +346,13 @@ do
       local clear,t=G.leg(p.point,q,altitude,flightThreats(s),10000)
       if not clear then return t,p.point,q,altitude end
     end
+    local function threatName(t)
+      local name=tostring(t.name or 'unknown')
+      return t.group and tostring(t.group)..': '..name or name
+    end
+    local function unsafeCorridor(t)
+      return 'DEAD/SEAD ended; attack corridor still unsafe ('..threatName(t)..')'
+    end
     local function pendingDEAD(s,t,support)
       local pending={}
       for name,other in pairs(api.states) do
@@ -364,7 +371,7 @@ do
       s.pendingHold=nil
       local clear,t=G.leg(hold.data.from,hold.data.to,hold.data.altitude,flightThreats(s),10000)
       if clear then return end
-      if not pendingDEAD(s,t,hold.data.support) then retreat(s,p,'DEAD/SEAD ended; attack corridor still unsafe');return end
+      if not pendingDEAD(s,t,hold.data.support) then retreat(s,p,unsafeCorridor(t));return end
       local q=G.escape(p.point,{},flightThreats(s),io.height,p.speed,destination(s))
       if not q then retreat(s,p,'no safe holding area');return end
       hold.data.point=q;s.cooldown=0
@@ -397,7 +404,7 @@ do
         local clear,t=G.leg(hold.data.from,hold.data.to,hold.data.altitude,flightThreats(s),10000)
         if clear then s.pendingHold=nil
         elseif not pendingDEAD(s,t,hold.data.support) then
-          retreat(s,p,'DEAD/SEAD ended; attack corridor still unsafe');return
+          retreat(s,p,unsafeCorridor(t));return
         end
       end
       -- Native EngageTargets can pursue independently of IMAC orders. Guard
@@ -496,7 +503,7 @@ do
           end
           local clear,threat=G.leg(order.data.from,order.data.to,order.data.altitude,flightThreats(s),10000)
           if clear then resumeDelayedAttack(s,'attack corridor clear')
-          elseif not pendingDEAD(s,threat,order.data.support) then retreat(s,p,'DEAD/SEAD ended; attack corridor still unsafe') end
+          elseif not pendingDEAD(s,threat,order.data.support) then retreat(s,p,unsafeCorridor(threat)) end
         end
         return
       end
@@ -511,13 +518,21 @@ do
       if s.pendingHold then resumeHold(s,p);return end
       local threat,from,to,altitude=blocker(s,p)
       if threat then
+        local reason='known SAM blocks ingress ('..threatName(threat)..')'
+        if opt.debug and io.debug then
+          io.debug(s.meta.side,s.meta.group,'SAM blocker',string.format(
+            '%s; waypoint=%d; from x=%.0f z=%.0f to x=%.0f z=%.0f; altitude=%.0fm MSL; '..
+            'SAM x=%.0f z=%.0f; corridor distance=%.0fm; range=%.0fm; safety margin=10000m',
+            threatName(threat),s.index,from.x,from.z,to.x,to.z,altitude,
+            threat.point.x,threat.point.z,G.segment(from,to,threat.point),threat.radius),false)
+        end
         local support=pendingDEAD(s,threat)
         if support then
           local q=G.escape(p.point,{},flightThreats(s),io.height,p.speed,destination(s))
           if q then push(s,'hold',{point=q,from=G.copy(from),to=G.copy(to),altitude=altitude,
-            support=support,reason='known SAM blocks ingress ('..tostring(threat.name or 'unknown')..'); waiting for DEAD/SEAD'},ORBIT_LEASE)
-          else retreat(s,p,'no safe holding area') end
-        else retreat(s,p,'known SAM blocks ingress; no active DEAD/SEAD') end
+            support=support,reason=reason..'; waiting for DEAD/SEAD'},ORBIT_LEASE)
+          else retreat(s,p,reason..'; no safe holding area') end
+        else retreat(s,p,reason..'; no active DEAD/SEAD') end
       end
     end
     local function targetPriority(t,side)

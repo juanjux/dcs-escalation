@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[IMAC]** Identify the battery and unit blocking an attack, with corridor geometry in debug logs.
 * **[OPFOR AI]** Warn before launching an empty external commander ATO and remove automatic planning at Take Off.
 
 * **[Missile Sites]** Limit the CH M270A1 ATACMS to its tested 160 km firing envelope in target selection and mission generation.
