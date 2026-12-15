@@ -1,9 +1,6 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
-* **[Refuelling]** Keep scheduled tanker tasks for airborne AI flights that despawn on arrival.
-* **[OPFOR AI]** Warn before launching an empty external commander ATO and remove automatic planning at Take Off.
-
 * **[Missile Sites]** Limit the CH M270A1 ATACMS to its tested 160 km firing envelope in target selection and mission generation.
 * **[ATO]** List escort squadrons nearest to the primary flight's departure base first.
 * **[Mission Generation]** Distribute coordinate-guided DEAD weapons across live components and flights, giving SR/TR double weight.
@@ -16,8 +13,6 @@
 * **[High Command]** Squadron tickets grant six aircraft or two bombers for one to three turns by request priority.
 * **[Realistic CAS]** JTACs complete a search lap before marking targets.
 * **[DTC]** Include modded threats and friendly CAP and AEW&C stations on the F-16 HSD.
-* **[Realistic CAS]** AI JTACs orbit marked targets for a configurable time or until destroyed.
-* **[Realistic CAS]** AI CAS and Armed Recon prioritize revealed SAMs, then MANPADS, within their attack zones and mission window.
 * **[IMAC]** Make routine debug messages opt-in by category.
 * **[Pilots]** Add an opt-in setting to show pilot names in the Latin alphabet in Escalation and DCS.
 * **[Plugins]** Remove Moose Soundhandler and its sound files.

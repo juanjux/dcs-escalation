@@ -311,7 +311,7 @@ do
             end
             local p=u:getPoint()
             assert(G.vector(p),'invalid known SAM position')
-            local t={name=meta.name,point=G.copy(p),radius=meta.radius,ceiling=meta.ceiling}
+            local t={name=meta.name,group=meta.group,point=G.copy(p),radius=meta.radius,ceiling=meta.ceiling}
             lastThreats[meta.name]=t;out[#out+1]=t
           end)
           if not ok then
@@ -319,7 +319,7 @@ do
             local fallback=lastThreats[meta.name]
             if not fallback and meta.known and meta.initialPoint then
               local p=meta.initialPoint
-              fallback={name=meta.name,point={x=p.x,y=0,z=p.z},radius=meta.radius}
+              fallback={name=meta.name,group=meta.group,point={x=p.x,y=0,z=p.z},radius=meta.radius}
             end
             if fallback then out[#out+1]=fallback end
           end
