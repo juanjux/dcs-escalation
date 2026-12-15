@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
-from typing import Iterable
+from typing import Callable, Iterable
 
 from game.groundmovement.orders import GroundPosition
 
@@ -103,7 +103,12 @@ class GroundJourney:
         return self.route.length - self.remaining_distance
 
     def advance(
-        self, turn: int, road_budget: float, offroad_budget: float
+        self,
+        turn: int,
+        road_budget: float,
+        offroad_budget: float,
+        *,
+        can_stop: Callable[[GroundPosition], bool] | None = None,
     ) -> tuple[GroundPosition, ...]:
         """Spend at most one turn, with proportional cost for each segment's mode."""
         for value in (road_budget, offroad_budget):
@@ -120,6 +125,8 @@ class GroundJourney:
         if turn <= self.last_advanced_turn or self.completed:
             return tuple(points)
         self.last_advanced_turn = turn
+        initial_distance = self.travelled_distance
+        distances = [initial_distance]
         remaining_turn = 1.0
         while not self.completed and remaining_turn > 1e-12:
             segment = self.route.segments[self.segment_index]
@@ -133,11 +140,36 @@ class GroundJourney:
                 self.segment_progress = 0
             if self.position != points[-1]:
                 points.append(self.position)
+                distances.append(self.travelled_distance)
+        if can_stop is not None and not can_stop(self.position):
+            # A road may cross a runway, but a turn must not end on it. Wait
+            # before the crossing rather than exceeding the movement budget.
+            stop_distance = self.travelled_distance
+            while stop_distance > initial_distance and not can_stop(
+                self.route.position_at(stop_distance)
+            ):
+                stop_distance = max(initial_distance, stop_distance - 15)
+            remaining = stop_distance
+            self.segment_index = 0
+            self.segment_progress = 0
+            for segment in self.route.segments:
+                if remaining < segment.length:
+                    self.segment_progress = remaining
+                    break
+                remaining -= segment.length
+                self.segment_index += 1
+            points = [p for p, d in zip(points, distances) if d < stop_distance]
+            if not points or points[-1] != self.position:
+                points.append(self.position)
         return tuple(points)
 
     def preview(
-        self, road_budget: float, offroad_budget: float
+        self,
+        road_budget: float,
+        offroad_budget: float,
+        *,
+        can_stop: Callable[[GroundPosition], bool] | None = None,
     ) -> tuple[GroundPosition, ...]:
         return replace(self).advance(
-            self.last_advanced_turn + 1, road_budget, offroad_budget
+            self.last_advanced_turn + 1, road_budget, offroad_budget, can_stop=can_stop
         )

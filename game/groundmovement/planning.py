@@ -118,7 +118,11 @@ class ArmorMovementPlan:
             offroad,
             turns,
             0 if self.local_delivery else max(1, math.ceil(turns - 1e-9)),
-            GroundJourney(route).preview(self.road_budget, self.offroad_budget)[-1],
+            GroundJourney(route).preview(
+                self.road_budget,
+                self.offroad_budget,
+                can_stop=self.router.can_stop if self.router is not None else None,
+            )[-1],
             tuple(warnings),
         )
 
@@ -266,6 +270,7 @@ def movement_destination(
         if position is None or base_id is not None or opposing_base_id is not None:
             raise ValueError("A map destination requires only its position")
         require_friendly_position(game, owner, position)
+        CampaignGroundRouter.for_game(game, owner).validate_destination(position)
         return MovementDestination(kind, position)
     if kind not in (DestinationKind.BASE, DestinationKind.FRONTLINE):
         raise ValueError("Unknown ground movement destination")

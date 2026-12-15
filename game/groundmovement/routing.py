@@ -11,6 +11,7 @@ from typing import Callable, Iterable, TYPE_CHECKING
 from shapely import STRtree
 from shapely.geometry import LineString, Point
 
+from game.groundmovement.airfields import RunwayClearances, runway_clearances
 from game.groundmovement.egress import allowed_origin_exit, origin_exits
 from game.groundmovement.journey import GroundRoute, GroundSegment
 from game.groundmovement.orders import GroundPosition
@@ -108,11 +109,13 @@ class CampaignGroundRouter:
         *,
         convoy_corridors: bool = False,
         offroad_permission: Callable[[GroundSegment], bool] | None = None,
+        runways: RunwayClearances | None = None,
     ) -> None:
         if landmap is None:
             raise GroundRouteError("Ground movement needs land and exclusion-zone data")
         self.landmap = landmap
         self.offroad_permission = offroad_permission
+        self.runways = runways
         self.roads = [segment for road in roads for segment in road.segments]
         if any(not segment.on_road for segment in self.roads):
             raise GroundRouteError(
@@ -165,6 +168,16 @@ class CampaignGroundRouter:
         if self.landmap.exclusion_zones.intersects(point):
             raise GroundRouteError(f"{label} position is in an exclusion zone")
 
+    def can_stop(self, position: GroundPosition) -> bool:
+        return self.runways is None or self.runways.permits(position)
+
+    def validate_destination(self, position: GroundPosition) -> None:
+        if not self.can_stop(position):
+            raise GroundRouteError(
+                "Ground movement destinations must stay clear of runways"
+            )
+        self._validate_position(position, "Destination")
+
     def allowed_exit_remainder(
         self, segment: GroundSegment, original: GroundSegment
     ) -> bool:
@@ -192,8 +205,12 @@ class CampaignGroundRouter:
 
         def valid(position: GroundPosition, *, on_road: bool = True) -> bool:
             segment = GroundSegment(position, position, on_road)
-            return self.allowed(segment) and (
-                self.offroad_permission is None or self.offroad_permission(segment)
+            return (
+                self.can_stop(position)
+                and self.allowed(segment)
+                and (
+                    self.offroad_permission is None or self.offroad_permission(segment)
+                )
             )
 
         if valid(center):
@@ -265,6 +282,7 @@ class CampaignGroundRouter:
             access,
             convoy_corridors=True,
             offroad_permission=friendly_segment_checker(game, owner),
+            runways=runway_clearances(game.theater.terrain),
         )
 
     @staticmethod
@@ -372,7 +390,7 @@ class CampaignGroundRouter:
                 or self.landmap.sea_zones.intersects(point)
             ):
                 raise
-            self._validate_position(destination, "Destination")
+            self.validate_destination(destination)
             for exit_segment in origin_exits(self.landmap, origin):
                 if self.offroad_permission is not None and not self.offroad_permission(
                     exit_segment
@@ -391,7 +409,7 @@ class CampaignGroundRouter:
                 "Ground movement origin is in an exclusion zone and has no safe "
                 "local exit route within 600 m"
             )
-        self._validate_position(destination, "Destination")
+        self.validate_destination(destination)
         if origin == destination:
             raise GroundRouteError("The ground group is already at that position")
         try:

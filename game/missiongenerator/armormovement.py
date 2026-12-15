@@ -8,6 +8,7 @@ from dcs import Point
 from dcs.point import PointAction
 from dcs.task import OptAlarmState, OptROE
 
+from game.groundmovement.airfields import runway_clearances
 from game.groundmovement.dispatch import active_transit, validate_transit
 from game.groundmovement.orders import GroundPosition
 from game.groundmovement.settings import distance_per_turn, enabled
@@ -59,6 +60,7 @@ def generate_armor_movement(generator: GroundObjectGenerator) -> None:
         points = journey.preview(
             distance_per_turn(game.settings, on_road=True),
             distance_per_turn(game.settings, on_road=False),
+            can_stop=runway_clearances(game.theater.terrain).permits,
         )
     departure = group.points[0]
     is_sam = isinstance(tgo, IadsGroundObject)

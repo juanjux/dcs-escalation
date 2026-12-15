@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from dcs import Point
 from shapely.geometry import Point as MapPoint
 
+from game.groundmovement.airfields import runway_clearances
 from game.dcs.groundunittype import GroundUnitType
 from game.groundmovement.dispatch import ArmorTransit
 from game.groundmovement.journey import GroundJourney, GroundRoute
@@ -92,6 +93,7 @@ def formation(
                 if math.hypot(p.x - center.x, p.z - center.z) < search_radius:
                     occupied.append((p.x, p.z))
     positions = []
+    runways = runway_clearances(game.theater.terrain)
     for ring in range(1, 41):
         for x in range(-ring, ring + 1):
             for z in range(-ring, ring + 1):
@@ -102,6 +104,7 @@ def formation(
                 if (
                     landmap.inclusion_zones.covers(shape)
                     and not landmap.exclusion_zones.intersects(shape)
+                    and runways.permits(point)
                     and all(
                         (point.x - a) ** 2 + (point.z - b) ** 2 >= 225
                         for a, b in occupied

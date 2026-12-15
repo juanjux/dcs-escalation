@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Ground Movement]** Keep destinations, formations and turn stops clear of runways, including existing base-delivery orders.
 * **[Mission Generation]** Preserve guided DEAD component assignments with stock and mod support pods.
 * **[Missile Sites]** Limit the CH M270A1 ATACMS to its tested 160 km firing envelope in target selection and mission generation.
 * **[ATO]** List escort squadrons nearest to the primary flight's departure base first.

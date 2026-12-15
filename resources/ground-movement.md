@@ -11,6 +11,20 @@ differ from DCS, especially on historical maps. Narrow waterways and small
 islands may be omitted. An authored campaign road can cross water. The
 off-road planner cannot infer bridges or ferry links between islands.
 
+## Airfields
+
+Ground destinations and reserve formations stay at least 300 m from runway
+centerlines, including airports outside the campaign's control points. Runway
+endpoints use the shipped airport geometry and its DCS imagery offsets. Where
+endpoint data is missing, each nominal runway axis has a 7 km protected corridor.
+These are approximate clearances, not DCS's native pavement polygons.
+
+Base deliveries use a clear handoff near the base instead of its airport marker.
+Existing base-delivery orders are rerouted from their current position when their
+old handoff lies on a runway. GPS orders on runways are rejected. Routes can cross
+a runway, but a turn whose distance budget would end inside its clearance stops
+before the crossing. Mission routes and campaign advancement use the same stop.
+
 ## Regenerating the masks
 
 Install rasterio in a development environment with the project's dependencies.

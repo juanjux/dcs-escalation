@@ -24,7 +24,7 @@ _VT = TypeVar("_VT")
 from PIL import Image, ImageDraw, ImageFont
 from dcs.terrain.terrain import Terrain
 
-from . import airport_imagery
+from game import airportdata as airport_imagery
 from ._fonts import PilFont
 from .extent import MapExtent
 from .tile_compositor import (
