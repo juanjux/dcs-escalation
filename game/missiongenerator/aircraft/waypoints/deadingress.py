@@ -26,6 +26,7 @@ GPS_AIR_STORE_PATTERNS = (
 )
 SUPPORT_STORE_TYPES = {
     LoadoutWeaponType.TGP,
+    LoadoutWeaponType.SUPPORT,
     LoadoutWeaponType.DECOY,
     LoadoutWeaponType.JAMMER,
     LoadoutWeaponType.OFFENSIVE_JAMMER,

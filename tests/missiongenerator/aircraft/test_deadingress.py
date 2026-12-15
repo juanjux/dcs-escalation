@@ -6,8 +6,9 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 import pytest
+import yaml
 from dcs import Mission, Point, lua
-from dcs.planes import FA_18C_hornet, F_16C_50
+from dcs.planes import FA_18C_hornet, F_15ESE, F_16C_50
 from dcs.task import WeaponType
 from dcs.terrain import Caucasus
 from dcs.vehicles import AirDefence
@@ -16,6 +17,61 @@ from game.data.units import UnitClass
 from game.missiongenerator.aircraft.waypoints.deadingress import DeadIngressBuilder
 from game.missiongenerator.missiondata import MissionData
 from game.theater import TheaterGroundObject
+
+
+def support_pod_clsids() -> list[str]:
+    families = (
+        "aaq-13 aar-45 acmi akg-datalink alq-81 alq-131 alq-167 apk-9 aso-2 "
+        "aww-13 axq-14 boz-107 d704 f111-elint f22-irst fantasmagoria fpr "
+        "gripen-elint gripen-ews39 hts kb kg-600 kopyo l265 legion mercury "
+        "phimat pobit-chute sap-518 shpil-2 strike-camera t220 tangazh tarps "
+        "travel u22 vinten"
+    ).split()
+    return [
+        clsid
+        for family in families
+        for clsid in yaml.safe_load(
+            Path(f"resources/weapons/pods/{family}.yaml").read_text(encoding="utf-8")
+        )["clsids"]
+    ]
+
+
+@pytest.mark.parametrize("pod", support_pod_clsids())
+def test_equipment_pods_keep_coordinate_guided_dead_tasking(pod: str) -> None:
+    builder: Any = object.__new__(DeadIngressBuilder)
+    builder.group = SimpleNamespace(
+        units=[SimpleNamespace(pylons={1: {"CLSID": "{GBU-31}"}, 2: {"CLSID": pod}})]
+    )
+    assert builder._uses_coordinate_tasks()
+    assert builder._coordinate_weapon_count() == 1
+
+
+@pytest.mark.parametrize(
+    "other_store",
+    [
+        "{B06DD79A-F21E-4EB9-BD9D-AB3844618C93}",
+        "LAU_117_AGM_65G",
+        "{SU30_SAAW}",
+        "oh-58-brauning",
+        "unknown-pod",
+    ],
+)
+def test_support_pods_do_not_hide_mixed_or_unknown_attack_stores(
+    other_store: str,
+) -> None:
+    builder: Any = object.__new__(DeadIngressBuilder)
+    builder.group = SimpleNamespace(
+        units=[
+            SimpleNamespace(
+                pylons={
+                    1: {"CLSID": "{GBU-31}"},
+                    2: {"CLSID": "{F-15E_AAQ-13_LANTIRN}"},
+                    3: {"CLSID": other_store},
+                }
+            )
+        ]
+    )
+    assert not builder._uses_coordinate_tasks()
 
 
 @pytest.mark.parametrize(
@@ -27,6 +83,7 @@ from game.theater import TheaterGroundObject
         (("LAU_117_AGM_65G",), False),
         (("{BRU55_2*AGM-154C}", "{B06DD79A-F21E-4EB9-BD9D-AB3844618C93}"), False),
         (("{BRU55_2*AGM-154C}", "LAU_117_AGM_65G"), False),
+        (("{BRU55_2*AGM-154C}", "unknown-pod"), False),
     ],
 )
 def test_dead_exports_coordinate_tasks_for_gps_stores(
@@ -110,6 +167,79 @@ def test_dead_exports_coordinate_tasks_for_gps_stores(
     assert [task["directionEnabled"] for task in params] == [False, False, False, True]
     assert [task["attackQtyLimit"] for task in params] == [False, False, False, True]
     assert all(task["groupId"] == battery.id for task in params)
+
+
+def test_f15e_jsow_distribution_with_both_lantirn_pods(tmp_path: Path) -> None:
+    terrain = Caucasus()
+    mission = Mission(terrain)
+    battery = mission.vehicle_group(
+        mission.country("Russia"),
+        "Battery",
+        AirDefence.Tor_9A331,
+        Point(100, 200, terrain),
+        group_size=4,
+    )
+    target = MagicMock(spec=TheaterGroundObject)
+    target.id = uuid4()
+    target.groups = [
+        SimpleNamespace(
+            group_name=battery.name,
+            units=[
+                SimpleNamespace(unit_name=unit.name, alive=True, unit_type=None)
+                for unit in battery.units
+            ],
+        )
+    ]
+    flight = mission.flight_group_inflight(
+        mission.country("USA"),
+        "DEAD",
+        F_15ESE,
+        Point(0, 0, terrain),
+        6400,
+        group_size=2,
+    )
+    # Full exported F-15E payload, including navigation, targeting and fuel pods.
+    pylons = {
+        1: "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",
+        2: "{AGM-154A}",
+        3: "{6CEB49FC-DED8-4DED-B053-E1F033FF72D3}",
+        4: "{AGM-154A}",
+        7: "{F-15E_AAQ-14_LANTIRN}",
+        8: "{F15E_EXTTANK}",
+        9: "{F-15E_AAQ-13_LANTIRN}",
+        12: "{AGM-154A}",
+        13: "{6CEB49FC-DED8-4DED-B053-E1F033FF72D3}",
+        14: "{AGM-154A}",
+        15: "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",
+    }
+    for unit in flight.units:
+        unit.pylons = {number: {"CLSID": clsid} for number, clsid in pylons.items()}
+    builder: Any = object.__new__(DeadIngressBuilder)
+    builder.package = SimpleNamespace(target=target)
+    builder.group = flight
+    builder.mission = mission
+    builder.mission_data = MissionData()
+    builder.waypoint = SimpleNamespace(targets=[])
+    builder.register_special_ingress_points = MagicMock()
+    builder.add_tasks(flight.add_waypoint(Point(0, 0, terrain), 6400))
+
+    path = tmp_path / "f15e-dead.miz"
+    mission.save(str(path))
+    with ZipFile(path) as archive:
+        saved = lua.loads(archive.read("mission").decode())["mission"]
+    country = next(
+        value
+        for value in saved["coalition"]["blue"]["country"].values()
+        if "plane" in value
+    )
+    exported = next(iter(country["plane"]["group"].values()))
+    tasks = exported["route"]["points"][2]["task"]["params"]["tasks"].values()
+    attacks = [task for task in tasks if task["id"] in {"Bombing", "AttackGroup"}]
+    assert [task["id"] for task in attacks] == ["Bombing"] * 8
+    assert [(task["params"]["x"], task["params"]["y"]) for task in attacks] == [
+        (unit.position.x, unit.position.y) for unit in battery.units
+    ] * 2
+    assert all(task["params"]["expend"] == "One" for task in attacks)
 
 
 @pytest.mark.parametrize("all_destroyed", [False, True])

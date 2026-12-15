@@ -1,0 +1,4 @@
+name: Tactical Airborne Reconnaissance Pod System
+type: SUPPORT
+clsids:
+  - "{F14-TARPS}"

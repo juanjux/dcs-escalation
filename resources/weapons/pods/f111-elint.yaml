@@ -1,0 +1,4 @@
+name: F-111 integrated ELINT
+type: SUPPORT
+clsids:
+  - "{F111C_ELINT}"

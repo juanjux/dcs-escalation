@@ -1,0 +1,4 @@
+name: AN/ALQ-81 ECM pod
+type: JAMMER
+clsids:
+  - "{ALQ_81}"

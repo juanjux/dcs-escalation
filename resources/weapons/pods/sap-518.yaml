@@ -1,0 +1,5 @@
+name: SAP-518 ECM pod
+type: JAMMER
+clsids:
+  - "{SU30_SAP_518_L}"
+  - "{SU30_SAP_518_R}"

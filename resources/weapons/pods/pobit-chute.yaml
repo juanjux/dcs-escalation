@@ -1,0 +1,5 @@
+name: F-16V landing drag chute
+# PoBIT exposes the drag-chute option as a payload on its AUX station.
+type: SUPPORT
+clsids:
+  - "{F16V_aux_02}"

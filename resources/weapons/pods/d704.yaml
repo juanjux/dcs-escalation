@@ -1,0 +1,4 @@
+name: D-704 refuelling pod
+type: SUPPORT
+clsids:
+  - "{HB_A6E_D704}"

@@ -1,0 +1,5 @@
+name: Travel pods
+type: SUPPORT
+clsids:
+  - "MXU-648-TP"
+  - "{MB339_TRAVELPOD}"

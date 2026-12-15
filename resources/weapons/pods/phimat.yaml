@@ -1,0 +1,4 @@
+name: PHIMAT chaff pod
+type: SUPPORT
+clsids:
+  - "PHIMAT_CM"

@@ -1,0 +1,4 @@
+name: ASO-2 countermeasures pod
+type: SUPPORT
+clsids:
+  - "{ASO-2}"

@@ -1,0 +1,4 @@
+name: AN/AXQ-14 data-link pod
+type: SUPPORT
+clsids:
+  - "{AN_AXQ_14}"

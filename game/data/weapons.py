@@ -332,6 +332,7 @@ class WeaponType(Enum):
     ARM = "ARM"
     LGB = "LGB"
     TGP = "TGP"
+    SUPPORT = "SUPPORT"
     DECOY = "DECOY"
     JAMMER = "JAMMER"
     OFFENSIVE_JAMMER = "OFFENSIVE_JAMMER"

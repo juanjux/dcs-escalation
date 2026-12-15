@@ -1,0 +1,4 @@
+name: AKG data-link pod
+type: SUPPORT
+clsids:
+  - "DIS_AKG_DLPOD"

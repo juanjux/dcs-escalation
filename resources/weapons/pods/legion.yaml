@@ -1,0 +1,6 @@
+name: AN/ASG-34 Legion IRST pod
+# F-15EX exposes a cosmetic IRST store; F15CGE has its own CLSID alias.
+type: SUPPORT
+clsids:
+  - "{ASG-34_LegionPod}"
+  - "{LegionPod}"

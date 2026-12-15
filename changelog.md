@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Mission Generation]** Preserve coordinate-guided DEAD target distribution with stock and mod support pods.
 * **[Missile Sites]** Limit the CH M270A1 ATACMS to its tested 160 km firing envelope in target selection and mission generation.
 * **[ATO]** List escort squadrons nearest to the primary flight's departure base first.
 * **[Mission Generation]** Distribute coordinate-guided DEAD weapons across live components and flights, giving SR/TR double weight.
