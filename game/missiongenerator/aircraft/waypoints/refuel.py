@@ -14,21 +14,13 @@ class RefuelPointBuilder(PydcsWaypointBuilder):
         early = self.waypoint is getattr(
             self.flight.flight_plan.layout, "pre_push_refuel", None
         )
-        # Airborne arrivals may despawn at a return-leg tanker. An outbound
-        # stop must never remove the flight before its mission starts.
-        if early or not self.ai_despawn(waypoint, True):
-            refuel = ControlledTask(RefuelingTaskAction())
-            # Stop condition only. There used to be a start condition as well --
-            # "every unit is at or above 20%" -- which meant a flight that arrived
-            # at the tanker below a fifth of its fuel, the one case the whole
-            # feature exists for, never started refuelling at all. With only the
-            # stop condition, a flight that does not need fuel breaks off the
-            # moment it arrives (the condition is already true) and one that does
-            # takes on fuel until it is half full.
-            refuel.stop_if_lua_predicate(
-                self._get_lua_predicate(0.9 if early else TOPPED_OFF)
-            )
-            waypoint.add_task(refuel)
+        # Despawning at the arrival point must not remove an earlier tanker stop.
+        refuel = ControlledTask(RefuelingTaskAction())
+        # A stop condition alone also lets aircraft below 20% fuel start refuelling.
+        refuel.stop_if_lua_predicate(
+            self._get_lua_predicate(0.9 if early else TOPPED_OFF)
+        )
+        waypoint.add_task(refuel)
         return super().add_tasks(waypoint)
 
     def _get_lua_predicate(self, fuel_level: float) -> str:
