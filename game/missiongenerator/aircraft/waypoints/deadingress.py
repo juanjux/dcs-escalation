@@ -1,11 +1,11 @@
 import logging
 import math
 import re
-from itertools import cycle, islice
+from collections.abc import Iterator
 
-from dcs import Point
 from dcs.point import MovingPoint
-from dcs.task import AttackGroup, Bombing, Expend, OptECMUsing, WeaponType
+from dcs.task import AttackGroup, AttackUnit, Bombing, Expend, OptECMUsing, WeaponType
+from dcs.unit import Static, Unit
 from dcs.weapons_data import weapon_ids
 
 from game.data.fueltanks import external_fuel
@@ -43,9 +43,10 @@ RADAR_PRIORITY = {
 
 
 class DeadIngressBuilder(PydcsWaypointBuilder):
-    def _coordinate_weapon_count(self) -> int:
-        count = 0
+    def _guided_weapon_counts(self) -> list[int]:
+        counts = []
         for unit in self.group.units:
+            count = 0
             for pylon in unit.pylons.values():
                 clsid = pylon["CLSID"]
                 data = weapon_ids.get(clsid)
@@ -60,12 +61,35 @@ class DeadIngressBuilder(PydcsWaypointBuilder):
                         r"\b(\d+)\s*[x*]\s*", clsid.replace("_", " "), re.I
                     )
                 count += int(rack[1]) if rack else 1
-        return count
+            counts.append(count)
+        return counts
 
-    def _add_coordinate_tasks(
+    @staticmethod
+    def _salvos(
+        weighted: list[int], budget: int, limit: int
+    ) -> Iterator[dict[int, int]]:
+        """Cover distinct components before adding supported salvo quantities."""
+        order = list(dict.fromkeys(weighted))
+        while budget > 0:
+            salvo = dict.fromkeys(order[:budget], 1)
+            budget -= len(salvo)
+            while budget > 0:
+                changed = False
+                for component in weighted:
+                    quantity = salvo.get(component, 0)
+                    # DCS supports quantities 1, 2 and 4, with no exact 3.
+                    if quantity and quantity * 2 <= limit and quantity <= budget:
+                        salvo[component] *= 2
+                        budget -= quantity
+                        changed = True
+                if not changed:
+                    break
+            yield salvo
+
+    def _add_component_tasks(
         self, waypoint: MovingPoint, target: TheaterGroundObject
     ) -> None:
-        components: list[tuple[int, Point]] = []
+        components: list[tuple[int, Unit]] = []
         for group in target.groups:
             miz_group = self.mission.find_group(group.group_name)
             if miz_group is None:
@@ -80,33 +104,60 @@ class DeadIngressBuilder(PydcsWaypointBuilder):
                     continue
                 unit_type = unit.unit_type
                 role = unit_type.unit_class if unit_type else UnitClass.UNKNOWN
-                components.append((RADAR_PRIORITY.get(role, 3), exported.position))
+                components.append((RADAR_PRIORITY.get(role, 3), exported))
         if not components:
             return
 
-        # A cycle gives SR/TR two slots and every other live component one.
-        points = [
-            point
-            for priority, point in sorted(components, key=lambda item: item[0])
+        components.sort(key=lambda item: item[0])
+        weighted = [
+            index
+            for index, (priority, _) in enumerate(components)
             for _ in range(2 if priority < 2 else 1)
         ]
         offsets = self.mission_data.dead_target_offsets
         offset = offsets.get(target.id, 0)
-        count = self._coordinate_weapon_count()
-        for point in islice(
-            cycle(points), offset % len(points), offset % len(points) + count
-        ):
-            bombing = Bombing(
-                point,
-                weapon_type=WeaponType.Guided,
-                expend=Expend.One,
-                altitude=waypoint.alt,
-            )
-            bombing.params["attackQtyLimit"] = True
-            waypoint.tasks.append(bombing)
-        offsets[target.id] = offset + count
+        start = offset % len(weighted)
+        weighted = weighted[start:] + weighted[:start]
+        counts = self._guided_weapon_counts()
+        total = sum(counts)
+        if total == 0:
+            return
+        # A shared salvo is safe only when every aircraft can cover all components.
+        group_attack = len(set(counts)) == 1 and counts[0] >= len(components)
+        budget = counts[0] if group_attack else total
+        minimum = min(count for count in counts if count)
+        limit = 4 if group_attack else (2 if minimum >= 4 else 1)
+        quantities = {1: Expend.One, 2: Expend.Two, 4: Expend.Four}
+        for salvo in self._salvos(weighted, budget, limit):
+            for index, quantity in salvo.items():
+                component = components[index][1]
+                expend = Expend.All if len(components) == 1 else quantities[quantity]
+                task: Bombing | AttackUnit
+                if isinstance(component, Static):
+                    task = Bombing(
+                        component.position,
+                        weapon_type=WeaponType.Guided,
+                        expend=expend,
+                        group_attack=group_attack,
+                        altitude=waypoint.alt,
+                    )
+                    task.params["attackQtyLimit"] = True
+                else:
+                    task = AttackUnit(
+                        component.id,
+                        attack_limit=1,
+                        weapon_type=WeaponType.Guided,
+                        expend=expend,
+                        group_attack=group_attack,
+                        altitude_enabled=True,
+                        altitude=waypoint.alt,
+                    )
+                waypoint.tasks.append(task)
+            if len(components) == 1:
+                break
+        offsets[target.id] = offset + total
 
-    def _uses_coordinate_tasks(self) -> bool:
+    def _uses_component_tasks(self) -> bool:
         # Use the exported payload so this also sees date substitutions and racks.
         clsids = {
             pylon["CLSID"]
@@ -151,8 +202,8 @@ class DeadIngressBuilder(PydcsWaypointBuilder):
         ecm_option = OptECMUsing(value=OptECMUsing.Values.UseIfDetectedLockByRadar)
         waypoint.tasks.append(ecm_option)
 
-        if self._uses_coordinate_tasks():
-            self._add_coordinate_tasks(waypoint, target)
+        if self._uses_component_tasks():
+            self._add_component_tasks(waypoint, target)
             return
         for group in target.groups:
             miz_group = self.mission.find_group(group.group_name)

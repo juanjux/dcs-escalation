@@ -1,10 +1,10 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
-* **[Mission Generation]** Preserve coordinate-guided DEAD target distribution with stock and mod support pods.
+* **[Mission Generation]** Preserve guided DEAD component assignments with stock and mod support pods.
 * **[Missile Sites]** Limit the CH M270A1 ATACMS to its tested 160 km firing envelope in target selection and mission generation.
 * **[ATO]** List escort squadrons nearest to the primary flight's departure base first.
-* **[Mission Generation]** Distribute coordinate-guided DEAD weapons across live components and flights, giving SR/TR double weight.
+* **[Mission Generation]** Give guided DEAD flights compact unit-targeted salvos, radar priority and shared target rotation.
 * **[OPFOR API]** Create, inspect and edit package prerequisites through REST and MCP, with dependency and timing validation.
 * **[Settings]** Choose feet, meters or coalition-native altitude units for mission messages.
 * **[Engine]** Update the DCS 2.9.32 catalog, fill in missing ground units and distinguish duplicate variants.
