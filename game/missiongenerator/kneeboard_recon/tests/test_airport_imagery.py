@@ -9,8 +9,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from game.missiongenerator.kneeboard_recon import airport_imagery
-from game.missiongenerator.kneeboard_recon.airport_imagery import (
+from game import airportdata as airport_imagery
+from game.airportdata import (
     AirportImagery,
     RunwayRecord,
     TerrainImagery,

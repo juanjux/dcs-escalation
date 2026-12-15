@@ -9,7 +9,8 @@ from uuid import UUID
 
 from dcs import Point
 
-from game.groundmovement.journey import GroundJourney, GroundSegment
+from game.groundmovement.airfields import runway_clearances
+from game.groundmovement.journey import GroundJourney, GroundRoute, GroundSegment
 from game.dcs.groundunittype import GroundUnitType
 from game.groundmovement.orders import (
     DestinationKind,
@@ -268,9 +269,46 @@ def validate_transit(game: Game, transit: ArmorTransit) -> MovementDestination:
         base_id=order.destination.target_id,
         opposing_base_id=order.destination.opposing_base_id,
     )
-    if destination != order.destination:
-        raise ValueError("The destination changed")
     router = CampaignGroundRouter.for_game(game, order.owner)
+    if destination != order.destination:
+        if order.destination.kind is DestinationKind.POSITION or router.can_stop(
+            order.destination.position
+        ):
+            raise ValueError("The destination changed")
+        # Older saves used the airport reference point as their stock handoff.
+        # Replace only the untravelled route, retaining position and turn budget.
+        journey = transit.journey
+        prefix = list(journey.route.segments[: journey.segment_index])
+        start = journey.position
+        segment_index, segment_progress = len(prefix), 0.0
+        if journey.segment_progress > 0:
+            current = journey.route.segments[journey.segment_index]
+            remainder = GroundSegment(start, current.end, current.on_road)
+            if journey.segment_index == 0 and router.allowed_exit_remainder(
+                remainder, current
+            ):
+                # Preserve the original placement-mask exit and its validation.
+                prefix.append(current)
+                start = current.end
+                segment_index, segment_progress = 0, journey.segment_progress
+            else:
+                prefix.append(GroundSegment(current.start, start, current.on_road))
+                segment_index = len(prefix)
+        replacement = (
+            GroundRoute((), stationary_at=start)
+            if start == destination.position
+            else router.plan(
+                start,
+                destination.position,
+                distance_per_turn(game.settings, on_road=True),
+                distance_per_turn(game.settings, on_road=False),
+            )
+        )
+        segments = (*prefix, *replacement.segments)
+        journey.route = GroundRoute(segments, stationary_at=None if segments else start)
+        journey.segment_index = segment_index
+        journey.segment_progress = segment_progress
+        game.ground_movements.orders[order.id] = replace(order, destination=destination)
     remaining = list(transit.journey.route.segments[transit.journey.segment_index :])
     if remaining:
         remaining[0] = GroundSegment(
@@ -351,6 +389,7 @@ def advance_armor(game: Game, events: GameUpdateEvents) -> None:
             game.turn,
             distance_per_turn(game.settings, on_road=True),
             distance_per_turn(game.settings, on_road=False),
+            can_stop=runway_clearances(game.theater.terrain).permits,
         )
         _relocate(tgo, transit.journey.position)
         _update_sam_network(game, tgo, events)

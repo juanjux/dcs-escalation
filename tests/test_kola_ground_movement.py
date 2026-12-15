@@ -44,7 +44,10 @@ def test_coastal_origin_map_preview_and_click(kola: Any, bridge: Any) -> None:
     theater = kola.game.theater
     assert theater.landmap.sea_zones.covers(MapPoint(-68000, -330000))
     assert json.loads(picker.initial())["movement_mask"]
-    at = kola.b.position.latlng()
+    access = CampaignGroundRouter.for_game(kola.game, Player.BLUE).base_access_position(
+        kola.b
+    )
+    at = Point(access.x, access.z, theater.terrain).latlng()
     preview = json.loads(picker.preview(at.lat, at.lng))
     assert preview["valid"] and preview["offroad_distance_m"] > 0
     assert json.loads(picker.pick(at.lat, at.lng))["valid"]
@@ -80,10 +83,12 @@ def test_stock_access_and_formation_use_the_same_mask(kola: Any) -> None:
         airport = game.theater.terrain.airports[name]
         kola.b.position = airport.position
         router = CampaignGroundRouter.for_game(game, Player.BLUE)
-        center = P(airport.position.x, airport.position.y)
-        assert router.base_access_position(kola.b) == center
+        center = router.base_access_position(kola.b)
+        assert router.can_stop(center)
+        assert not router.can_stop(P(airport.position.x, airport.position.y))
         for point in formation(game, center, 4):
             assert router.allowed(GroundSegment(center, point, False))
+            assert router.can_stop(point)
 
 
 def test_islands_and_open_water_stay_disconnected(kola: Any) -> None:

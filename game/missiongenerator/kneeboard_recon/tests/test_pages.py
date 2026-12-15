@@ -85,7 +85,7 @@ def test_airfield_departure_page_qfe_uses_osm_elevation(
     field_elevation_for_airport -> build_atis_block chain that conftest's
     autouse load=None patch otherwise leaves uncovered."""
     from game.missiongenerator.kneeboard_recon import pages as _pages
-    from game.missiongenerator.kneeboard_recon.airport_imagery import (
+    from game.airportdata import (
         AirportImagery,
         TerrainImagery,
     )

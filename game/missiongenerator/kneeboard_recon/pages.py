@@ -36,7 +36,7 @@ from .airfield_diagram import (
 from .label_layout import LabelRequest, PlacedLabel, Rect, place_labels
 from .atis import build_atis_block, draw_atis_block
 from .basemap import render_basemap
-from . import airport_imagery as _airport_imagery
+from game import airportdata as _airport_imagery
 from game.persistency import tile_cache_dir
 from .coords import bullseye_bearing_range_nm, point_to_mgrs
 from .extent import MapExtent, aspect_correct, corridor_extent, square_extent

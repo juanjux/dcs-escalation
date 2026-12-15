@@ -57,7 +57,7 @@ from .aircraft.flightdata import FlightData
 from .briefinggenerator import CommInfo, MissionInfoGenerator
 from .kneeboard_page import KneeboardPage
 from .drawingspage import DrawingsPage
-from .kneeboard_recon import airport_imagery as _airport_imagery
+from game import airportdata as _airport_imagery
 from .kneeboard_recon import generate_recon_pages
 from .kneeboard_recon.atis import (
     THUNDERSTORM_PRESSURE_DROP_INHG,

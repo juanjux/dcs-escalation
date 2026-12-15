@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_RESOURCES_DIR = Path(__file__).resolve().parents[3] / "resources"
+_RESOURCES_DIR = Path(__file__).resolve().parents[1] / "resources"
 _IMAGERY_DIR = _RESOURCES_DIR / "airport_imagery"
 
 # Terrain name in the JSON (matches DCS Terrain.name) -> records dict.
