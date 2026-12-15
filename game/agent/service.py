@@ -733,8 +733,32 @@ def ground_movement_options(
 @opfor_only
 def preview_ground_movement(side: str, request: schemas.GroundMovementRequest) -> dict:
     from game.agent import groundmovement
+    from qt_ui.groundmovement import MovementCommandError
 
-    return _movement_call(lambda game, _: groundmovement.preview_view(game, request))
+    if request.source_kind == "base":
+        return _movement_call(
+            lambda game, _: groundmovement.preview_view(game, request)
+        )
+
+    game, turn, plan = _movement_call(
+        lambda game, _: (
+            game,
+            game.turn,
+            groundmovement.prepare_armor_preview(game, request),
+        )
+    )
+    # The plan owns its route inputs and ownership geometry. No mutable campaign
+    # data is read while the request worker performs the potentially long search.
+    result = plan.calculate()
+
+    def finish(current, commands):
+        commands.require_campaign(game)
+        if current.turn != turn:
+            raise MovementCommandError("The turn changed; request a new preview")
+        groundmovement._armor(current, request.source_id, request.source_kind)
+        return groundmovement.preview_response(current, request, result)
+
+    return _movement_call(finish)
 
 
 @opfor_order

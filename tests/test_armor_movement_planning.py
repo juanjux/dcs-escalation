@@ -32,6 +32,7 @@ from game.groundmovement.planning import (
     armor_movement_options,
     movement_destination,
     preview_armor_movement,
+    prepare_armor_movement,
 )
 from game.groundmovement.routing import CampaignGroundRouter, GroundRouteError
 from game.groundmovement.settings import set_enabled
@@ -368,6 +369,23 @@ def test_partial_preview_auto_includes_tractors_without_changing_a_save(
     assert result.first_turn_stop == world.destination.position
     assert result.arrival_in_turns == 1 and result.road_distance_m == pytest.approx(90)
     assert pickle.dumps(world.game) == before
+
+
+def test_prepared_route_uses_captured_inputs_and_new_preview_rechecks_control(
+    world: Any,
+) -> None:
+    plan = prepare_armor_movement(
+        world.game, world.source.id, Player.BLUE, [7], world.destination
+    )
+    world.a._coalition.player = Player.RED
+    result = plan.calculate()
+    assert result.route.segments[0].start == P(10, 10)
+    assert result.route.segments[-1].end == world.destination.position
+    assert result.manifest.unit_ids == (7,)
+    with pytest.raises((ValueError, PermissionError)):
+        preview_armor_movement(
+            world.game, world.source.id, Player.BLUE, [7], world.destination
+        )
 
 
 def test_game_router_uses_supply_convoy_permissions(world: Any) -> None:

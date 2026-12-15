@@ -22,10 +22,12 @@ from game.groundmovement.dispatch import active_transit
 from game.groundmovement.journey import GroundJourney
 from game.groundmovement.orders import DestinationKind, GroundPosition
 from game.groundmovement.planning import (
+    ArmorMovementPlan,
     armor_source,
     armor_movement_options,
     movement_destination,
     preview_armor_movement,
+    prepare_armor_movement,
 )
 from game.groundmovement.report import (
     ArmorMovementReport,
@@ -283,6 +285,34 @@ def preview(
 
 def preview_view(game: Game, request: schemas.GroundMovementRequest) -> dict[str, Any]:
     result = preview(game, request)
+    return preview_response(game, request, result)
+
+
+def prepare_armor_preview(
+    game: Game, request: schemas.GroundMovementRequest
+) -> ArmorMovementPlan:
+    """Capture campaign data before running the route search in the API worker."""
+    _armor(game, request.source_id, request.source_kind)
+    if request.units is not None or not request.unit_ids:
+        raise ValueError("Armor movement requires unit_ids, not units")
+    destination = movement_destination(
+        game,
+        Player.RED,
+        DestinationKind(request.destination_kind),
+        position=_position(game, request),
+        base_id=request.base_id,
+        opposing_base_id=request.opposing_base_id,
+    )
+    return prepare_armor_movement(
+        game, request.source_id, Player.RED, request.unit_ids, destination
+    )
+
+
+def preview_response(
+    game: Game,
+    request: schemas.GroundMovementRequest,
+    result: ArmorMovementPreview | BaseMovementPreview,
+) -> dict[str, Any]:
     response: dict[str, Any] = {
         "source_id": str(request.source_id),
         "source_kind": request.source_kind,

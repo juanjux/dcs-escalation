@@ -141,6 +141,7 @@
 * **[UI]** Double-clicking a log entry that names a base or site moves the map to it, without zooming.
 
 ## Fixes
+* **[OPFOR API]** Keep armor and SAM route previews responsive and reduce repeated off-road validation.
 * **[Kneeboard]** Recover missing runway ILS links from DCS beacons, including both Kallax approaches.
 * **[Debriefing]** Show captures separately from losses and avoid charging either side for losing a neutral base.
 * **[Mission Generator]** Allow flights with prerequisites to return to an off-map base.

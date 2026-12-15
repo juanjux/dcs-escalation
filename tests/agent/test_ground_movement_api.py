@@ -19,6 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from dcs import Point
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 import pytest
 
@@ -615,22 +616,81 @@ def test_disabled_dependency_rejects_new_orders_and_mission_blocks_stop(
     assert api.request("GET").json()[0]["status"] == "paused"
 
 
-def test_service_runs_commands_on_campaign_thread(
+def test_preview_prepares_on_campaign_thread_and_keeps_its_event_loop_responsive(
     stock: Any, api: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    called: list[int] = []
-    original = groundmovement.preview_view
+    from game.groundmovement.planning import ArmorMovementPlan
 
-    def preview(*args: Any) -> dict[str, Any]:
-        called.append(threading.get_ident())
-        return original(*args)
+    called: list[tuple[str, int]] = []
+    started, heartbeat = threading.Event(), threading.Event()
+    original_prepare = groundmovement.prepare_armor_preview
+    original_calculate = ArmorMovementPlan.calculate
 
-    monkeypatch.setattr(groundmovement, "preview_view", preview)
+    def tick() -> None:
+        if started.is_set():
+            called.append(("heartbeat", threading.get_ident()))
+            heartbeat.set()
+        else:
+            QTimer.singleShot(1, tick)
+
+    def prepare(*args: Any) -> ArmorMovementPlan:
+        called.append(("prepare", threading.get_ident()))
+        result = original_prepare(*args)
+        QTimer.singleShot(0, tick)
+        return result
+
+    def calculate(plan: ArmorMovementPlan) -> Any:
+        called.append(("calculate", threading.get_ident()))
+        started.set()
+        assert heartbeat.wait(timeout=2), "route calculation blocked the Qt event loop"
+        return original_calculate(plan)
+
+    monkeypatch.setattr(groundmovement, "prepare_armor_preview", prepare)
+    monkeypatch.setattr(ArmorMovementPlan, "calculate", calculate)
     assert api.request("POST", "/preview", json=api.body).status_code == 200
-    assert called == [threading.get_ident()]
+    threads = dict(called)
+    assert threads["prepare"] == threads["heartbeat"] == threading.get_ident()
+    assert threads["calculate"] != threading.get_ident()
     monkeypatch.setattr(service, "_require_game", lambda: SimpleNamespace())
     with pytest.raises(MovementCommandError, match="campaign changed"):
         service.ground_movements()
+
+
+@pytest.mark.parametrize(
+    "change, status", [("turn", 409), ("campaign", 409), ("owner", 400)]
+)
+def test_preview_rechecks_campaign_after_background_calculation(
+    stock: Any, api: Any, monkeypatch: pytest.MonkeyPatch, change: str, status: int
+) -> None:
+    from game.groundmovement.planning import ArmorMovementPlan
+
+    changed = threading.Event()
+    original_prepare = groundmovement.prepare_armor_preview
+    original_calculate = ArmorMovementPlan.calculate
+
+    def mutate() -> None:
+        if change == "turn":
+            stock.game.turn += 1
+        elif change == "campaign":
+            api.model.game = SimpleNamespace()
+        else:
+            stock.source.control_point._coalition.player = Player.BLUE
+        changed.set()
+
+    def prepare(*args: Any) -> ArmorMovementPlan:
+        result = original_prepare(*args)
+        QTimer.singleShot(0, mutate)
+        return result
+
+    def calculate(plan: ArmorMovementPlan) -> Any:
+        assert changed.wait(timeout=2)
+        return original_calculate(plan)
+
+    monkeypatch.setattr(groundmovement, "prepare_armor_preview", prepare)
+    monkeypatch.setattr(ArmorMovementPlan, "calculate", calculate)
+    response = api.request("POST", "/preview", json=api.body)
+    assert response.status_code == status, response.text
+    assert not api.events and not stock.game.ground_movements.orders
 
 
 def test_mcp_tools_use_same_contract_and_service(stock: Any, api: Any) -> None:
