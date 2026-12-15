@@ -125,6 +125,7 @@ const RangeCircles = (props: RangeCirclesProps) => {
       selectHighlightEmitters(state) &&
       selectHoveredEmitter(state) === props.emitterId,
   );
+  const strokeWeight = highlighted ? baseWeight + 2 : baseWeight;
   // Only mark the emitter with a blob when the hover came from a ring (to help
   // locate the emitter, associating ring <-> emitter). When the emitter icon
   // itself is hovered we don't blob it, since we're already pointing at it. The
@@ -156,6 +157,20 @@ const RangeCircles = (props: RangeCirclesProps) => {
     <>
       {radii.map((radius, idx) => (
         <Fragment key={idx}>
+          {!props.detection && (
+            <Circle
+              center={props.position}
+              radius={radius}
+              pathOptions={{
+                color: "#000000",
+                // Leave a 0.75 px black edge on each side of the color.
+                weight: strokeWeight + 1.5,
+                fill: false,
+                dashArray: passive.includes(radius) ? "10 12" : undefined,
+              }}
+              interactive={false}
+            />
+          )}
           <Circle
             center={props.position}
             radius={radius}
@@ -165,7 +180,7 @@ const RangeCircles = (props: RangeCirclesProps) => {
             // the highlight toggles.
             pathOptions={{
               color: highlighted ? HIGHLIGHT_COLOR : color,
-              weight: highlighted ? baseWeight + 2 : baseWeight,
+              weight: strokeWeight,
               fill: false,
               dashArray:
                 !props.detection && passive.includes(radius)

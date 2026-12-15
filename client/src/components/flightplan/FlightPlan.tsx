@@ -114,7 +114,7 @@ function FlightPlanPath(props: PathProps) {
       positions={points}
       pathOptions={{
         color: hovered ? SELECTED_PATH : color,
-        weight: 3,
+        weight: 2.5,
         interactive: false,
       }}
       ref={polylineRef}
