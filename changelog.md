@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Squadrons]** Show the required parking category when a relocation destination lacks compatible slots.
 * **[IADS]** Name destroyed, unpowered or relocating nodes that block a site's radio path to command in map tooltips and network details.
 * **[Map]** Distinguish flight plans from SAM ranges with lighter coalition colors and thin, black-edged threat rings.
 * **[Ground Movement]** Keep destinations, formations and turn stops clear of runways, including existing base-delivery orders.
