@@ -731,14 +731,15 @@ class SquadronDestinationComboBox(QComboBox):
                 room == 0 and (relocating_aircraft > 0 or squadron.owned_aircraft == 0)
             ):
                 diff = relocating_aircraft - room
+                requirement = self.parking_requirement(destination)
                 text = (
                     f"Transfer to {destination} not possible "
-                    f"({diff} additional slots required)"
+                    f"({diff} additional slots for {requirement} required)"
                 )
                 if squadron.owned_aircraft == 0 and room == 0:
                     text = (
                         f"Transfer to {destination} not possible "
-                        f"(no fitting slots found)"
+                        f"(no fitting slots for {requirement} found)"
                     )
                 self.setItemText(idx, text)
                 self.model().item(idx).setEnabled(False)
@@ -762,6 +763,18 @@ class SquadronDestinationComboBox(QComboBox):
 
         if selected_index is not None:
             self.setCurrentIndex(selected_index)
+
+    def parking_requirement(self, destination: ControlPoint) -> str:
+        aircraft = self.squadron.aircraft
+        if aircraft.helicopter:
+            return "helicopters"
+        if aircraft.lha_capable:
+            return "STOVL aircraft"
+        if destination.dcs_airport is not None:
+            if aircraft.dcs_unit_type.large_parking_slot:
+                return "large fixed-wing aircraft"
+            return "small fixed-wing aircraft"
+        return "fixed-wing aircraft"
 
     def iter_destinations(self) -> Iterator[ControlPoint]:
         size = self.squadron.expected_size_next_turn

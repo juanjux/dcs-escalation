@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Squadrons]** Show the required parking category when a relocation destination lacks compatible slots.
 * **[Map]** Distinguish flight plans from SAM ranges with lighter coalition colors and thin, black-edged threat rings.
 * **[Ground Movement]** Keep destinations, formations and turn stops clear of runways, including existing base-delivery orders.
 * **[Mission Generation]** Preserve guided DEAD component assignments with stock and mod support pods.
