@@ -183,6 +183,107 @@ def test_no_command_center_means_autonomous_not_implicitly_networked() -> None:
     assert state(network, ewr) is IadsState.AUTONOMOUS
 
 
+@pytest.mark.parametrize("side", [Player.BLUE, Player.RED])
+@pytest.mark.parametrize("role", [IadsRole.SAM, IadsRole.SAM_AS_EWR, IadsRole.EWR])
+def test_comms_reason_names_remote_destroyed_relay(
+    side: Player, role: IadsRole
+) -> None:
+    network, (_, relay_a, _, sam, _, _) = chain(side)
+    sam.groups[0].iads_role = role
+    relay_a.groups[0].units[0].alive = False
+    network.update_tgo(relay_a, GameUpdateEvents())
+    status = network.state_map.status_for(sam)
+    assert status is not None
+    assert status.state is IadsState.AUTONOMOUS
+    assert "Radio path to COMMAND blocked at RELAY A (destroyed)." in status.reason
+    assert "RELAY B (destroyed)" not in status.reason
+    picture = describe(sam, network)
+    for caption in ("COMMS", "COMMAND"):
+        link = next(link for link in picture.links if link.caption == caption)
+        assert "RELAY A (destroyed)" in link.note
+    relay_a.groups[0].units[0].alive = True
+    network.update_tgo(relay_a, GameUpdateEvents())
+    restored = network.state_map.status_for(sam)
+    assert restored is not None and restored.state is IadsState.NETWORKED
+    assert "blocked at" not in restored.reason
+
+
+def test_comms_reason_names_the_unpowered_relay() -> None:
+    network, (command, relay_a, relay_b, sam, ewr, _) = chain()
+    plant = site("RELAY POWER", IadsRole.POWER_SOURCE, -40_000)
+    command_power = site("COMMAND POWER", IadsRole.POWER_SOURCE, -50_000)
+    sam_power = site("SAM POWER", IadsRole.POWER_SOURCE, 90_000)
+    network.initialize_network(
+        iter([command, relay_a, relay_b, sam, ewr, plant, command_power, sam_power])
+    )
+    plant.groups[0].units[0].alive = False
+    network.update_tgo(plant, GameUpdateEvents())
+    status = network.state_map.status_for(sam)
+    assert status is not None
+    assert "RELAY A (no power)" in status.reason
+    assert "RELAY A (destroyed)" not in status.reason
+
+
+def test_comms_reason_names_hypothetical_losses_without_changing_the_network() -> None:
+    network, (_, relay_a, _, sam, _, _) = chain()
+    simulated = IadsStateMap(network, destroyed=[relay_a])
+    status = simulated.status_for(sam)
+    assert status is not None and "RELAY A (destroyed)" in status.reason
+    assert state(network, sam) is IadsState.NETWORKED
+    assert relay_a.groups[0].units[0].alive
+
+
+def test_comms_reason_names_a_relocating_relay_on_the_saved_path() -> None:
+    network, (_, relay_a, _, sam, _, _) = chain()
+    relay_a.in_transit = True
+    network.invalidate_state_map()
+    status = network.state_map.status_for(sam)
+    assert status is not None
+    assert "RELAY A (relocating)" in status.reason
+
+
+def test_comms_reason_names_all_failures_on_the_selected_path() -> None:
+    network, (command, relay_a, relay_b, sam, _, _) = chain()
+    for obj in (command, relay_a, relay_b):
+        obj.groups[0].units[0].alive = False
+    network.invalidate_state_map()
+    status = network.state_map.status_for(sam)
+    assert status is not None
+    assert (
+        "RELAY B (destroyed), RELAY A (destroyed), COMMAND (destroyed)" in status.reason
+    )
+
+
+def test_comms_reason_does_not_blame_destroyed_nodes_without_an_in_range_path() -> None:
+    settings = Settings()
+    settings.set_plugin_option("skynetiads.commsRangeNm", 15)
+    sam = site("SAM", x=100_000, settings=settings)
+    tower = site("LOCAL TOWER", IadsRole.CONNECTION_NODE, 100_001, settings=settings)
+    command = site("DISTANT COMMAND", IadsRole.COMMAND_CENTER, settings=settings)
+    power = site("POWER", IadsRole.POWER_SOURCE, 50_000, settings=settings)
+    network = IadsNetwork(True)
+    network.initialize_network(iter([sam, tower, command, power]))
+    status = network.state_map.status_for(sam)
+    assert status is not None
+    assert "No in-range radio path to a friendly command centre." in status.reason
+    assert "blocked at" not in status.reason
+
+
+def test_comms_reason_uses_one_repair_path_among_failed_alternatives() -> None:
+    network, objects = chain()
+    backup = site("BACKUP", IadsRole.CONNECTION_NODE, 20_001)
+    network.initialize_network(iter([*objects, backup]))
+    objects[1].groups[0].units[0].alive = False
+    network.update_tgo(objects[1], GameUpdateEvents())
+    assert state(network, objects[3]) is IadsState.NETWORKED
+    backup.groups[0].units[0].alive = False
+    network.update_tgo(backup, GameUpdateEvents())
+    status = network.state_map.status_for(objects[3])
+    assert status is not None
+    assert "blocked at BACKUP (destroyed)." in status.reason
+    assert "RELAY A (destroyed)" not in status.reason
+
+
 def test_map_api_explanation_and_hypothetical_losses_use_the_same_path() -> None:
     network, (_, relay_a, _, sam, _, _) = chain()
     before = describe(sam, network)
