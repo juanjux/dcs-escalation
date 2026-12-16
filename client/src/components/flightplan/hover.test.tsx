@@ -29,7 +29,7 @@ jest.mock("react-leaflet", () => ({
   useMapEvent: () => undefined,
 }));
 
-const BLUE = "#0084ff";
+const BLUE = "#65c6ff";
 
 function waypoint(over: object = {}) {
   return {

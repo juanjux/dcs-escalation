@@ -13,8 +13,8 @@ import { LineUtil, Polyline as LPolyline, LeafletMouseEvent } from "leaflet";
 import { ReactElement, useEffect, useRef, useState } from "react";
 import { Polyline, Tooltip, useMap } from "react-leaflet";
 
-const BLUE_PATH = "#0084ff";
-const RED_PATH = "#c85050";
+const BLUE_PATH = "#65c6ff";
+const RED_PATH = "#ff9292";
 const SELECTED_PATH = "#ffff00";
 
 interface FlightPlanProps {
@@ -114,6 +114,7 @@ function FlightPlanPath(props: PathProps) {
       positions={points}
       pathOptions={{
         color: hovered ? SELECTED_PATH : color,
+        weight: 2.5,
         interactive: false,
       }}
       ref={polylineRef}
