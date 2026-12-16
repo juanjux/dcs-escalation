@@ -274,7 +274,11 @@ export function IadsStateLine(props: { tgo: TgoModel }) {
   return (
     <div style={{ marginTop: "0.4em", opacity: 0.85 }}>
       <b>{label}</b>
-      {props.tgo.iads_reason ? <div>{props.tgo.iads_reason}</div> : null}
+      {props.tgo.iads_reason ? (
+        <div style={{ maxWidth: "36em", whiteSpace: "normal" }}>
+          {props.tgo.iads_reason}
+        </div>
+      ) : null}
     </div>
   );
 }
