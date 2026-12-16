@@ -486,7 +486,7 @@ def _comms_link(
         caption="COMMS",
         title=names,
         note=(
-            "No operational relay path to command through these towers."
+            connectivity.disconnection_reason(node)
             if connectivity is not None
             else "destroyed: nothing reaches this site from the network"
         ),
@@ -524,7 +524,7 @@ def _command_link(
             note=(
                 "Connected by an operational radio path."
                 if centres
-                else "No powered relay chain reaches a friendly command centre."
+                else connectivity.disconnection_reason(node)
             ),
             chip="DIRECTING" if centres else "CUT OFF",
             tone=LinkTone.GOOD if centres else LinkTone.WARN,

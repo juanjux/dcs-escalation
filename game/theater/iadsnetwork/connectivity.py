@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import heapq
+import itertools
 from typing import Collection, TYPE_CHECKING
 from uuid import UUID, NAMESPACE_OID, uuid5
 
@@ -235,6 +237,72 @@ class IadsConnectivity:
             ]
             return not centres or bool(self.roots(node))
         return bool(self.roots(node))
+
+    def disconnection_reason(self, node: IadsNetworkNode) -> str:
+        """Explain a possible command path using the fewest unavailable radios."""
+        if self.connected(node):
+            return ""
+        sequence = itertools.count()
+        pending: list[
+            tuple[int, int, int, IadsNetworkNode, tuple[IadsNetworkNode, ...]]
+        ] = [(0, 0, next(sequence), node, (node,))]
+        visited: set[int] = set()
+        while pending:
+            failures, hops, _, current, path = heapq.heappop(pending)
+            if id(current) in visited:
+                continue
+            visited.add(id(current))
+            if current.group.iads_role is IadsRole.COMMAND_CENTER:
+                blocked = []
+                for other in path:
+                    if self.available(other):
+                        continue
+                    obj = other.group.ground_object
+                    if getattr(obj, "in_transit", False) and other.group.alive_units:
+                        why = "relocating"
+                    elif not self.live[id(other)]:
+                        why = "destroyed"
+                    else:
+                        why = "no power"
+                    blocked.append(f"{obj.name} ({why})")
+                return (
+                    f"Radio path to {current.group.ground_object.name} blocked at "
+                    + ", ".join(blocked)
+                    + "."
+                )
+            for other in self._possible_radio_neighbors(current):
+                heapq.heappush(
+                    pending,
+                    (
+                        failures + int(not self.available(other)),
+                        hops + 1,
+                        next(sequence),
+                        other,
+                        (*path, other),
+                    ),
+                )
+        return "No in-range radio path to a friendly command centre."
+
+    def _possible_radio_neighbors(self, node: IadsNetworkNode) -> list[IadsNetworkNode]:
+        if self.independent(node):
+            candidates = [
+                n for n in self.nodes if n.group.iads_role is IadsRole.COMMAND_CENTER
+            ]
+        else:
+            groups = (
+                [group for group, _distance in node.radio_candidates or []]
+                if self.managed(node)
+                else list(node.connections.values())
+            )
+            candidates = [
+                self.by_object[group.ground_object]
+                for group in groups
+                if group.iads_role in RADIO_ROLES
+                and group.ground_object in self.by_object
+            ]
+        return sorted(
+            (n for n in candidates if self.same_side(node, n)), key=self.topology_key
+        )
 
     def can_exchange(self, left: IadsNetworkNode, right: IadsNetworkNode) -> bool:
         if any(

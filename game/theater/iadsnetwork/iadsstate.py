@@ -339,6 +339,11 @@ class IadsStateMap:
             if own_generator is not None
             else ""
         )
+        comms_note = (
+            " " + self.connectivity.disconnection_reason(node)
+            if not connected and self.connectivity is not None
+            else ""
+        )
 
         if jams_gps:
             # A GPS jammer sits in an early-warning slot but is not a radar: nobody
@@ -360,7 +365,7 @@ class IadsStateMap:
                 # been told there is no command centre standing.
                 return IadsStatus(
                     IadsState.AUTONOMOUS,
-                    "Comms cut: it directs nobody." + mains_note,
+                    "Comms cut: it directs nobody." + comms_note + mains_note,
                     blind,
                 )
             return IadsStatus(
@@ -372,6 +377,7 @@ class IadsStateMap:
                 return IadsStatus(
                     IadsState.AUTONOMOUS,
                     "Comms cut: it still sees, but what it sees reaches nobody."
+                    + comms_note
                     + mains_note,
                     blind,
                 )
@@ -381,7 +387,7 @@ class IadsStateMap:
 
         # A SAM, or a SAM standing in for an early-warning radar.
         if not connected:
-            reason = "Comms cut: nothing reaches it from the network."
+            reason = "Comms cut: nothing reaches it from the network." + comms_note
         elif not has_command:
             reason = "No command centre left standing to direct it."
         else:
