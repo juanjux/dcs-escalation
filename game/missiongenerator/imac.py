@@ -30,6 +30,7 @@ DEFAULTS: dict[str, float | bool] = {
     "debug": False,
     "debugOpfor": False,
     "debugAvailability": False,
+    "debugInterceptRange": False,
     "debugOrbit": False,
     "debugSamAvoid": False,
     "debugEvade": False,

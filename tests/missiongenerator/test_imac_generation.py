@@ -538,7 +538,14 @@ def test_standalone_command_centre_does_not_require_advanced_iads_or_skynet() ->
 
 
 @pytest.mark.parametrize(
-    "key", ["debugAvailability", "debugOrbit", "debugSamAvoid", "debugEvade"]
+    "key",
+    [
+        "debugAvailability",
+        "debugInterceptRange",
+        "debugOrbit",
+        "debugSamAvoid",
+        "debugEvade",
+    ],
 )
 def test_debug_category_defaults_and_ui_dependency(key: str) -> None:
     settings = Settings(imac_enabled=True)

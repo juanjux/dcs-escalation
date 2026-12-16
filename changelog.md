@@ -17,7 +17,7 @@
 * **[High Command]** Squadron tickets grant six aircraft or two bombers for one to three turns by request priority.
 * **[Realistic CAS]** JTACs complete a search lap before marking targets.
 * **[DTC]** Include modded threats and friendly CAP and AEW&C stations on the F-16 HSD.
-* **[IMAC]** Make routine debug messages opt-in by category.
+* **[IMAC]** Make routine debug messages, including out-of-range intercept rejections, opt-in by category.
 * **[Pilots]** Add an opt-in setting to show pilot names in the Latin alphabet in Escalation and DCS.
 * **[Plugins]** Remove Moose Soundhandler and its sound files.
 * **[Mission Generator]** Integrate GPS Jamming, Mission Log, Ground Movement and IMAC. Remove Carsten’s Arty Spotter.
