@@ -757,6 +757,49 @@ def test_opfor_debug_does_not_mirror_normal_order_reports() -> None:
     """)
 
 
+@pytest.mark.parametrize("enabled", [None, False, True])
+@pytest.mark.parametrize("side", [1, 2])
+def test_intercept_range_filter_keeps_logs_and_other_rejections(
+    enabled: bool | None, side: int
+) -> None:
+    lua = runtime()
+    options = lua.globals().cfg.options
+    options.debug, options.debugOpfor, options.debugInterceptRange = True, True, enabled
+    capture_debug_io(lua)
+    lua.globals().side = side
+    lua.execute("""
+        testIO.debug(side,'RANGE','intercept rejected','contact outside intercept range')
+        testIO.debug(side,'LEASH','intercept rejected','contact beyond patrol leash')
+    """)
+    log = lua.eval("table.concat(logs,';')")
+    assert "contact outside intercept range" in log
+    assert "contact beyond patrol leash" in log
+    messages = [message["text"] for _, message in lua.globals().messages.items()]
+    recipients = 2 if side == 1 else 1
+    assert sum("contact outside intercept range" in text for text in messages) == (
+        recipients if enabled else 0
+    )
+    assert sum("contact beyond patrol leash" in text for text in messages) == recipients
+
+
+def test_hidden_intercept_range_messages_do_not_spend_screen_budget() -> None:
+    lua = runtime()
+    lua.execute("cfg.options.debug=true;cfg.options.debugOpfor=true")
+    capture_debug_io(lua)
+    lua.execute("""
+        for i=1,8 do
+          testIO.debug(1,'RANGE '..i,'intercept rejected','contact outside intercept range')
+        end
+        for i=1,4 do testIO.debug(1,'ORDER '..i,'order','intercept assigned') end
+        local red,blue=0,0
+        for _,message in ipairs(messages)do
+          assert(message.text:find('intercept assigned',1,true))
+          if message.side==1 then red=red+1 else blue=blue+1 end
+        end
+        assert(red==4 and blue==4)
+    """)
+
+
 @pytest.mark.parametrize(
     "change,reason",
     [

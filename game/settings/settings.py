@@ -162,6 +162,7 @@ IMAC_OPTIONS = {
     "debug": "imac_debug",
     "debugOpfor": "imac_debug_opfor",
     "debugAvailability": "imac_debug_availability",
+    "debugInterceptRange": "imac_debug_intercept_range",
     "debugOrbit": "imac_debug_orbit",
     "debugSamAvoid": "imac_debug_sam_avoid",
     "debugEvade": "imac_debug_evade",
@@ -3518,6 +3519,16 @@ class Settings:
         section=IMAC_SECTION,
         default=False,
         tooltip="Include status updates for holds and other active orders.",
+        subsection="Debug",
+        enabled_when=lambda settings: settings.imac_debug,
+    )
+
+    imac_debug_intercept_range: bool = boolean_option(
+        "Show out-of-range intercept rejections",
+        page=MISSION_GENERATOR_PAGE,
+        section=IMAC_SECTION,
+        default=False,
+        tooltip='Show "intercept rejected - contact outside intercept range" on screen, including mirrored OPFOR debug messages. These decisions remain in dcs.log when hidden.',
         subsection="Debug",
         enabled_when=lambda settings: settings.imac_debug,
     )
