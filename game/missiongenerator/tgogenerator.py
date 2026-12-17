@@ -853,6 +853,7 @@ class GenericCarrierGenerator(GroundObjectGenerator):
                     CarrierInfo(
                         group_name=ship_group.name,
                         unit_name=ship_group.units[0].name,
+                        control_point_id=self.control_point.id,
                         callsign=tacan_callsign,
                         freq=atc,
                         tacan=tacan,

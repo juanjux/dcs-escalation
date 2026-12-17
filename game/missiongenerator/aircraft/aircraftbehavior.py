@@ -47,6 +47,7 @@ from game.ato.flightplans.shiprecoverytanker import RecoveryTankerFlightPlan
 from game.ato.flightplans.theaterrefueling import TheaterRefuelingFlightPlan
 from game.missiongenerator.missiondata import MissionData
 from game.squadrons import morale as morale_rules
+from game.theater import NavalControlPoint
 from game.utils import nautical_miles, knots, feet
 
 
@@ -496,15 +497,15 @@ class AircraftBehavior:
             )
 
     def _get_carrier_group(self, package: Package) -> ShipGroup:
-        name = package.target.name
-        carrier_position = package.target.position
+        target = package.target
+        if not isinstance(target, NavalControlPoint):
+            raise RuntimeError(
+                f"Recovery tanker requires a naval base, got {target.name}"
+            )
         for carrier in self.mission_data.carriers:
-            if carrier.ship_group.position == carrier_position:
+            if carrier.control_point_id == target.id:
                 return carrier.ship_group
-        raise RuntimeError(
-            f"Could not find a carrier in the mission matching {name} at "
-            f"({carrier_position.x}, {carrier_position.y})"
-        )
+        raise RuntimeError(f"Could not find a carrier in the mission for {target.name}")
 
     # Escorts spawn at ReturnFire and escalate to OpenFire at the JOIN waypoint
     # (JoinPointBuilder). OpenFire means "engage ONLY targets specified in its
