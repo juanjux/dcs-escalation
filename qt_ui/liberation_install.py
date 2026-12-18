@@ -7,6 +7,7 @@ from shutil import copyfile
 import dcs
 
 from game import persistency
+from game.data.alic import AlicCodes
 
 global __dcs_saved_game_directory
 global __dcs_installation_directory
@@ -100,6 +101,7 @@ def init():
     persistency.setup(
         __dcs_saved_game_directory, __prefer_liberation_payloads, __server_port
     )
+    AlicCodes.set_installation(__dcs_installation_directory)
     return is_first_start
 
 
@@ -121,6 +123,7 @@ def setup(
     __setup_preferences_on_every_start = setup_preferences_on_every_start
     __server_port = port
     persistency.setup(saved_game_dir, prefer_liberation_payloads, port)
+    AlicCodes.set_installation(install_dir)
 
 
 def setup_last_save_file(last_save_file):
