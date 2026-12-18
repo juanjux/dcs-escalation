@@ -648,7 +648,7 @@ def test_package_with_only_its_own_sweep_has_no_prerequisite_choices(
     assert not package.prerequisite_flights
 
 
-def test_package_prerequisite_menu_selects_the_exact_flight(
+def test_prerequisite_menu_groups_flights_and_keeps_distinct_packages(
     package_dialog: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from uuid import uuid4
@@ -684,11 +684,29 @@ def test_package_prerequisite_menu_selects_the_exact_flight(
         )
         source.flights.append(candidate)
         package._db.add(candidate.id, candidate)
-    dlg.game_model.ato_model.ato.packages = [source, package]
+    same_target = Package(target, package._db)
+    same_target.time_over_target = source.time_over_target
+    same_target.flights.append(
+        SimpleNamespace(  # type: ignore[arg-type]
+            package=same_target,
+            id=uuid4(),
+            flight_type=FlightType.DEAD,
+        )
+    )
+    dlg.game_model.ato_model.ato.packages = [source, same_target, package]
 
     class TestMenu(QMenu):
         def exec(self, *args: Any) -> Any:
-            return self.actions()[-1]
+            first, second = self.actions()
+            assert first.text() == "#1 Example · DEAD · TOT 12:00"
+            assert second.text() == "#2 Example · DEAD · TOT 12:00"
+            assert second.menu() is None
+            flight_menu = first.menu()
+            assert isinstance(flight_menu, QMenu)
+            first_flight, second_flight = flight_menu.actions()
+            assert first_flight.text() == "Example · #1 DEAD · Demo"
+            assert second_flight.text() == "Example · #2 DEAD · Demo"
+            return second_flight
 
     monkeypatch.setattr("qt_ui.windows.mission.QPackageDialog.QMenu", TestMenu)
     dlg.add_prerequisite.click()
