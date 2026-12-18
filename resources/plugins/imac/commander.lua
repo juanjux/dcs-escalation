@@ -546,7 +546,8 @@ do
           local distance=G.distance(p.point,t.point)
           local closing=distance<15*NM or G.closing(p.point,p.velocity,t.point,t.velocity)>20
           local attacker=t.kind=='bomber' or t.kind=='attack' or t.kind=='transport' or t.kind=='missile'
-          local defend=(vulnerable and closing) or (avoidingSAM and t.kind=='fighter')
+          -- A UAV can remain near the supported flight without closing on it.
+          local defend=(vulnerable and closing) or (avoidingSAM and t.kind=='fighter') or t.kind=='uav'
           if (defend and distance<opt.defendRangeNm*NM) or
             (attacker and closing and distance<opt.interceptRangeNm*NM) then
             local score=(vulnerable and 1000000 or 0)+(attacker and 200000 or 0)-distance

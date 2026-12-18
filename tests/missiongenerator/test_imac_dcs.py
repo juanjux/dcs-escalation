@@ -177,6 +177,44 @@ def test_native_detection_uses_last_observed_position_not_live_enemy_position() 
     assert lua.eval("#groups.CAP.rtbs") == 0
 
 
+@pytest.mark.parametrize("has_uav_attribute", [True, False])
+@pytest.mark.parametrize("distance", [18000, 40000])
+def test_identified_uav_is_an_intercept_contact_without_triggering_evasion(
+    has_uav_attribute: bool, distance: int
+) -> None:
+    lua = runtime()
+    lua.globals().hasUavAttribute = has_uav_attribute
+    lua.globals().distance = distance
+    lua.globals().strikeMeta = lua.table_from(
+        metadata("STRIKE", "strike"), recursive=True
+    )
+    lua.globals().casMeta = lua.table_from(metadata("CAS", "combat"), recursive=True)
+    lua.execute("""
+        cfg.flights[3]=strikeMeta
+        cfg.flights[4]=casMeta
+        add('STRIKE',2,0,true,{Bombers=true})
+        add('CAS',2,0,true,{Battleplanes=true})
+        drone=add('DRONE',1,distance,true)
+        function drone:getDesc()
+          return {category=Unit.Category.AIRPLANE,
+            typeName=hasUavAttribute and 'Generic UAS' or 'WingLoong-I',
+            attributes=hasUavAttribute and {UAVs=true} or {}}
+        end
+        function drone:getAmmo()error('hostile stores are not observable')end
+        drone.observedVelocity={x=0,y=0,z=0}
+        drone.poison=true
+        awacs.detections={drone}
+    """)
+    start(lua)
+    lua.execute("tick(5)")
+    assert lua.eval("#groups.STRIKE.pushes") == 0
+    assert lua.eval("#groups.CAS.pushes") == 0
+    assert lua.eval("#groups.CAP.pushes") == 1
+    assert lua.eval("groups.CAP.pushes[1].params.task.id") == "AttackGroup"
+    assert lua.eval("groups.CAP.pushes[1].params.task.params.groupId") == "DRONE"
+    assert lua.eval("drone.positionReads") == 0
+
+
 @pytest.mark.parametrize("recovery_blocked", [False, True])
 def test_evading_sead_sweep_recovers_when_all_survivors_are_winchester(
     recovery_blocked: bool,
