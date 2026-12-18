@@ -395,17 +395,31 @@ class QPackageDialog(QDialog):
         packages = self.prerequisite_packages()
         menu = QMenu(self)
         choices = {}
-        for candidate in packages:
+        for number, candidate in enumerate(packages, 1):
             if candidate is package:
                 continue
-            for flight in candidate.flights:
-                if (
-                    flight.flight_type in prerequisites.ELIGIBLE
-                    and flight.id not in package.prerequisite_flights
-                ):
-                    choices[menu.addAction(prerequisites.dependency_label(flight))] = (
-                        flight
-                    )
+            flights = [
+                flight
+                for flight in candidate.flights
+                if flight.flight_type in prerequisites.ELIGIBLE
+                and flight.id not in package.prerequisite_flights
+            ]
+            if not flights:
+                continue
+            tasks = " / ".join(
+                dict.fromkeys(str(flight.flight_type) for flight in flights)
+            )
+            tot = candidate.time_over_target
+            time = "—" if tot == datetime.min else f"{tot:%H:%M}"
+            label = f"#{number} {prerequisites.package_name(candidate)} · {tasks} · TOT {time}"
+            if len(flights) == 1:
+                choices[menu.addAction(label)] = flights[0]
+                continue
+            flight_menu = menu.addMenu(label)
+            for flight in flights:
+                choices[flight_menu.addAction(prerequisites.flight_name(flight))] = (
+                    flight
+                )
         if not choices:
             QMessageBox.information(
                 self,
