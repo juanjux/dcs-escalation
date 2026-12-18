@@ -104,6 +104,48 @@ def test_describe_unit_track_radar_with_alic() -> None:
     assert desc == "TR (108)", f"Expected 'TR (108)', got {desc!r}"
 
 
+def test_kneeboards_use_current_installation_alic_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from game.data.alic import AlicCodes
+    from game.missiongenerator.kneeboard import SeadTaskPage
+    from pydcs_extensions.russianmilitaryassetspack import CH_BukM3_9S36M, CH_PantsirS2
+
+    table_path = tmp_path / "Scripts/Aircrafts/_Common/Cockpit/AN_ALR_HarmIDs.lua"
+    table_path.parent.mkdir(parents=True)
+    monkeypatch.setattr(AlicCodes, "_table_path", None)
+    AlicCodes.set_installation(str(tmp_path))
+
+    stock = _make_unit(AirDefence.CHAP_PantsirS1)
+    modified = _make_unit(CH_PantsirS2)
+    tracking_radar = _make_unit(CH_BukM3_9S36M)
+    page = _make_page()
+    assert SeadTaskPage.alic_for(stock) == "134"
+    assert SeadTaskPage.alic_for(modified) == ""
+
+    table_path.write_text(
+        'dofile("another_script.lua")\n'
+        "symbolID = { {201, Native_Symbol} }\n"
+        "symbols_stringsID = {\n"
+        '    {501, "CH_PantsirS2"},\n'
+        '    {517, "CH_BukM3_9S36M", "another_mod_id"},\n'
+        '    {601, "CHAP_PantsirS1"},\n'
+        "}",
+        encoding="utf-8-sig",
+    )
+    assert SeadTaskPage.alic_for(stock) == "601"
+    assert SeadTaskPage.alic_for(modified) == "501"
+    assert page._describe_unit(tracking_radar) == "TR (517)"
+    assert (
+        SeadTaskPage.alic_for(_make_unit(SimpleNamespace(id="another_mod_id"))) == "517"
+    )
+
+    table_path.write_text("symbols_stringsID = {", encoding="utf-8")
+    assert SeadTaskPage.alic_for(stock) == "134"
+    assert SeadTaskPage.alic_for(modified) == ""
+    assert page._describe_unit(tracking_radar) == "TR"
+
+
 def test_describe_unit_launcher_with_alic() -> None:
     """A LAUNCHER_TRACKER_PAIRS unit returns 'LN' (or 'LN (<alic>)' if a code exists)."""
     from game.data.alic import AlicCodes
