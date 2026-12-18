@@ -20,20 +20,32 @@ ELIGIBLE = OBJECTIVE_FLIGHTS | {FlightType.SWEEP}
 
 
 def objective_units(target: object) -> list[TheaterUnit]:
-    from game.data.units import TRACKING_RADAR_CLASSES
+    from game.data.radar_db import SELF_CONTAINED_AIR_DEFENCES, UNITS_WITH_RADAR
+    from game.data.units import TRACKING_RADAR_CLASSES, UnitClass
     from game.theater import TheaterGroundObject
 
     if not isinstance(target, TheaterGroundObject):
         return []
     tagged = []
+    integrated = []
     for unit in target.units:
         try:
             kind = unit.unit_type
         except (KeyError, StopIteration):
             continue
-        if kind is not None and kind.unit_class in TRACKING_RADAR_CLASSES:
+        if kind is None:
+            continue
+        if kind.unit_class in TRACKING_RADAR_CLASSES:
             tagged.append(unit)
-    return tagged
+        elif (
+            kind.unit_class is UnitClass.SHORAD
+            and kind.dcs_unit_type in SELF_CONTAINED_AIR_DEFENCES
+            and kind.dcs_unit_type in UNITS_WITH_RADAR
+        ):
+            integrated.append(unit)
+    # Standalone radar SHORAD can be an objective in its own right. Sites with
+    # tracking components still use those components for their completion check.
+    return tagged or integrated
 
 
 def outcome_flag(key: UUID) -> str:
