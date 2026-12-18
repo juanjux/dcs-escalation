@@ -178,6 +178,7 @@ def test_a_changed_site_replans_the_enemy_only_when_it_was_a_target() -> None:
     def game(targets: list[Any]) -> Any:
         packages = [SimpleNamespace(target=target) for target in targets]
         return SimpleNamespace(
+            settings=SimpleNamespace(opfor_ai_enabled=False),
             ato_for=lambda player: SimpleNamespace(packages=packages),
             initialize_turn=lambda events, **sides: replanned.append(sides),
         )

@@ -1031,15 +1031,13 @@ class QGroundObjectMenu(QDialog):
 def replan_opfor_if_targeted(
     game: Game, ground_object: TheaterGroundObject, events: GameUpdateEvents
 ) -> None:
-    """Replan the enemy if one of its packages was aimed at the site that changed.
-
-    Only the enemy: the player's own plan is theirs to keep, and buying or selling at a
-    site is no reason to throw it away. Passing the coalitions themselves here, which
-    are always true, replanned both sides and emptied the player's ATO.
-    """
-    if any(
-        package.target == ground_object
-        for package in game.ato_for(player=Player.RED).packages
+    """Replan built-in OPFOR if it was targeting the changed site."""
+    if (
+        any(
+            package.target == ground_object
+            for package in game.ato_for(player=Player.RED).packages
+        )
+        and not game.settings.opfor_ai_enabled
     ):
         game.initialize_turn(events, for_red=True, for_blue=False)
 

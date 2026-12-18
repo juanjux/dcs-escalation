@@ -292,17 +292,30 @@ def test_campaign_change_between_notification_and_timer_is_safe(location: Any) -
     assert state.builds == []
 
 
-def test_repair_still_replans_enemy_packages_targeting_the_site(location: Any) -> None:
+@pytest.mark.parametrize("generallm_enabled", [False, True])
+def test_repair_of_opfor_target_respects_the_planner(
+    location: Any, generallm_enabled: bool
+) -> None:
     state = location
-    state.game.ato_for = lambda **kwargs: SimpleNamespace(
-        packages=[SimpleNamespace(target=state.site)]
+    state.game.settings.opfor_ai_enabled = generallm_enabled
+    target_package = SimpleNamespace(target=state.site)
+    other_package = SimpleNamespace(target=object())
+    packages = [target_package, other_package]
+    state.game.ato_for = lambda **kwargs: SimpleNamespace(packages=packages)
+    state.game.initialize_turn = Mock(
+        side_effect=lambda events, **sides: packages.clear()
     )
-    state.game.initialize_turn = Mock()
     state.window._repair_unit(state.units[0], 2)
     _drain(state.app)
 
-    state.game.initialize_turn.assert_called_once_with(
-        state.events[0], for_red=True, for_blue=False
-    )
+    if generallm_enabled:
+        state.game.initialize_turn.assert_not_called()
+        assert packages == [target_package, other_package]
+    else:
+        state.game.initialize_turn.assert_called_once_with(
+            state.events[0], for_red=True, for_blue=False
+        )
+    assert state.units[0].repair_turns_remaining == 2
+    assert state.site in state.events[0].updated_tgos
     assert state.updates == [state.game]
     assert state.builds == [state.window]
