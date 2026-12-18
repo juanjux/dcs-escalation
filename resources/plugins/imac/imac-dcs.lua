@@ -228,7 +228,8 @@ do
                 local kind=missile and 'missile' or 'unknown'
                 if not missile and knownType==true then
                   local a=attributes
-                  if a.Fighters or a.Interceptors or a['Multirole fighters'] then kind='fighter'
+                  if a.UAVs or desc.typeName=='WingLoong-I' then kind='uav'
+                  elseif a.Fighters or a.Interceptors or a['Multirole fighters'] then kind='fighter'
                   elseif a.Bombers or a['Strategic bombers'] then kind='bomber'
                   elseif a.Battleplanes or a['Attack helicopters'] then kind='attack'
                   elseif a.Transports or a['Transport helicopters'] then kind='transport' end
