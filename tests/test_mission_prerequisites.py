@@ -440,6 +440,38 @@ def test_untargeted_sead_cannot_be_selected() -> None:
     assert b.prerequisite_flights == []
 
 
+def test_integrated_radar_shorad_can_be_a_prerequisite() -> None:
+    from dcs.vehicles import AirDefence
+    from game.dcs.groundunittype import GroundUnitType
+    from game.missiongenerator.flightoutcomes import objective_ids
+
+    source, dependent = packages = [package("Source", 1), package("Follow", 2)]
+    provider = flight(source, FlightType.DEAD)
+    units = source.target.groups[0].units
+    tracker = units.pop()
+    pantsir = SimpleNamespace(
+        id=2,
+        alive=True,
+        unit_type=next(GroundUnitType.for_dcs_type(AirDefence.CHAP_PantsirS1)),
+    )
+    avenger = SimpleNamespace(
+        id=3,
+        alive=True,
+        unit_type=next(GroundUnitType.for_dcs_type(AirDefence.M1097_Avenger)),
+    )
+    units.extend((pantsir, avenger))
+    add(dependent, provider, packages)
+    assert dependent.prerequisite_flights == [provider.id]
+    assert objective_ids(source.target, {2: 102, 3: 103}) == [102]
+    pantsir.alive = False
+    assert objective_ids(source.target, {}) == []
+    units.append(tracker)
+    pantsir.alive = True
+    assert objective_ids(source.target, {1: 101, 2: 102}) == [101]
+    units[:] = [avenger]
+    assert objective_ids(source.target, {3: 103}) is None
+
+
 def test_repair_previews_offsets_and_dependents_across_midnight() -> None:
     from game.ato.prerequisites import TimingConflict
     from game.ato.flightplans.flightplan import FlightPlan
