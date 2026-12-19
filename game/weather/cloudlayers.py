@@ -9,6 +9,7 @@ import re
 
 from dcs import lua
 
+from game.weather.atmosxliveweather import detect_cli
 from game.weather.clouds import Clouds
 
 
@@ -110,3 +111,13 @@ def estimated_layers(clouds: Clouds, install: Path) -> list[CloudLayer]:
         SyntaxError,
     ):
         return []
+
+
+def atmosx_reference_layers(clouds: Clouds) -> list[CloudLayer]:
+    """Use the matching preset shipped with ATMOS-X for reference."""
+    if clouds.preset is None or not clouds.preset.ui_name.endswith(" [ATMOS-X]"):
+        return []
+    cli = detect_cli()
+    if cli is None:
+        return []
+    return estimated_layers(clouds, cli.parent / "Mod")

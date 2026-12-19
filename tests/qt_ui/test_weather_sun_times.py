@@ -2,6 +2,7 @@
 
 import datetime as dt
 import os
+from pathlib import Path
 from types import SimpleNamespace as NS
 from typing import Any, Iterator
 from unittest.mock import MagicMock
@@ -58,10 +59,28 @@ def _conditions(start: dt.datetime) -> Conditions:
     return Conditions(TimeOfDay.Dusk, start, weather)
 
 
+@pytest.mark.parametrize("use_atmosx_reference", [False, True])
 def test_tooltip_shows_each_active_layer_as_estimated_msl_bounds(
-    widget: QWeatherWidget, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+    widget: QWeatherWidget,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    use_atmosx_reference: bool,
 ) -> None:
-    _install(tmp_path, monkeypatch)
+    if use_atmosx_reference:
+        _install(tmp_path / "Mod", monkeypatch)
+        monkeypatch.setattr(
+            "qt_ui.liberation_install.get_dcs_install_directory",
+            lambda: str(tmp_path / "DCS"),
+        )
+        monkeypatch.setattr(
+            "game.weather.cloudlayers.detect_cli", lambda: tmp_path / "atmosx-cli.exe"
+        )
+    else:
+        _install(tmp_path, monkeypatch)
+        monkeypatch.setattr(
+            "game.weather.cloudlayers.detect_cli",
+            lambda: pytest.fail("The DCS preset should take precedence"),
+        )
     conditions = _conditions(dt.datetime(2026, 10, 30, 12))
     conditions.weather.clouds = _clouds()
     widget.conditions = conditions
@@ -72,6 +91,8 @@ def test_tooltip_shows_each_active_layer_as_estimated_msl_bounds(
     assert "4364m / 14317ft" in details
     assert "10450m / 34284ft" in details
     assert "Estimated base" in details
+    assert ("ATMOS-X reference preset" in details) is use_atmosx_reference
+    assert ("Installed DCS preset" in details) is not use_atmosx_reference
 
 
 def test_tooltip_keeps_configured_base_when_layer_data_is_unavailable(
@@ -80,6 +101,7 @@ def test_tooltip_keeps_configured_base_when_layer_data_is_unavailable(
     monkeypatch.setattr(
         "qt_ui.liberation_install.get_dcs_install_directory", lambda: ""
     )
+    monkeypatch.setattr("game.weather.cloudlayers.detect_cli", lambda: None)
     conditions = _conditions(dt.datetime(2026, 10, 30, 12))
     conditions.weather.clouds = _clouds()
     widget.conditions = conditions

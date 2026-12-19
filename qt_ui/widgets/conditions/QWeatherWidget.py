@@ -18,7 +18,7 @@ from game.timeofday import TimeOfDay
 from game.utils import meters, mps
 from game.weather.atmosxliveweather import LiveWeather
 from game.weather.conditions import Conditions
-from game.weather.cloudlayers import estimated_layers
+from game.weather.cloudlayers import atmosx_reference_layers, estimated_layers
 from qt_ui import uiconstants as CONST
 from qt_ui import liberation_install
 
@@ -274,6 +274,10 @@ class QWeatherWidget(QGroupBox):
             except NameError:
                 install = ""
             layers = estimated_layers(clouds, Path(install)) if install else []
+            layer_source = "Installed DCS preset. Local cloud edges vary."
+            if not layers:
+                layers = atmosx_reference_layers(clouds)
+                layer_source = "ATMOS-X reference preset. Layer data unavailable in the DCS installation."
             if len(layers) > 1:
                 for index, layer in enumerate(layers, 1):
                     rows.append(
@@ -285,7 +289,7 @@ class QWeatherWidget(QGroupBox):
                 rows.append(
                     (
                         "Layer heights",
-                        "Estimated base &mdash; top from installed preset; local cloud edges vary.",
+                        f"Estimated base &mdash; top. {layer_source}",
                     )
                 )
             if clouds.thickness:
