@@ -147,6 +147,13 @@ class Radio:
         """Returns an iterator over the usable frequencies of this radio."""
         return itertools.chain.from_iterable(rng.range() for rng in self.ranges)
 
+    def supports_band(self, frequency: RadioFrequency) -> bool:
+        return any(
+            band.minimum.hertz <= frequency.hertz < band.maximum.hertz
+            and frequency.modulation == band.modulation
+            for band in self.ranges
+        )
+
     @property
     def last_channel(self) -> RadioFrequency:
         return self.ranges[-1].last_channel

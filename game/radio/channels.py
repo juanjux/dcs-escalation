@@ -6,7 +6,7 @@ from typing import Any, Optional, TYPE_CHECKING
 if TYPE_CHECKING:
     from game.missiongenerator.aircraft.flightdata import FlightData
     from game.missiongenerator.missiondata import MissionData
-    from game.radio.radios import RadioFrequency
+    from game.radio.radios import Radio, RadioFrequency
 
 
 class RadioChannelAllocator:
@@ -44,6 +44,9 @@ class CommonRadioChannelAllocator(RadioChannelAllocator):
     #: index of the panel_radio field of the pydcs.dcs.planes object.
     intra_flight_radio_index: Optional[int]
 
+    # Opt in where the named radios match the physical preset banks.
+    filter_by_band: bool = False
+
     def assign_channels_for_flight(
         self, flight: FlightData, mission_data: MissionData
     ) -> None:
@@ -67,19 +70,28 @@ class CommonRadioChannelAllocator(RadioChannelAllocator):
         # channels simultaneously), start assigning inter-flight channels at 2.
         radio_id = self.inter_flight_radio_index
         first_channel = 2 if self.intra_flight_radio_index == radio_id else 1
-        self._assign_sequential(flight, radio_id, first_channel, frequencies)
+        aircraft = flight.aircraft_type
+        inter_flight_radio = (
+            aircraft.inter_flight_radio if self.filter_by_band else None
+        )
+        self._assign_sequential(
+            flight, radio_id, first_channel, frequencies, inter_flight_radio
+        )
 
-        # Mirror the same presets onto the second radio (COMM2) when the
-        # aircraft has a distinct one, so a pilot can monitor two nets at once
-        # (e.g. the package on COMM1 and AWACS on COMM2). Channel 1 there holds
-        # the intra-flight frequency (which DCS also clobbers), so start at 2.
+        # A separate second radio lets a pilot monitor two nets at once.
+        # Its first channel already holds the intra-flight frequency.
         comm2_id = self.intra_flight_radio_index
         if (
             comm2_id is not None
             and comm2_id != radio_id
             and flight.num_radio_channels(comm2_id) > 1
         ):
-            self._assign_sequential(flight, comm2_id, 2, frequencies)
+            intra_flight_radio = (
+                aircraft.intra_flight_radio if self.filter_by_band else None
+            )
+            self._assign_sequential(
+                flight, comm2_id, 2, frequencies, intra_flight_radio
+            )
 
     @staticmethod
     def _inter_flight_frequencies(
@@ -108,9 +120,12 @@ class CommonRadioChannelAllocator(RadioChannelAllocator):
         radio_id: int,
         first_channel: int,
         frequencies: list[RadioFrequency],
+        radio: Radio | None,
     ) -> None:
         channels = iter(range(first_channel, flight.num_radio_channels(radio_id) + 1))
         for frequency in frequencies:
+            if radio is not None and not radio.supports_band(frequency):
+                continue
             # Channel 1 may already hold this frequency for intra-flight use.
             # A preset on the other radio must not suppress this radio's mirror.
             if any(c.radio_id == radio_id for c in flight.channels_for(frequency)):
@@ -127,6 +142,7 @@ class CommonRadioChannelAllocator(RadioChannelAllocator):
         return CommonRadioChannelAllocator(
             inter_flight_radio_index=cfg["inter_flight_radio_index"],
             intra_flight_radio_index=cfg["intra_flight_radio_index"],
+            filter_by_band=cfg.get("filter_by_band", False),
         )
 
     @classmethod
