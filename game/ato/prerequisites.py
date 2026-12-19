@@ -121,6 +121,32 @@ def _prerequisite_tot(flight: Flight) -> datetime:
     return max(flight.package.time_over_target, flight.flight_plan.tot)
 
 
+def _next_minute_after(when: datetime) -> datetime:
+    return when.replace(second=0, microsecond=0) + timedelta(minutes=1)
+
+
+def respect_prerequisite_tot(package: Package, tot: datetime) -> datetime:
+    """Keep automatic timing after the selected prerequisite flights."""
+    if not package.prerequisite_flights:
+        return tot
+    deadline = max(
+        (
+            _prerequisite_tot(flight)
+            for key in package.external_prerequisites()
+            if (flight := package.prerequisite_flight(key)) is not None
+            and flight.package.time_over_target != datetime.min
+        ),
+        default=None,
+    )
+    if deadline is None:
+        return tot
+    earliest_offset = min(
+        [timedelta(), *(f.flight_plan.tot_offset for f in package.flights)]
+    )
+    threshold = deadline - earliest_offset
+    return _next_minute_after(threshold) if tot <= threshold else tot
+
+
 def conflicting_links(
     packages: list[Package], changed: Package, proposed: datetime
 ) -> list[tuple[Package, Flight]]:
@@ -216,9 +242,7 @@ def validate(
                 raise ValueError(conflict)
             if not message:
                 message = conflict
-            adjustments[package] = threshold.replace(
-                second=0, microsecond=0
-            ) + timedelta(minutes=1)
+            adjustments[package] = _next_minute_after(threshold)
     if adjustments:
         raise TimingConflict(message, adjustments)
 

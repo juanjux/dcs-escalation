@@ -22,6 +22,7 @@ import qt_ui.uiconstants as CONST
 from qt_ui.widgets.controls import style_button
 from qt_ui.windows.opforai import CommanderButton, OpforAiDialog
 from game import Game, persistency
+from game.ato import prerequisites
 from game.ato.flight import Flight
 from game.ato.flightstate import Uninitialized
 from game.ato.package import Package
@@ -482,6 +483,56 @@ class QTopPanel(QFrame):
         )
         return result == QMessageBox.StandardButton.Yes
 
+    def confirm_prerequisite_times(self) -> bool:
+        repairs: dict[Player, dict[Package, datetime]] = {}
+        for coalition in self.game.coalitions:
+            try:
+                prerequisites.validate(coalition.ato.packages)
+            except prerequisites.TimingConflict as conflict:
+                repairs[coalition.player] = conflict.adjustments
+            except ValueError as error:
+                QMessageBox.warning(self, "Invalid mission prerequisites", str(error))
+                return False
+        if not repairs:
+            return True
+
+        changes = {
+            package: when
+            for group in repairs.values()
+            for package, when in group.items()
+        }
+        schedule = "\n".join(
+            f"{prerequisites.package_name(package)}  "
+            f"{package.time_over_target.isoformat(sep=' ', timespec='seconds')} → "
+            f"{when.isoformat(sep=' ', timespec='seconds')}"
+            for package, when in changes.items()
+        )
+        if any(not package.all_flights_waiting_for_start() for package in changes):
+            QMessageBox.warning(
+                self,
+                "Prerequisite timing is locked",
+                f"An affected package has already started.\n\n{schedule}",
+            )
+            return False
+        if (
+            QMessageBox.question(
+                self,
+                "Adjust prerequisite times?",
+                f"These packages are scheduled too early for their prerequisites. "
+                f"Apply the following arrival times and continue?\n\n{schedule}",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return False
+
+        for package, when in changes.items():
+            package.time_over_target = when
+        for player, group in repairs.items():
+            self.game_model.ato_model_for(player).refresh_dependencies(set(group))
+        return True
+
     def launch_mission(self):
         """Finishes planning and waits for mission completion."""
         from game.agent.session import AI_SESSION
@@ -512,6 +563,8 @@ class QTopPanel(QFrame):
         if negative_starts:
             if not self.confirm_negative_start_time(negative_starts, now):
                 return
+        if not self.confirm_prerequisite_times():
+            return
 
         self.sim_controller.generate_miz(
             persistency.mission_path_for("retribution_nextturn.miz")
