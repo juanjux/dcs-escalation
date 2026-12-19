@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from game.utils import Distance, SPEED_OF_SOUND_AT_SEA_LEVEL, Speed, mach
+from .prerequisites import respect_prerequisite_tot
 
 if TYPE_CHECKING:
     from .flight import Flight
@@ -49,7 +50,9 @@ class TotEstimator:
             return now
 
         tot = max(self.earliest_tot_for_flight(f, now) for f in self.package.flights)
-        return self._pushed_until_everyone_can_start(tot, now)
+        return self._pushed_until_everyone_can_start(
+            respect_prerequisite_tot(self.package, tot), now
+        )
 
     def _pushed_until_everyone_can_start(
         self, tot: datetime, now: datetime

@@ -520,6 +520,38 @@ def test_repair_previews_offsets_and_dependents_across_midnight() -> None:
     )
 
 
+def test_automatic_tot_respects_prerequisite_and_flight_offsets() -> None:
+    source: Package = package("Source", 23)
+    follow: Package = package("Follow", 23)
+    source.time_over_target = source.time_over_target.replace(minute=50, second=18)
+    provider = flight(source, FlightType.SWEEP)
+    provider.flight_plan.tot = source.time_over_target + timedelta(minutes=2)
+    early = flight(follow, FlightType.TARCAP)
+
+    class Plan:
+        tot_offset = timedelta(minutes=-1)
+
+        @property
+        def tot(self) -> datetime:
+            return follow.time_over_target + self.tot_offset
+
+        def minimum_duration_from_start_to_tot(self) -> timedelta:
+            return timedelta(minutes=30)
+
+        def takeoff_time(self) -> datetime:
+            return self.tot - self.minimum_duration_from_start_to_tot()
+
+    early.flight_plan = Plan()
+    follow._db.add(provider.id, provider)
+    follow.prerequisite_flights.append(provider.id)
+    follow.auto_asap = True
+    follow.set_tot_asap(datetime(2000, 1, 1, 23))
+
+    assert follow.time_over_target == datetime(2000, 1, 1, 23, 54)
+    assert follow.auto_asap
+    validate([source, follow])
+
+
 def test_sweep_package_at_2050_keeps_the_following_tarcap_after_2050() -> None:
     from game.ato.prerequisites import TimingConflict
     from game.ato.flightplans.sweep import SweepFlightPlan

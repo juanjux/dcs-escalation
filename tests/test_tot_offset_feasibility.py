@@ -31,7 +31,9 @@ def _flight(minutes_to_tot: int, offset_minutes: float) -> Any:
 def _package(*flights: Any) -> Any:
     # Every real package carries a time over target; the estimate is measured against
     # it and puts it back, so the double needs one too.
-    return SimpleNamespace(flights=list(flights), time_over_target=NOW)
+    return SimpleNamespace(
+        flights=list(flights), time_over_target=NOW, prerequisite_flights=[]
+    )
 
 
 def test_flight_with_no_offset_is_unchanged() -> None:
@@ -127,7 +129,7 @@ class _StrikePlan:
 
 
 def _live_package() -> Any:
-    package: Any = SimpleNamespace(flights=[], time_over_target=NOW)
+    package = _package()
     strike = SimpleNamespace(
         flight_plan=_StrikePlan(datetime.timedelta(minutes=30), package)
     )
@@ -165,7 +167,7 @@ def test_the_package_tot_is_left_alone_while_measuring() -> None:
 
 
 def test_a_package_everyone_can_make_is_not_pushed() -> None:
-    package: Any = SimpleNamespace(flights=[], time_over_target=NOW)
+    package = _package()
     package.flights = [
         SimpleNamespace(
             flight_plan=_StrikePlan(datetime.timedelta(minutes=30), package)
@@ -182,7 +184,7 @@ def test_a_plan_that_cannot_say_when_it_takes_off_is_skipped() -> None:
         def takeoff_time(self) -> datetime.datetime:
             raise RuntimeError("no flight plan yet")
 
-    package: Any = SimpleNamespace(flights=[], time_over_target=NOW)
+    package = _package()
     package.flights = [
         SimpleNamespace(flight_plan=Mute(datetime.timedelta(minutes=30), package))
     ]

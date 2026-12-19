@@ -808,6 +808,83 @@ def add_sweep_source(dialog: Any, name: str, hour: int) -> Any:
     return flight
 
 
+@pytest.mark.parametrize("decision", ["cancel", "accept", "locked"])
+def test_takeoff_offers_prerequisite_time_repair(
+    package_dialog: Any, monkeypatch: pytest.MonkeyPatch, decision: str
+) -> None:
+    from uuid import uuid4
+    from PySide6.QtWidgets import QMessageBox
+    from game.agent import session
+    from game.ato import prerequisites
+    from game.theater import Player
+    from qt_ui.widgets.QTopPanel import LuaPluginManager, QTopPanel
+
+    dialog = package_dialog
+    follow = dialog.package_model.package
+    dependent = insert_flight(dialog)
+    dependent.state.is_waiting_for_start = decision != "locked"
+    dependent.id = uuid4()
+    dependent.flight_plan.tot = follow.time_over_target
+    source = add_sweep_source(dialog, "Source", 13)
+    packages = dialog.ato_model.ato.packages
+    old_tot = follow.time_over_target
+    repaired_tot = datetime(2026, 1, 1, 13, 1)
+
+    def generate(_output: Any) -> None:
+        # Flight plans derive their TOT from the package in the actual game.
+        dependent.flight_plan.tot = follow.time_over_target
+        prerequisites.validate(packages)
+
+    model = Mock()
+    panel: Any = SimpleNamespace(
+        game=SimpleNamespace(
+            settings=Mock(),
+            ato_has_clients=lambda: True,
+            coalitions=[SimpleNamespace(ato=dialog.ato_model.ato, player=Player.BLUE)],
+        ),
+        game_model=SimpleNamespace(ato_model_for=lambda _: model),
+        sim_controller=SimpleNamespace(
+            current_time_in_sim=old_tot.replace(hour=12, minute=0),
+            generate_miz=Mock(side_effect=generate),
+        ),
+        confirm_empty_opfor_ato=lambda: True,
+        check_no_missing_pilots=lambda: False,
+        negative_start_packages=lambda _: [],
+        _begin_mission_panel=Mock(),
+    )
+    panel.confirm_prerequisite_times = lambda: QTopPanel.confirm_prerequisite_times(
+        panel
+    )
+    monkeypatch.setattr(session, "AI_SESSION", SimpleNamespace(active=False))
+    monkeypatch.setattr(LuaPluginManager, "load_settings", Mock())
+    monkeypatch.setattr("game.persistency.mission_path_for", lambda name: name)
+    question = Mock(
+        return_value=(
+            QMessageBox.StandardButton.Yes
+            if decision == "accept"
+            else QMessageBox.StandardButton.Cancel
+        )
+    )
+    warning = Mock()
+    monkeypatch.setattr(QMessageBox, "question", question)
+    monkeypatch.setattr(QMessageBox, "warning", warning)
+    QTopPanel.launch_mission(panel)
+
+    assert follow.prerequisite_flights == [source.id]
+    assert follow.time_over_target == (
+        repaired_tot if decision == "accept" else old_tot
+    )
+    assert follow.auto_asap
+    assert question.called is (decision != "locked")
+    assert warning.called is (decision == "locked")
+    assert panel.sim_controller.generate_miz.called is (decision == "accept")
+    assert panel._begin_mission_panel.called is (decision == "accept")
+    if decision == "accept":
+        model.refresh_dependencies.assert_called_once_with({follow})
+    else:
+        model.refresh_dependencies.assert_not_called()
+
+
 @pytest.mark.parametrize("asap", [False, True])
 @pytest.mark.parametrize("accept", [False, True])
 def test_edit_conflicting_tot_preserves_or_removes_only_invalid_link(

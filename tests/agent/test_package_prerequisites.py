@@ -201,9 +201,9 @@ def test_unknown_package_index_is_refused(state: _Scenario, index: int) -> None:
     assert not _set(state, [state.provider.id], index=index).ok
 
 
-@pytest.mark.parametrize("index,minute", [(0, 45), (1, 20), (1, None)])
+@pytest.mark.parametrize("index,minute", [(0, 45), (1, 20)])
 def test_tot_edits_preserve_dependency_order_atomically(
-    state: _Scenario, index: int, minute: int | None
+    state: _Scenario, index: int, minute: int
 ) -> None:
     assert _set(state, [state.provider.id]).ok
     package = state.red.ato.packages[index]
@@ -213,6 +213,14 @@ def test_tot_edits_preserve_dependency_order_atomically(
     assert not result.ok
     assert package.time_over_target == original
     assert package.auto_asap
+    assert state.follow.prerequisite_flights == [state.provider.id]
+
+
+def test_reset_to_asap_respects_existing_prerequisite(state: _Scenario) -> None:
+    assert _set(state, [state.provider.id]).ok
+    assert planner.set_package_tot(state.game, "red", 1, None).ok
+    assert state.follow.time_over_target == NOW + timedelta(minutes=21)
+    assert state.follow.auto_asap
     assert state.follow.prerequisite_flights == [state.provider.id]
 
 
