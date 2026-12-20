@@ -117,6 +117,8 @@ class Cartridge(ABC):
     #: read off its scripts.
     first_point: int
     last_point: int
+    #: Index of the first mission waypoint that the aircraft loads for navigation.
+    route_start_index = 0
 
     #: How many tanker boxes it takes, and the refuelling system of its receiver:
     #: "boom" or "drogue", as ``refueledit.BOOM_ONLY_TANKERS`` tells tankers apart.
@@ -359,6 +361,8 @@ class ViperCartridge(Cartridge):
     # The native editor accepts 25, but DCS reserves point 25 for the bullseye.
     first_point = 1
     last_point = 24
+    # Mission waypoint 0 is the spawn position. Native Viper navigation starts at WP1.
+    route_start_index = 1
     # One box per line after the front's, out of the same twenty-five points. Three
     # of them leave the front ten.
     max_boxes = 3
@@ -1407,8 +1411,9 @@ def steerpoint_numbers(aircraft: str, route_length: int, count: int) -> list[int
 
     They go in after the flight plan, so the first one is not 1: on a Hornet whose
     route is nine points it is 9, and a kneeboard that calls it 1 is a kneeboard the
-    player cannot read off. The A-10 also counts its native initial position as 0;
-    its extra CDU entries follow the last route point without duplicating point 0.
+    player cannot read off. The Viper's initial position consumes no steerpoint slot.
+    The A-10's extra CDU entries also follow the last route point without duplicating
+    point 0.
     Unmeasured airframes retain the one-based kneeboard fallback.
     """
     from game.missiongenerator.a10cdu import AIRCRAFT as A10, numbers_for
@@ -1418,7 +1423,8 @@ def steerpoint_numbers(aircraft: str, route_length: int, count: int) -> list[int
     profile = CARTRIDGES.get(aircraft)
     if profile is None or not profile.takes_saved_points:
         return list(range(route_length + 1, route_length + 1 + count))
-    numbers = list(range(profile.first_point + route_length, profile.last_point + 1))
+    route_points = max(0, route_length - profile.route_start_index)
+    numbers = list(range(profile.first_point + route_points, profile.last_point + 1))
     return numbers[:count]
 
 
@@ -1454,6 +1460,7 @@ def navigation_set(
     """
     if not saved and not profile.requires_route_for_preload:
         return []
+    route = route[profile.route_start_index :]
     numbers = range(profile.first_point, profile.last_point + 1)
     if len(route) > len(numbers):
         logging.info(

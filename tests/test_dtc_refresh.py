@@ -136,10 +136,12 @@ def test_cmds_cartridges_do_not_share_mutable_cached_threat_data() -> None:
     assert second["CMDS_Avionics_Threat_Table"][0]["threats"]
 
 
-def test_oversized_viper_route_is_left_mirrored_not_truncated() -> None:
+def test_viper_can_export_24_route_points_after_spawn() -> None:
     from tests.test_dtc import _nav
 
-    assert _nav(dtc.ViperCartridge(), route=25, saved=1) == []
+    points = _nav(dtc.ViperCartridge(), route=25, saved=1)
+    assert [point.number for point in points] == list(range(1, 25))
+    assert all(point.on_route for point in points)
 
 
 def test_hornet_campaign_orbits_do_not_remove_attack_corridor() -> None:
