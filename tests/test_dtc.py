@@ -1202,10 +1202,39 @@ def test_the_viper_writes_its_own_record() -> None:
         "STPT1",
         "STPT2",
         "STPT3",
-        "STPT4",
     ]
-    assert [point["R1"] for point in written["NAV_PTS"]] == [True, True, True, False]
+    assert [point["R1"] for point in written["NAV_PTS"]] == [True, True, False]
     assert written["NAV_PTS"][0]["type"] == "STPT"
+
+
+def test_embedded_viper_navigation_preserves_mission_waypoint_numbers(
+    tmp_path: Path,
+) -> None:
+    mission = tmp_path / "navigation.miz"
+    with zipfile.ZipFile(mission, "w") as archive:
+        archive.writestr("mission", "-- a mission")
+    flight = _flight_data(
+        aircraft="F-16C_50",
+        saved=[_saved("waypoint", "Reference", 100.0, 200.0)],
+    )
+    dtc.write_into_mission(_game(), _mission_data(flight), mission)
+
+    with zipfile.ZipFile(mission) as archive:
+        card = json.loads(archive.read("DTC/navigation ENFIELD11.dtc"))
+    mpd = card["data"]["MPD"]
+    assert mpd["mirror_NAV_PTS"] is False
+    navigation = mpd["NAV_PTS"]
+    assert [
+        (p["number"], p["note"], p["x"], p["y"]) for p in navigation if p["R1"]
+    ] == [
+        (i, wp.display_name, wp.position.x, wp.position.y)
+        for i, wp in enumerate(flight.waypoints[1:], 1)
+    ]
+    saved = [p for p in navigation if p["R2"]]
+    assert [p["note"] for p in saved] == ["Reference"]
+    assert (
+        [p["number"] for p in saved] == dtc.steerpoint_numbers("F-16C_50", 4, 1) == [4]
+    )
 
 
 def test_a_saved_point_carries_its_name_and_its_altitude() -> None:
@@ -1229,12 +1258,12 @@ def test_a_saved_point_is_numbered_as_the_aircraft_numbers_it() -> None:
     """A Hornet whose route is nine points puts the first saved one at 9, and a
     kneeboard that called it 1 was one the player could not read off."""
     assert dtc.steerpoint_numbers("FA-18C_hornet", 9, 2) == [9, 10]
-    assert dtc.steerpoint_numbers("F-16C_50", 4, 3) == [5, 6, 7]
+    assert dtc.steerpoint_numbers("F-16C_50", 4, 3) == [4, 5, 6]
 
 
 def test_the_numbering_stops_where_the_module_does() -> None:
-    assert dtc.steerpoint_numbers("F-16C_50", 23, 5) == [24]
-    assert dtc.steerpoint_numbers("F-16C_50", 24, 5) == []
+    assert dtc.steerpoint_numbers("F-16C_50", 23, 5) == [23, 24]
+    assert dtc.steerpoint_numbers("F-16C_50", 24, 5) == [24]
     assert dtc.steerpoint_numbers("F-16C_50", 25, 5) == []
 
 
