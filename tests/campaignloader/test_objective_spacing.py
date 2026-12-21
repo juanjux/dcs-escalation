@@ -45,6 +45,59 @@ def test_anvil_command_centers_are_balanced_and_dispersed() -> None:
             )
 
 
+@pytest.mark.parametrize("captured", [False, True])
+def test_anvil_northeast_iads_after_capture(captured: bool) -> None:
+    theater = Campaign.from_file(ROOT / "the_anvil_of_war.yaml").load_theater(True)
+    captured_bases = {"Banak", "Ivalo", "Kirkenes", "Monchegorsk", "Olenya"}
+    damaged_infrastructure = {
+        "RED IADS Power Monchegorsk 04",
+        "RED IADS Power Monchegorsk 10",
+        "RED IADS Relocated Relay Monchegorsk 08",
+        "RED IADS Relocated Relay Monchegorsk 29",
+        "RED IADS Relocated Relay Monchegorsk 33",
+        "RED IADS Relocated Relay Monchegorsk 35",
+        "RED IADS Relocated Relay Olenya 36",
+        "RED IADS Power Ivalo 16",
+        "RED IADS Regional Command Ivalo 02",
+    }
+    objects: dict[str, Any] = {}
+    for cp in theater.controlpoints:
+        owner = (
+            Player.BLUE
+            if captured and cp.name in captured_bases
+            else cp.starting_coalition
+        )
+        for kind, role in ROLES.items():
+            for point in getattr(cp.preset_locations, kind):
+                name = point.original_name
+                obj = site(name, role, side=owner)
+                obj.position = PointWithHeading.from_point(
+                    point, Heading.from_degrees(0)
+                )
+                objects[name] = obj
+
+    network = IadsNetwork(True)
+    network.initialize_network(iter(objects.values()))
+    losses = [objects[name] for name in damaged_infrastructure] if captured else []
+    connectivity = IadsConnectivity(network, losses)
+    for name in ("Ground-53", "Ground-47", "Ground-69"):
+        node = network.node_for_tgo(objects[name])
+        assert node is not None
+        if not captured and name != "Ground-69":
+            assert objects[name].control_point.captured is Player.NEUTRAL
+            assert not connectivity.connected(node)
+            continue
+        assert connectivity.powered(node), name
+        assert connectivity.connected(node), name
+        if captured:
+            centres = connectivity.centres_for(node)
+            assert any(
+                n.group.ground_object.original_name
+                == "RED IADS Regional Command Banak 01"
+                for n in centres
+            ), name
+
+
 def group_positions(group: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         group,
