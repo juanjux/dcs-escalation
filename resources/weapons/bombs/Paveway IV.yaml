@@ -2,3 +2,4 @@ name: Paveway IV
 type: LGB
 clsids:
   - "{Paveway4}"
+  - "{SYN_PAVEWAY_IV}"

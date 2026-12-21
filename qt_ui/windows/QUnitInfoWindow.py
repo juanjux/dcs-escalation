@@ -46,6 +46,8 @@ def aircraft_banner_for(unit_type: AircraftType) -> Path:
         name = "Su-35S"
     elif unit_type.dcs_id == "F-15ESE":
         name = "F-15E"
+    elif unit_type.dcs_id == "SYN_TyphoonFGR4":
+        name = "Eurofighter"
     elif "_FC" in unit_type.dcs_id:
         name = unit_type.dcs_id.replace("_FC", "")
     else:

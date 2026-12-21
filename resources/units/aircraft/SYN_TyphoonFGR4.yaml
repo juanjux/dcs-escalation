@@ -1,0 +1,29 @@
+description: "The SYNTAX Typhoon is a Royal Air Force FGR4 with a custom cockpit and flight model. The player can choose Captor-M or ECRS Mk2 in the aircraft properties."
+introduced: 2008
+manufacturer: Airbus / BAE Systems / Leonardo
+origin: United Kingdom
+price: 28
+role: Multirole Fighter
+max_range: 1389
+variants:
+  Typhoon FGR4 (SYNTAX): {}
+radios:
+  intra_flight: Typhoon FGR4 V/UHF
+  inter_flight: Typhoon FGR4 V/UHF
+  channels:
+    type: common
+    intra_flight_radio_index: 1
+    inter_flight_radio_index: 2
+    filter_by_band: true
+tasks:
+  Intercept: 850
+  Fighter sweep: 820
+  BARCAP: 750
+  TARCAP: 730
+  Escort: 720
+  OCA/Aircraft: 600
+  Strike: 560
+  OCA/Runway: 540
+  DEAD: 520
+  BAI: 480
+  CAS: 460

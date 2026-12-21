@@ -536,6 +536,8 @@ class Faction:
             self.remove_aircraft("F15CGE")
         if not mod_settings.eurofighter:
             self.remove_aircraft("Eurofighter")
+        if not mod_settings.syntax_typhoon:
+            self.remove_aircraft("SYN_TyphoonFGR4")
         if not mod_settings.su57_felon:
             self.remove_aircraft("Su-57")
         if not mod_settings.ov10a_bronco:

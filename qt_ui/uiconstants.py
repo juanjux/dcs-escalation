@@ -228,6 +228,7 @@ def load_aircraft_icons():
     AIRCRAFT_ICONS["F-16A MLU"] = AIRCRAFT_ICONS["F-16A"]
     AIRCRAFT_ICONS["FA-18C_hornet"] = AIRCRAFT_ICONS["FA-18C"]
     AIRCRAFT_ICONS["A-10C_2"] = AIRCRAFT_ICONS["A-10C"]
+    AIRCRAFT_ICONS["SYN_TyphoonFGR4"] = AIRCRAFT_ICONS["Eurofighter"]
     f1_refuel = [
         "Mirage-F1CR",
         "Mirage-F1CT",

@@ -109,6 +109,7 @@ class ModSettings:
     f15ex: bool = False
     f15cge: bool = False
     eurofighter: bool = False
+    syntax_typhoon: bool = False
     su57_felon: bool = False
     tornado_adv: bool = False
     frenchpack: bool = False

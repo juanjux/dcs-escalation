@@ -42,6 +42,7 @@ from .su35s import *
 from .f15ex import *
 from .f15cge import *
 from .eurofighter import *
+from .syntax_typhoon import *
 from .su57 import *
 from .swedishmilitaryassetspack import *
 from .iranmilitaryassetspack import *
