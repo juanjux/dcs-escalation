@@ -175,6 +175,8 @@ class GeneratorOptions(QtWidgets.QWizardPage):
         self.registerField("f15cge", self.f15cge)
         self.eurofighter = QtWidgets.QCheckBox()
         self.registerField("eurofighter", self.eurofighter)
+        self.syntax_typhoon = QtWidgets.QCheckBox()
+        self.registerField("syntax_typhoon", self.syntax_typhoon)
         self.su57_felon = QtWidgets.QCheckBox()
         self.registerField("su57_felon", self.su57_felon)
         self.ov10a_bronco = QtWidgets.QCheckBox()
@@ -284,6 +286,7 @@ class GeneratorOptions(QtWidgets.QWizardPage):
             ("EA-6B Prowler (v2.9.4.102)", self.ea6b_prowler),
             ("E-7A Wedgetail (AI Only, EW Capable)", self.e7a_wedgetail),
             ("Eurofighter Typhoon (v2.0, Eurofighter Mod Team)", self.eurofighter),
+            ("Eurofighter Typhoon FGR4 (SYNTAX 1.0.0-beta)", self.syntax_typhoon),
             ("F-100 Super Sabre (v2.7.18.30765 patch 20.10.22)", self.f100_supersabre),
             ("F-104 Starfighter (v2.7.11.222.01)", self.f104_starfighter),
             ("F-105 Thunderchief (v2.7.12.23x)", self.f105_thunderchief),
@@ -431,6 +434,7 @@ class GeneratorOptions(QtWidgets.QWizardPage):
         self.oh_6_vietnamassetpack.setChecked(s.get("oh_6_vietnamassetpack", False))
         self.mam.setChecked(s.get("mam", False))
         self.eurofighter.setChecked(s.get("eurofighter", False))
+        self.syntax_typhoon.setChecked(s.get("syntax_typhoon", False))
         self.f15ex.setChecked(s.get("f15ex", False))
         self.f15cge.setChecked(s.get("f15cge", False))
         self.su35s_flanker_m.setChecked(s.get("su35s_flanker_m", False))

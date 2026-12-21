@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator, Optional, TYPE_CHECKING, Type, Dict, Any
 
 from dcs.unittype import FlyingType
-from pydcs_extensions import eurofighter, f16_pobit
+from pydcs_extensions import eurofighter, f16_pobit, syntax_typhoon
 
 from game.ato.flighttype import FlightType
 from game.data.weapons import Pylon, Weapon, WeaponType
@@ -280,7 +280,11 @@ class Loadout:
         for payload in payloads.values():
             if not cls.valid_payload(payload["pylons"]) or (
                 aircraft.dcs_unit_type.id
-                in (eurofighter.Eurofighter.id, f16_pobit.DCS_ID)
+                in (
+                    eurofighter.Eurofighter.id,
+                    f16_pobit.DCS_ID,
+                    syntax_typhoon.SYN_TyphoonFGR4.id,
+                )
                 and not aircraft.supports_payload(payload["pylons"])
             ):
                 msg = f'Incompatible loadout for {aircraft} skipped: {payload["name"]}'
@@ -449,6 +453,16 @@ class Loadout:
                 FlightType.ARMED_RECON,
             }:
                 names.insert(0, "Eurofighter 2.0 Paveway IV")
+        if dcs_unit_type is syntax_typhoon.SYN_TyphoonFGR4:
+            if task.is_air_to_air:
+                prefix = "QRA:"
+            elif task is FlightType.FERRY:
+                prefix = "Range / ferry:"
+            elif task in (FlightType.CAS, FlightType.BAI):
+                prefix = "CAS:"
+            else:
+                prefix = "Strike:"
+            names.extend(name for name in raw_payloads if name.startswith(prefix))
         override = (
             get_default_loadout_override(
                 variant.payload_key if variant else dcs_unit_type.id, task
@@ -480,6 +494,12 @@ class Loadout:
                     for n, p in pylons.items()
                 ):
                     continue
+                if dcs_unit_type is syntax_typhoon.SYN_TyphoonFGR4:
+                    aircraft_variant = variant or next(
+                        AircraftType.for_dcs_type(dcs_unit_type)
+                    )
+                    if not aircraft_variant.supports_payload(pylons):
+                        continue
                 if not cls.valid_payload(pylons):
                     aircraft = dcs_unit_type.id
                     msg = f"Incompatible loadout for {aircraft} skipped: {name}"

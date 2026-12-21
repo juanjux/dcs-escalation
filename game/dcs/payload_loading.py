@@ -13,19 +13,21 @@ then hides every other payload for that airframe -- including the user's own
 payloads saved by the DCS Mission Editor, which parse fine.
 
 This installs a replacement that parses each file independently and keeps every
-payload it can read, skipping (and logging) only the files that fail. Behaviour
-is otherwise identical to pydcs, including the decreasing-preference ordering of
-the payload directories.
+payload it can read, skipping (and logging) only the files that fail. It also reads
+a literal payload table followed by editor code without executing the Lua. The
+payload directories keep their pydcs order of precedence.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Dict, cast
 
 logger = logging.getLogger(__name__)
 
 _installed = False
+_literal_payload_table = re.compile(r"^local unitPayloads\s*=\s*\{.*?^\}", re.M | re.S)
 
 
 def install_resilient_payload_loading() -> None:
@@ -74,12 +76,20 @@ def install_resilient_payload_loading() -> None:
                 if not payload_path.exists():
                     continue
                 try:
-                    payload_main = lua.loads(
-                        payload_path.read_text(encoding="utf-8-sig"),
-                        # The pydcs stub types _UnitPayloadGlobals' keys as str | None;
-                        # loads wants dict[str, Any]. Cast (a widening, never redundant).
-                        _globals=cast("Dict[str, Any]", FlyingType._UnitPayloadGlobals),
-                    )
+                    source = payload_path.read_text(encoding="utf-8-sig")
+                    # The stub includes None as a key, while loads expects strings.
+                    lua_globals = cast("Dict[str, Any]", FlyingType._UnitPayloadGlobals)
+                    try:
+                        payload_main = lua.loads(source, _globals=lua_globals)
+                    except SyntaxError:
+                        # Some mods append Mission Editor code to a literal payload table.
+                        table = _literal_payload_table.search(source)
+                        if table is None:
+                            raise
+                        payload_main = lua.loads(
+                            table.group() + "\nreturn unitPayloads",
+                            _globals=lua_globals,
+                        )
                     pays = payload_main["unitPayloads"]
                     if pays["unitType"] != cls.id:
                         continue

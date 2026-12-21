@@ -3,4 +3,5 @@ range: 150  # nm - stand-off launch range
 year: 2003
 clsids:
   - "{SU24MU_STORMSHADOW}"   # [CH] Storm Shadow ALCM
+  - "{SYN_STORM_SHADOW}"
   - "{JAS39_STORMSHADOW_ARM}"   # Storm Shadow Long Range Anti-Radiation Cruise-missile

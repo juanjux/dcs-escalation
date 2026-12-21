@@ -119,6 +119,7 @@ class NewGameWizard(QtWidgets.QWizard):
             f15ex=self.field("f15ex"),
             f15cge=self.field("f15cge"),
             eurofighter=self.field("eurofighter"),
+            syntax_typhoon=self.field("syntax_typhoon"),
             su57_felon=self.field("su57_felon"),
             ov10a_bronco=self.field("ov10a_bronco"),
             frenchpack=self.field("frenchpack"),
