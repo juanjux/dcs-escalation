@@ -7182,7 +7182,7 @@
       "command_centres": 3
     },
     "after": {
-      "relays": 33,
+      "relays": 37,
       "command_centres": 8
     },
     "removed_scenery_zones": [
@@ -7197,7 +7197,7 @@
     "island_mask_exceptions": {},
     "relocation": {
       "before_relays": 93,
-      "after_relays": 33,
+      "after_relays": 37,
       "new_locations": {
         "RED IADS Relocated Relay Banak 01": [
           230281.23855682317,
@@ -7315,8 +7315,8 @@
       "after": {
         "target": 52,
         "command": 8,
-        "relay": 33,
-        "power": 25
+        "relay": 37,
+        "power": 27
       },
       "removed": [
         "Red IADS Relay Banak 55",
