@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 import pytest
@@ -63,8 +64,10 @@ def test_native_camera_follows_the_unit_until_released(
             return {[17] = target}
         end
         LoSetCommand = function(command) view = command end
+        LoGetCameraPosition = function() return manualPose or lastPose end
         LoSetCameraPosition = function(position)
             lastPose = position
+            manualPose = nil
             moves = moves + 1
         end
     """)
@@ -80,27 +83,55 @@ def test_native_camera_follows_the_unit_until_released(
     assert lua.eval("lastPose.p.y") == pytest.approx(3028)
     assert lua.eval("lastPose.p.z") == pytest.approx(2000)
 
-    lua.execute("target.Position.x = 1150; started = 106; LuaExportBeforeNextFrame()")
+    lua.execute("""
+        target.Position.x = 1150
+        target.Heading = math.pi / 2
+        started = 106
+        LuaExportBeforeNextFrame()
+    """)
     assert lua.eval("moves") == 2
     assert lua.eval("lastPose.p.x") == pytest.approx(1070)
     assert lua.eval("searches") == 1
     assert lua.eval("starts") == 1
     assert lua.eval("frames") == 3
 
+    lua.execute("""
+        local p, forward = lastPose.p, lastPose.x
+        manualPose = {
+            p = {x = p.x + 10 * forward.x, y = p.y + 10 * forward.y, z = p.z + 10 * forward.z},
+            x = {x = 0, y = -0.5, z = math.sqrt(3) / 2},
+        }
+        LuaExportBeforeNextFrame()
+    """)
+    radius = math.hypot(80, 28) - 10
+    expected_z = 2000 - radius * math.sqrt(3) / 2
+    assert lua.eval("lastPose.p.x") == pytest.approx(1150)
+    assert lua.eval("lastPose.p.y") == pytest.approx(3000 + radius / 2)
+    assert lua.eval("lastPose.p.z") == pytest.approx(expected_z)
+    assert lua.eval("lastPose.x.y") == pytest.approx(-0.5)
+
     assert camera.renew(request)
-    lua.execute("started = 109; LuaExportBeforeNextFrame()")
-    assert lua.eval("moves") == 3
+    lua.execute("""
+        started = 109
+        target.Position.z = 2050
+        manualPose = {p = {x = 0, y = 0, z = 0}, x = {x = 1, y = 0, z = 0}}
+        LuaExportBeforeNextFrame()
+        LuaExportBeforeNextFrame()
+    """)
+    assert lua.eval("moves") == 5
+    assert lua.eval("lastPose.p.z") == pytest.approx(expected_z + 50)
+    assert lua.eval("lastPose.x.y") == pytest.approx(-0.5)
     camera.stop(request)
     lua.execute("started = 110; LuaExportBeforeNextFrame()")
     assert camera.response(request) == "stopped"
-    assert lua.eval("moves") == 3
+    assert lua.eval("moves") == 5
 
     expired = camera.request("C-130 1", 42)
     lua.execute("started = 111; LuaExportBeforeNextFrame(); LuaExportBeforeNextFrame()")
     assert camera.response(expired) == "following"
     lua.execute("started = 119; LuaExportBeforeNextFrame()")
     assert camera.response(expired) == "expired"
-    assert lua.eval("moves") == 4
+    assert lua.eval("moves") == 6
 
     denied = camera.request("C-130 1", 42)
     lua.execute("allowExport = false; started = 120; LuaExportBeforeNextFrame()")
@@ -114,4 +145,4 @@ def test_native_camera_follows_the_unit_until_released(
     assert lua.eval("lastPose.p.y") == 280
     assert lua.eval("lastPose.x.y") == -1
     lua.execute("started = 122; LuaExportBeforeNextFrame()")
-    assert lua.eval("moves") == 5
+    assert lua.eval("moves") == 7
