@@ -10,7 +10,7 @@ from time import monotonic
 from dcs import Point
 from dcs.mapping import LatLng
 from dcs.terrain.terrain import Terrain
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QCloseEvent,
@@ -58,6 +58,12 @@ from game.theater import ConflictTheater
 from game.theater.controlpoint import ControlPointType
 from game.utils import meters
 from qt_ui.widgets.map.dcschart import ChartLayer, chart_index
+from qt_ui.widgets.map.livelabels import (
+    LabelControls,
+    LabelSpace,
+    UnitLabel,
+    place_label,
+)
 
 BLUE = QColor("#73bdf8")
 RED = QColor("#ee8583")
@@ -155,6 +161,7 @@ def airfield_paths(terrain: Terrain) -> tuple[QPainterPath, QPainterPath]:
 
 class FlightMapView(QGraphicsView):
     flight_clicked = Signal(str)
+    zoom_changed = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -169,6 +176,7 @@ class FlightMapView(QGraphicsView):
         scale = 1.25 if event.angleDelta().y() > 0 else 0.8
         if 0.00005 < self.transform().m11() * scale < 1:
             self.scale(scale, scale)
+            self.zoom_changed.emit()
         event.accept()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
@@ -210,6 +218,7 @@ class LiveFlightMap(QWidget):
         self.complete = False
         self.samples: dict[str, FlightTelemetry] = {}
         self.markers: dict[str, QGraphicsEllipseItem] = {}
+        self.unit_labels: dict[str, UnitLabel] = {}
         self._displayed: FlightSnapshot | None = None
         self._contacts_stale = True
         self._imac_pending: PendingImacRequest | None = None
@@ -300,6 +309,10 @@ class LiveFlightMap(QWidget):
             self._refresh_camera()
         controls.addStretch()
         controls.addWidget(self.hide_enemies)
+        self.label_controls = LabelControls()
+        controls.addLayout(self.label_controls)
+        self.label_controls.changed.connect(self._layout_labels)
+        self.map.zoom_changed.connect(self._layout_labels)
         self.chart: ChartLayer | None = None
         index = chart_index(theater.terrain.name)
         if index is not None and index.is_file():
@@ -356,18 +369,13 @@ class LiveFlightMap(QWidget):
             dot.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
             label = scene.addSimpleText(base.name)
             label.setBrush(NEUTRAL)
-            badge = scene.addRect(
-                label.boundingRect().adjusted(-3, -1, 3, 1), QPen(Qt.PenStyle.NoPen)
-            )
-            badge.setPos(point)
-            badge.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
-            badge.setTransform(badge.transform().translate(7, 1))
+            badge = QGraphicsRectItem(label.boundingRect().adjusted(-3, -1, 3, 1), dot)
+            badge.setPen(QPen(Qt.PenStyle.NoPen))
             label.setParentItem(badge)
             self._base_labels.append(badge)
             if not base.captured.is_blue and not base.captured.is_neutral:
-                for item in (dot, badge):
-                    self._enemy_bases.append(item)
-                    item.setVisible(not self.hide_enemies.isChecked())
+                self._enemy_bases.append(dot)
+                dot.setVisible(not self.hide_enemies.isChecked())
         if bounds.isEmpty():
             return QRectF(-100000, -100000, 200000, 200000)
         margin = max(12000.0, bounds.width() * 0.06, bounds.height() * 0.06)
@@ -417,6 +425,7 @@ class LiveFlightMap(QWidget):
 
     def _fit_overview(self) -> None:
         self.map.fitInView(self._overview, Qt.AspectRatioMode.KeepAspectRatio)
+        self._layout_labels()
 
     def _select_group(self, group: str) -> None:
         self.selection.setCurrentIndex(self.selection.findData(group))
@@ -452,6 +461,7 @@ class LiveFlightMap(QWidget):
             if self._camera_group is not None and self._camera_group not in labels:
                 self._stop_camera()
             for group in self.markers.keys() - labels.keys():
+                self.unit_labels.pop(group)
                 self.map.scene().removeItem(self.markers.pop(group))
             self._populate_selection()
         self._refresh_markers()
@@ -538,6 +548,7 @@ class LiveFlightMap(QWidget):
             marker.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
             marker.setData(0, group)
             self.markers[group] = marker
+            self.unit_labels[group] = UnitLabel(marker, BLUE if flight.blue else RED)
         self.markers[group].setToolTip(self._labels[group])
         point = map_point(position.x, position.z)
         self.markers[group].setPos(point)
@@ -545,12 +556,45 @@ class LiveFlightMap(QWidget):
             area = QRectF(point, point).adjusted(-12000, -12000, 12000, 12000)
             self.map.setSceneRect(self.map.sceneRect().united(area))
 
+    def _layout_labels(self) -> None:
+        selected = self.selection.currentData()
+        mode = self.label_controls.mode.currentData()
+        occupied = LabelSpace()
+        anchors = {}
+        for group, marker in self.markers.items():
+            if marker.isVisible():
+                point = anchors[group] = self.map.mapFromScene(marker.pos())
+                if mode != "off":
+                    occupied.reserve(QRect(point, point).adjusted(-8, -8, 8, 8))
+        # Reserve space for the selected object first, then units, then bases.
+        for group in sorted(anchors, key=lambda g: g != selected):
+            badge = self.unit_labels[group]
+            if mode == "off" or (mode == "selected" and group != selected):
+                badge.hide()
+                continue
+            title, plan = self.label_controls.lines(
+                self.entries[group], self.samples[group], self._labels[group]
+            )
+            if not title and not plan:
+                badge.hide()
+                continue
+            badge.update_text(title, plan, group == selected)
+            place_label(badge, anchors[group], occupied, selected=group == selected)
+        bases = mode == "all" and self.label_controls.fields["bases"].isChecked()
+        for base in self._base_labels:
+            dot = base.parentItem()
+            if bases and dot.isVisible():
+                place_label(base, self.map.mapFromScene(dot.pos()), occupied)
+            else:
+                base.hide()
+
     def _show_selection(self) -> None:
         group = self.selection.currentData()
         for name, marker in self.markers.items():
             selected = name == group
             marker.setPen(QPen(QColor("#ffffff") if selected else SEA, 2))
             marker.setZValue(3 if selected else 2)
+        self._layout_labels()
 
         flight = self.entries.get(group)
         self.selection.setToolTip(self._labels.get(group, ""))

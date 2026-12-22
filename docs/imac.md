@@ -43,6 +43,10 @@ Active AFAC and air-assault navigation remain under their existing controllers. 
 
 ## Flight control on the live map
 
+Use **Labels** to show all visible units, only the selection or no labels. **Fields** toggles the name or callsign, aircraft type, altitude, Escalation mission, package target and base names. The map remembers these choices between turns. Flight labels use the planned Escalation role, so a DEAD flight still reads **DEAD** when DCS assigns it a SEAD task.
+
+Click a label to select its marker. In crowded areas the map gives the selected label priority and hides overlapping labels. Zoom in or use the object list to select the others. Base names appear only in **All** mode.
+
 **Hide enemy units** removes opposing units and bases from the live map, clears any hidden selection and stops following a hidden unit. It also removes enemies from the object list. This local display filter does not change DCS F10 or the mission's telemetry permissions. When campaign visibility excludes enemies, the filter is locked on.
 
 With Realistic CAS enabled, enemy frontline groups and optional armor groups appear only while BLUE has a valid contact, even with the filter off. The live map shows the last observed position and reported types. It cannot follow these contacts with the camera. Reports disappear on expiry or when telemetry goes stale. The F10 contact marker option is independent. Regenerate the mission to use contact reports on the live map.
