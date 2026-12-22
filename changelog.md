@@ -2,6 +2,7 @@
 
 ## Features/Improvements
 * **[Map]** Follow aircraft, ground units and ships in DCS, or view buildings from above.
+* **[Map]** Orbit a followed unit with the DCS camera controls.
 * **[Map]** Track live DCS flight positions, altitude and IMAC orders.
 * **[Mods]** Add support for the SYNTAX Typhoon FGR4 (1.0.0-beta).
 * **[Squadrons]** Show the required parking category when a relocation destination lacks compatible slots.

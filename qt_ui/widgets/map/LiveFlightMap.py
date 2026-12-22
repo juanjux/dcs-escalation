@@ -449,7 +449,9 @@ class LiveFlightMap(QWidget):
             self.camera_button.setToolTip("Show the selected object from above.")
         else:
             self.camera_button.setText("Follow in DCS")
-            self.camera_button.setToolTip("Follow the selected unit in DCS.")
+            self.camera_button.setToolTip(
+                "Follow the selected unit. Use the DCS camera controls to orbit it."
+            )
         target = self._camera_target()
         request = self._camera_request
         self.camera_button.setEnabled(

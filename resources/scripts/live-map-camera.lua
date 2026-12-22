@@ -5,6 +5,7 @@ local previousFrame = LuaExportBeforeNextFrame
 local missionStarted = os.time()
 local lastPoll, lastToken, active
 local framing = {aircraft = {80, 28}, ground = {38, 17}, ship = {160, 65}}
+local maxElevation = math.rad(85)
 
 local function respond(token, status)
     local file = io.open(directory .. "response.txt", "wb")
@@ -54,13 +55,53 @@ local function findId(target)
     end
 end
 
+local function elevation(forward)
+    return math.atan2(-forward.y, math.sqrt(forward.x ^ 2 + forward.z ^ 2))
+end
+
+local function readOrbitControls(orbit, previousPose)
+    if not previousPose or not LoGetCameraPosition then return end
+    local ok, camera = pcall(LoGetCameraPosition)
+    if not ok or not camera or not camera.p or not camera.x then return end
+
+    local dx = camera.p.x - previousPose.p.x
+    local dy = camera.p.y - previousPose.p.y
+    local dz = camera.p.z - previousPose.p.z
+    -- Ignore poses from elsewhere, for example while DCS is changing view.
+    if dx ^ 2 + dy ^ 2 + dz ^ 2 > math.max(45, orbit.radius / 2) ^ 2 then return end
+
+    -- Free-camera look input changes the viewing ray. Move the eye to the
+    -- opposite end of that ray so that the same input orbits the subject.
+    local forward = camera.x
+    orbit.azimuth = math.atan2(forward.z, forward.x)
+    local tilt = elevation(forward) - elevation(previousPose.x)
+    orbit.elevation = math.max(-maxElevation, math.min(maxElevation, orbit.elevation + tilt))
+
+    local previousForward = previousPose.x
+    local advance = dx * previousForward.x + dy * previousForward.y + dz * previousForward.z
+    if math.abs(advance) > 0.02 then
+        orbit.radius = math.max(15, math.min(1500, orbit.radius - advance))
+    end
+end
+
 local function followPose(target)
     local object = matchingObject(target.unitId, target.name)
     local p = object and object.Position
     if not p then return nil end
-    local heading = object.Heading or 0
-    local north, east = math.cos(heading), math.sin(heading)
-    local behind, above = unpack(framing[target.subject])
+    local orbit = target.orbit
+    if not orbit then
+        local behind, above = unpack(framing[target.subject])
+        orbit = {
+            azimuth = object.Heading or 0,
+            elevation = math.atan2(above, behind),
+            radius = math.sqrt(behind ^ 2 + above ^ 2),
+        }
+        target.orbit = orbit
+    end
+    readOrbitControls(orbit, target.lastPose)
+    local north, east = math.cos(orbit.azimuth), math.sin(orbit.azimuth)
+    local behind = orbit.radius * math.cos(orbit.elevation)
+    local above = orbit.radius * math.sin(orbit.elevation)
     local x, z = p.x - behind * north, p.z - behind * east
     local terrain = LoGetAltitude and LoGetAltitude(x, z)
     if terrain then above = math.max(above, terrain - p.y + 8) end
@@ -148,8 +189,11 @@ function LuaExportBeforeNextFrame()
         finish("unavailable")
     elseif active.position then
         finish("sent")
-    elseif not active.reported then
-        respond(active.token, "following")
-        active.reported = true
+    else
+        active.lastPose = pose
+        if not active.reported then
+            respond(active.token, "following")
+            active.reported = true
+        end
     end
 end
