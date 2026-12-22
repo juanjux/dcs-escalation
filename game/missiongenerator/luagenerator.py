@@ -14,6 +14,7 @@ from dcs.triggers import TriggerStart, TriggerZoneQuadPoint
 
 from game.ato import FlightType
 from game.data.units import UnitClass
+from game.dcscamera import CameraSubject
 from game.dcs.aircrafttype import AircraftType
 from game.plugins import LuaPluginManager
 from game.settings.settings import MISSION_LOG_OPTIONS
@@ -75,15 +76,28 @@ class LuaGenerator:
         flightoutcomes.inject(self)
         imac.inject(self, imac.configure(self, imac_options))
         if live_flights is not None:
-            live_flights.register(
-                self.mission_data.flights, self.game.settings.map_coalition_visibility
-            )
-            if live_flights.flights:
+            visibility = self.game.settings.map_coalition_visibility
+            live_flights.register(self.mission_data.flights, visibility)
+            if self.game.settings.external_views_allowed:
+                live_flights.register_surface(self.mission, visibility, self.unit_map)
+            if live_flights.entries:
                 self.inject_plugin_script("base", "live-flights.lua", "live-flights")
-                config = dump_config(list(live_flights.flights))
+                groups = list(live_flights.flights) + [
+                    name
+                    for name, entry in live_flights.surface.items()
+                    if entry.subject is not CameraSubject.BUILDING
+                ]
+                statics = [
+                    name
+                    for name, entry in live_flights.surface.items()
+                    if entry.subject is CameraSubject.BUILDING
+                    and name not in live_flights.scenery
+                ]
                 self.inject_lua_trigger(
-                    f'EscalationLiveFlights.start("{live_flights.id}", {config})',
-                    "Live flight telemetry",
+                    f'EscalationLiveFlights.start("{live_flights.id}", '
+                    f"{dump_config(groups)}, {dump_config(statics)}, "
+                    f"{dump_config(live_flights.scenery)})",
+                    "Live map telemetry",
                 )
         for t in existing_start_triggers:
             self.mission.triggerrules.triggers.remove(t)

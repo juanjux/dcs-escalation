@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from game.dcscamera import CAMERA_SOURCE, EXPORT_MARKER, DcsCamera
+from game.dcscamera import CAMERA_SOURCE, EXPORT_MARKER, CameraSubject, DcsCamera
 
 
 @pytest.mark.parametrize("top_level_return", [False, True])
@@ -32,11 +32,11 @@ def test_install_preserves_existing_exports(
     assert camera.installed()
 
 
-def test_native_camera_matches_the_aircraft_and_respects_export_settings(
+def test_native_camera_follows_the_unit_until_released(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     lua = pytest.importorskip("lupa.lua51").LuaRuntime()
-    monkeypatch.setattr("game.dcscamera.time", lambda: 100)
+    monkeypatch.setattr("game.dcscamera.time", lambda: lua.globals().started)
     camera = DcsCamera(tmp_path)
     camera.export.parent.mkdir()
     camera.export.write_text(
@@ -53,9 +53,14 @@ def test_native_camera_matches_the_aircraft_and_respects_export_settings(
         starts, frames, moves = 0, 0, 0
         allowExport = true
         LoIsObjectExportAllowed = function() return allowExport end
-        LoGetObjectById = function() return {UnitName = "Other aircraft"} end
+        target = {UnitName = "C-130 1", Position = {x = 1000, y = 3000, z = 2000}}
+        LoGetObjectById = function(id)
+            if id == 17 then return target end
+            return {UnitName = "Other aircraft"}
+        end
         LoGetWorldObjects = function()
-            return {{UnitName = "C-130 1", Position = {x = 1000, y = 3000, z = 2000}}}
+            searches = (searches or 0) + 1
+            return {[17] = target}
         end
         LoSetCommand = function(command) view = command end
         LoSetCameraPosition = function(position)
@@ -65,26 +70,48 @@ def test_native_camera_matches_the_aircraft_and_respects_export_settings(
     """)
     lua.execute(camera.export.read_text(encoding="utf-8"))
     lua.execute("LuaExportStart()")
-    token = camera.request("C-130 1", 42)
+    request = camera.request("C-130 1", 42)
     lua.execute("LuaExportBeforeNextFrame()")
-    assert camera.response(token) is None
+    assert camera.response(request) is None
     assert lua.eval("view") == 158
     lua.execute("LuaExportBeforeNextFrame()")
-    assert camera.response(token) == "sent"
-    assert lua.eval("lastPose.p.x") == pytest.approx(480)
-    assert lua.eval("lastPose.p.y") == pytest.approx(3200)
+    assert camera.response(request) == "following"
+    assert lua.eval("lastPose.p.x") == pytest.approx(920)
+    assert lua.eval("lastPose.p.y") == pytest.approx(3028)
     assert lua.eval("lastPose.p.z") == pytest.approx(2000)
 
-    lua.execute("started = 101; LuaExportBeforeNextFrame()")
-    assert lua.eval("moves") == 1
+    lua.execute("target.Position.x = 1150; started = 106; LuaExportBeforeNextFrame()")
+    assert lua.eval("moves") == 2
+    assert lua.eval("lastPose.p.x") == pytest.approx(1070)
+    assert lua.eval("searches") == 1
     assert lua.eval("starts") == 1
     assert lua.eval("frames") == 3
 
-    denied = camera.request("C-130 1", 42)
-    lua.execute("allowExport = false; started = 102; LuaExportBeforeNextFrame()")
-    assert camera.response(denied) == "restricted"
+    assert camera.renew(request)
+    lua.execute("started = 109; LuaExportBeforeNextFrame()")
+    assert lua.eval("moves") == 3
+    camera.stop(request)
+    lua.execute("started = 110; LuaExportBeforeNextFrame()")
+    assert camera.response(request) == "stopped"
+    assert lua.eval("moves") == 3
 
     expired = camera.request("C-130 1", 42)
-    lua.execute("started = 110; LuaExportBeforeNextFrame()")
+    lua.execute("started = 111; LuaExportBeforeNextFrame(); LuaExportBeforeNextFrame()")
+    assert camera.response(expired) == "following"
+    lua.execute("started = 119; LuaExportBeforeNextFrame()")
     assert camera.response(expired) == "expired"
-    assert lua.eval("moves") == 1
+    assert lua.eval("moves") == 4
+
+    denied = camera.request("C-130 1", 42)
+    lua.execute("allowExport = false; started = 120; LuaExportBeforeNextFrame()")
+    assert camera.response(denied) == "restricted"
+
+    lua.execute("allowExport = true")
+    overhead = camera.request("Hangar", None, CameraSubject.BUILDING, (50, 70, 90))
+    lua.execute("started = 121; LuaExportBeforeNextFrame(); LuaExportBeforeNextFrame()")
+    assert camera.response(overhead) == "sent"
+    assert lua.eval("lastPose.p.x") == 50
+    assert lua.eval("lastPose.p.y") == 280
+    assert lua.eval("lastPose.x.y") == -1
+    lua.execute("started = 122; LuaExportBeforeNextFrame()")
+    assert lua.eval("moves") == 5

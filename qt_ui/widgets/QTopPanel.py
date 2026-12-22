@@ -608,7 +608,7 @@ class QTopPanel(QFrame):
                     else None
                 ),
             )
-            if self.game is not None and session is not None and session.flights
+            if self.game is not None and session is not None and session.entries
             else None
         )
         panel = MissionProgressPanel(live_map=live_map)

@@ -5,7 +5,13 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
+from dcs import Mission
+from dcs.ships import Dry_cargo_ship_1
+from dcs.statics import Fortification
+from dcs.terrain import Caucasus
+from dcs.vehicles import Unarmed
 
+from game.dcscamera import CameraSubject
 from game.liveflights import LiveFlightSession, Views
 from game.missiongenerator.aircraft.flightdata import FlightData
 from game.theater.player import Player
@@ -66,11 +72,23 @@ def test_snapshot_tracks_the_first_active_survivor_and_last_order() -> None:
         EscalationIMAC = {instance = {states = {
             ['Dodge 1'] = {lastOrder = {kind='hold', reason='waiting for support', time=4}}
         }}}
+        StaticObject = {getByName = function(name)
+            if name == "Hangar" then
+                return {
+                    isExist = function() return true end,
+                    getPoint = function() return {x = 70, y = 90, z = 60} end,
+                }
+            end
+        end}
+        land = {getHeight = function(point) return 50 end}
         samples = {}
         """)
     lua.execute((scripts / "live-flights.lua").read_text("utf-8"))
     lua.execute("""
-        EscalationLiveFlights.start('test', {'Dodge 1', 'Late group', 'Destroyed group'})
+        EscalationLiveFlights.start(
+            'test', {'Dodge 1', 'Late group', 'Destroyed group'},
+            {'Hangar', 'Missing static'}, {Bridge = {15, 25}}
+        )
         wall = 100
         assert(tick(nil, 5) == 6)
         lead.getLife = function() return 0 end
@@ -98,11 +116,47 @@ def test_snapshot_tracks_the_first_active_survivor_and_last_order() -> None:
             "unit_id": 1000,
             "unit_name": "Unit 1000",
             "order": order,
-        }
+        },
+        {
+            "group": "Hangar",
+            "unit_name": "Hangar",
+            "position": {"x": 70, "y": 90, "z": 60},
+        },
+        {
+            "group": "Bridge",
+            "unit_name": "Bridge",
+            "position": {"x": 15, "y": 50, "z": 25},
+        },
     ]
     assert second["flights"][0]["position"] == {"x": 1100, "y": 2900, "z": 2100}
     assert second["flights"][0]["unit_name"] == "Unit 1100"
-    assert third["flights"] == [{"group": "Dodge 1", "order": order}]
+    assert third["flights"][0] == {"group": "Dodge 1", "order": order}
+
+
+def test_surface_registration_respects_mission_visibility() -> None:
+    terrain = Caucasus()
+    mission = Mission(terrain)
+    position = terrain.airports["Batumi"].position
+    blue = mission.country("USA")
+    red = mission.country("Russia")
+    mission.vehicle_group(blue, "Blue ground", Unarmed.Ural_375, position)
+    hidden = mission.vehicle_group(red, "Hidden ground", Unarmed.Ural_375, position)
+    hidden.hidden = True
+    mission.ship_group(red, "Red ship", Dry_cargo_ship_1, position)
+    static = mission.static_group(blue, "Blue hangar", Fortification.Hangar_A, position)
+    name = str(static.units[0].name)
+
+    monitor = LiveFlightSession()
+    monitor.register_surface(mission, Views.Allies, None)
+    assert {key: entry.subject for key, entry in monitor.surface.items()} == {
+        "Blue ground": CameraSubject.GROUND,
+        name: CameraSubject.BUILDING,
+    }
+    monitor.register_surface(mission, Views.All, None)
+    assert monitor.surface["Red ship"].subject is CameraSubject.SHIP
+    assert "Hidden ground" not in monitor.surface
+    monitor.register_surface(mission, Views.MyAircraft, None)
+    assert not monitor.surface
 
 
 def test_monitor_validates_the_launch_and_retries_partial_writes(

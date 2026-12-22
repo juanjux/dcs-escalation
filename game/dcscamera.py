@@ -1,14 +1,17 @@
-"""Install the local DCS camera export and send single-use camera requests."""
+"""Install the local DCS camera export and manage its requests."""
 
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import time, time_ns
 from uuid import uuid4
 
 CAMERA_REQUEST_SECONDS = 8
+CAMERA_RENEW_SECONDS = 2
 EXPORT_MARKER = b"-- Escalation live-map camera export"
 EXPORT_LOADER = (
     EXPORT_MARKER
@@ -17,6 +20,23 @@ EXPORT_LOADER = (
     + b"end\r\n"
 )
 CAMERA_SOURCE = Path("resources/scripts/live-map-camera.lua")
+
+
+class CameraSubject(StrEnum):
+    AIRCRAFT = "aircraft"
+    GROUND = "ground"
+    SHIP = "ship"
+    BUILDING = "building"
+
+
+@dataclass(frozen=True)
+class CameraRequest:
+    token: str
+    requested_at: int
+    unit_name: str
+    unit_id: int
+    subject: CameraSubject
+    position: tuple[float, float, float] | None = None
 
 
 def _replace_file(path: Path, data: bytes) -> None:
@@ -89,18 +109,56 @@ class DcsCamera:
                 stream.write(original)
         _replace_file(self.export, edited)
 
-    def request(self, unit_name: str, unit_id: int | None) -> str:
+    def request(
+        self,
+        unit_name: str,
+        unit_id: int | None,
+        subject: CameraSubject = CameraSubject.AIRCRAFT,
+        position: tuple[float, float, float] | None = None,
+    ) -> CameraRequest:
         if not unit_name or any(char in unit_name for char in "\r\n\0"):
-            raise ValueError("DCS did not report a valid aircraft name.")
-        token = uuid4().hex
-        deadline = int(time()) + CAMERA_REQUEST_SECONDS
-        request = f"{token}\n{deadline}\n{unit_id or 0}\n{unit_name}\n"
-        _replace_file(self.request_file, request.encode("utf-8"))
-        return token
+            raise ValueError("DCS did not report a valid object name.")
+        if subject is CameraSubject.BUILDING and position is None:
+            raise ValueError("DCS did not report a position for this building.")
+        request = CameraRequest(
+            uuid4().hex, int(time()), unit_name, unit_id or 0, subject, position
+        )
+        self._write_request(request)
+        return request
 
-    def response(self, token: str) -> str | None:
+    def _write_request(self, request: CameraRequest) -> None:
+        deadline = int(time()) + CAMERA_REQUEST_SECONDS
+        position = (
+            ",".join(f"{coordinate:.3f}" for coordinate in request.position)
+            if request.position is not None
+            else ""
+        )
+        payload = (
+            f"{request.token}\n{request.requested_at}\n{deadline}\n"
+            f"{request.unit_id}\n{request.subject}\n{request.unit_name}\n{position}\n"
+        )
+        _replace_file(self.request_file, payload.encode("utf-8"))
+
+    def _owns_request(self, request: CameraRequest) -> bool:
+        try:
+            with self.request_file.open("rb") as stream:
+                return stream.readline(33) == (request.token + "\n").encode("ascii")
+        except FileNotFoundError:
+            return False
+
+    def renew(self, request: CameraRequest) -> bool:
+        if not self._owns_request(request):
+            return False
+        self._write_request(request)
+        return True
+
+    def stop(self, request: CameraRequest) -> None:
+        if self._owns_request(request):
+            self.request_file.unlink(missing_ok=True)
+
+    def response(self, request: CameraRequest) -> str | None:
         try:
             identity, status = self.response_file.read_text("ascii").splitlines()
         except (OSError, ValueError):
             return None
-        return status if identity == token else None
+        return status if identity == request.token else None

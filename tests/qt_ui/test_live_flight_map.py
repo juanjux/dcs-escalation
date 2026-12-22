@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from game.dcscamera import DcsCamera
+from game.dcscamera import CameraSubject, DcsCamera
 from game.liveflights import FlightSnapshot, LiveFlightSession, MonitoredFlight
 from game.theater import ConflictTheater
 from qt_ui.widgets.map.LiveFlightMap import LiveFlightMap
@@ -23,6 +23,9 @@ def test_selecting_a_live_marker_shows_altitude_and_imac_reason(
     monkeypatch.setattr("game.liveflights._candidate_state_dirs", lambda: [tmp_path])
     session = LiveFlightSession()
     session.flights = {"Dodge 1": MonitoredFlight("Dodge 1 · Ferry", True)}
+    session.surface = {
+        "Hangar": MonitoredFlight("Hangar", True, CameraSubject.BUILDING)
+    }
     theater = cast(
         ConflictTheater,
         SimpleNamespace(terrain=Kola(), landmap=None, controlpoints=[]),
@@ -45,7 +48,12 @@ def test_selecting_a_live_marker_shows_altitude_and_imac_reason(
                     "unit_name": "Dodge 11",
                     "unit_id": 42,
                     "order": {"kind": "rtb", "reason": "BINGO", "time": 8},
-                }
+                },
+                {
+                    "group": "Hangar",
+                    "position": {"x": 1800, "y": 123, "z": 3600},
+                    "unit_name": "Hangar",
+                },
             ],
         }
     )
@@ -65,12 +73,17 @@ def test_selecting_a_live_marker_shows_altitude_and_imac_reason(
     assert "Return to base · T+0:00:08\nBINGO" in live_map.order_label.text()
     assert live_map.camera_button.isEnabled()
     live_map.camera_button.click()
-    token, _, unit_id, name = camera.request_file.read_text("utf-8").splitlines()
-    assert (unit_id, name) == ("42", "Dodge 11")
+    token, _, _, unit_id, subject, name, _ = camera.request_file.read_text(
+        "utf-8"
+    ).splitlines()
+    assert (unit_id, subject, name) == ("42", "aircraft", "Dodge 11")
     assert not live_map.camera_button.isEnabled()
-    camera.response_file.write_text(f"{token}\nsent\n", encoding="ascii")
+    camera.response_file.write_text(f"{token}\nfollowing\n", encoding="ascii")
     live_map.refresh()
-    assert live_map.camera_status.text() == "Camera sent to DCS."
+    assert live_map.camera_status.text() == "Following in DCS."
+    assert live_map.stop_camera_button.isVisible()
+    live_map.stop_camera_button.click()
+    assert not camera.request_file.exists()
 
     pos = snapshot.flights[0].position
     assert pos is not None
@@ -91,4 +104,16 @@ def test_selecting_a_live_marker_shows_altitude_and_imac_reason(
     assert live_map.position_label.text() == "Position unavailable"
     assert "BINGO" in live_map.order_label.text()
     assert not live_map.camera_button.isEnabled()
+
+    live_map.subject.setCurrentIndex(live_map.subject.findData(CameraSubject.BUILDING))
+    live_map.selection.setCurrentIndex(live_map.selection.findData("Hangar"))
+    assert live_map.markers["Hangar"].isVisible()
+    assert not live_map.order_label.text()
+    assert live_map.camera_button.text() == "View from above in DCS"
+    live_map.camera_button.click()
+    assert camera.request_file.read_text("utf-8").splitlines()[4:] == [
+        "building",
+        "Hangar",
+        "1800.000,123.000,3600.000",
+    ]
     live_map.close()
