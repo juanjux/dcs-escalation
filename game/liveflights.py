@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from time import monotonic, time
 from typing import TYPE_CHECKING, Any, Literal
@@ -27,6 +27,13 @@ STALE_AFTER_SECONDS = 8
 
 
 @dataclass(frozen=True)
+class MapWaypoint:
+    x: float
+    z: float
+    name: str
+
+
+@dataclass(frozen=True)
 class MonitoredFlight:
     name: str
     blue: bool
@@ -34,6 +41,9 @@ class MonitoredFlight:
     aircraft: str = ""
     mission: str = ""
     target: str = ""
+    group: str = ""
+    package_id: int | None = None
+    route: tuple[MapWaypoint, ...] = ()
 
     @property
     def label(self) -> str:
@@ -90,6 +100,7 @@ class LiveFlightSession:
             for directory in _candidate_state_dirs()
         ]
         self.flights: dict[str, MonitoredFlight] = {}
+        self.member_keys: dict[str, dict[str, str]] = {}
         self.surface: dict[str, MonitoredFlight] = {}
         self.contacts: dict[str, int] = {}
         self.can_show_enemies = True
@@ -134,10 +145,34 @@ class LiveFlightSession:
 
     @property
     def entries(self) -> dict[str, MonitoredFlight]:
-        return self.flights | self.surface
+        entries = self.flights | self.surface
+        for group, members in self.member_keys.items():
+            flight = self.flights[group]
+            for number, key in enumerate(members.values(), 1):
+                entries[key] = replace(flight, name=f"{flight.name}-{number}")
+        return entries
 
-    def register(self, flights: list[FlightData], visibility: Views) -> None:
+    def map_samples(self, snapshot: FlightSnapshot) -> dict[str, FlightTelemetry]:
+        samples = {}
+        for sample in snapshot.flights:
+            members = self.member_keys.get(sample.group)
+            if members and sample.unit_name:
+                # DCS renumbers the surviving array when a member disappears.
+                key = members.get(sample.unit_name)
+                if key is not None:
+                    samples[key] = sample
+            else:
+                samples[sample.group] = sample
+        return samples
+
+    def register(
+        self,
+        flights: list[FlightData],
+        visibility: Views,
+        mission: Mission | None = None,
+    ) -> None:
         self.can_show_enemies = visibility is Views.All
+        self.member_keys.clear()
         # Under fog of war, no enemy positions are exported. The two stricter
         # modes cannot identify which client aircraft the desktop user is flying.
         if visibility not in (Views.All, Views.Allies, Views.OnlyAllies):
@@ -150,11 +185,34 @@ class LiveFlightSession:
                 aircraft=flight.aircraft_type.dcs_id,
                 mission=flight.flight_type.value,
                 target=flight.package.target.name,
+                group=flight.group_name,
+                # Packages can share a target. Identity only matters within this launch.
+                package_id=id(flight.package),
             )
             for flight in flights
             if flight.group_name
             and (visibility is Views.All or flight.friendly.is_blue)
         }
+        if mission is None:
+            return
+        # Record exactly the route sent to DCS, including air starts and any
+        # points omitted for AI. Keep the plan out of the repeating telemetry.
+        for coalition in mission.coalition.values():
+            for country in coalition.countries.values():
+                for group in country.plane_group + country.helicopter_group:
+                    name = str(group.name)
+                    if name not in self.flights:
+                        continue
+                    route = tuple(
+                        MapWaypoint(p.position.x, p.position.y, str(p.name or ""))
+                        for p in group.points
+                    )
+                    self.flights[name] = replace(self.flights[name], route=route)
+                    if len(group.units) > 1:
+                        self.member_keys[name] = {
+                            str(unit.name): name if i == 1 else f"{name}\x1f{i}"
+                            for i, unit in enumerate(group.units, 1)
+                        }
 
     def register_surface(
         self,

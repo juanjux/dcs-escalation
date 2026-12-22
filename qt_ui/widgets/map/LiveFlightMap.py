@@ -25,7 +25,6 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QGraphicsEllipseItem,
     QGraphicsItem,
     QGraphicsPathItem,
     QGraphicsRectItem,
@@ -63,6 +62,13 @@ from qt_ui.widgets.map.livelabels import (
     LabelSpace,
     UnitLabel,
     place_label,
+)
+from qt_ui.widgets.map.liveroute import (
+    FLIGHT,
+    PACKAGE,
+    FlightRoute,
+    UnitMarker,
+    map_point,
 )
 
 BLUE = QColor("#73bdf8")
@@ -106,11 +112,6 @@ class PendingImacRequest:
     token: str
     group: str
     sent: float
-
-
-def map_point(x: float, z: float) -> QPointF:
-    # DCS Vec3 uses x for north, y for altitude and z for east.
-    return QPointF(z, -x)
 
 
 def coastline_path(land: Polygon | MultiPolygon) -> QPainterPath:
@@ -195,6 +196,7 @@ class FlightMapView(QGraphicsView):
             if isinstance(group, str):
                 self.flight_clicked.emit(group)
                 return
+        self.flight_clicked.emit("")
 
 
 class LiveFlightMap(QWidget):
@@ -217,7 +219,7 @@ class LiveFlightMap(QWidget):
         self._camera_pending = False
         self.complete = False
         self.samples: dict[str, FlightTelemetry] = {}
-        self.markers: dict[str, QGraphicsEllipseItem] = {}
+        self.markers: dict[str, UnitMarker] = {}
         self.unit_labels: dict[str, UnitLabel] = {}
         self._displayed: FlightSnapshot | None = None
         self._contacts_stale = True
@@ -226,6 +228,7 @@ class LiveFlightMap(QWidget):
         self._initial_view = True
 
         self.map = FlightMapView()
+        self.route = FlightRoute(self.map)
         self.map.flight_clicked.connect(self._select_group)
         self.hide_enemies = QCheckBox("Hide enemy units")
         self.hide_enemies.setChecked(not session.can_show_enemies)
@@ -264,6 +267,9 @@ class LiveFlightMap(QWidget):
         self.subject.currentIndexChanged.connect(self._subject_changed)
 
         self.status = QLabel("Waiting for DCS telemetry")
+        self.legend = QLabel()
+        self.legend.setTextFormat(Qt.TextFormat.RichText)
+        self.legend.hide()
         self.status.setProperty("style", "mip-caption")
         self.position_label = QLabel()
         self.altitude_label = QLabel()
@@ -286,6 +292,7 @@ class LiveFlightMap(QWidget):
         controls.addWidget(self.subject)
         self.subject.setVisible(bool(surface_types))
         controls.addWidget(self.selection)
+        controls.addWidget(self.legend)
         controls.addWidget(self.status)
         controls.addWidget(self.position_label)
         controls.addWidget(self.altitude_label)
@@ -334,7 +341,16 @@ class LiveFlightMap(QWidget):
             self.chart.status.connect(self.chart_status.setText)
             controls.addWidget(self.chart_status)
             controls.addWidget(self.background)
-        controls.addWidget(reset)
+        self.fit_route = QPushButton("Fit route")
+        self.fit_route.setToolTip(
+            "Show the selected aircraft and its full planned route"
+        )
+        self.fit_route.clicked.connect(self._fit_route)
+        self.fit_route.hide()
+        map_buttons = QHBoxLayout()
+        map_buttons.addWidget(reset)
+        map_buttons.addWidget(self.fit_route)
+        controls.addLayout(map_buttons)
         sidebar = QWidget()
         sidebar.setMinimumWidth(210)
         sidebar.setMaximumWidth(310)
@@ -427,8 +443,24 @@ class LiveFlightMap(QWidget):
         self.map.fitInView(self._overview, Qt.AspectRatioMode.KeepAspectRatio)
         self._layout_labels()
 
+    def _fit_route(self) -> None:
+        if self.route.path is None:
+            return
+        bounds = self.route.path.boundingRect()
+        marker = self.markers.get(self.selection.currentData())
+        if marker is not None and marker.isVisible():
+            bounds = bounds.united(
+                QRectF(marker.pos(), marker.pos()).adjusted(-1, -1, 1, 1)
+            )
+        margin = max(1000, max(bounds.width(), bounds.height()) * 0.08)
+        self.map.fitInView(
+            bounds.adjusted(-margin, -margin, margin, margin),
+            Qt.AspectRatioMode.KeepAspectRatio,
+        )
+        self._layout_labels()
+
     def _select_group(self, group: str) -> None:
-        self.selection.setCurrentIndex(self.selection.findData(group))
+        self.selection.setCurrentIndex(max(0, self.selection.findData(group)))
 
     def _visible_labels(self) -> dict[str, str]:
         labels = {}
@@ -473,7 +505,11 @@ class LiveFlightMap(QWidget):
         self.selection.blockSignals(True)
         self.selection.clear()
         self.selection.addItem(
-            "Select a flight" if kind is CameraSubject.AIRCRAFT else "Select an object",
+            (
+                "Select an aircraft"
+                if kind is CameraSubject.AIRCRAFT
+                else "Select an object"
+            ),
             None,
         )
         for group, label in sorted(self._labels.items(), key=lambda row: row[1]):
@@ -505,7 +541,7 @@ class LiveFlightMap(QWidget):
         ):
             self._displayed = snapshot
             self._contacts_stale = stale
-            self.samples = {sample.group: sample for sample in snapshot.flights}
+            self.samples = self.session.map_samples(snapshot)
             self._sync_visibility()
 
         if self.complete:
@@ -542,10 +578,8 @@ class LiveFlightMap(QWidget):
         assert position is not None
         if group not in self.markers:
             flight = self.entries[group]
-            marker = self.map.scene().addEllipse(
-                -6, -6, 12, 12, QPen(SEA, 2), BLUE if flight.blue else RED
-            )
-            marker.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+            marker = UnitMarker()
+            self.map.scene().addItem(marker)
             marker.setData(0, group)
             self.markers[group] = marker
             self.unit_labels[group] = UnitLabel(marker, BLUE if flight.blue else RED)
@@ -561,13 +595,18 @@ class LiveFlightMap(QWidget):
         mode = self.label_controls.mode.currentData()
         occupied = LabelSpace()
         anchors = {}
-        for group, marker in self.markers.items():
+        for group in sorted(self.markers, key=lambda g: -self.markers[g].zValue()):
+            marker = self.markers[group]
             if marker.isVisible():
-                point = anchors[group] = self.map.mapFromScene(marker.pos())
-                if mode != "off":
+                point = self.map.mapFromScene(marker.pos())
+                if marker.related or marker.stem is not None:
+                    point = marker.separate(point, occupied)
+                anchors[group] = point
+                if mode != "off" or self.route.flight:
                     occupied.reserve(QRect(point, point).adjusted(-8, -8, 8, 8))
+        self.route.layout(occupied)
         # Reserve space for the selected object first, then units, then bases.
-        for group in sorted(anchors, key=lambda g: g != selected):
+        for group in anchors:
             badge = self.unit_labels[group]
             if mode == "off" or (mode == "selected" and group != selected):
                 badge.hide()
@@ -580,6 +619,8 @@ class LiveFlightMap(QWidget):
                 continue
             badge.update_text(title, plan, group == selected)
             place_label(badge, anchors[group], occupied, selected=group == selected)
+            if self.markers[group].related and badge.isVisible():
+                badge.setPos(badge.pos() + self.markers[group].rect().center())
         bases = mode == "all" and self.label_controls.fields["bases"].isChecked()
         for base in self._base_labels:
             dot = base.parentItem()
@@ -590,13 +631,39 @@ class LiveFlightMap(QWidget):
 
     def _show_selection(self) -> None:
         group = self.selection.currentData()
+        flight = self.entries.get(group)
+        self.route.select(
+            flight if flight and flight.subject is CameraSubject.AIRCRAFT else None
+        )
+        self.fit_route.setVisible(self.route.path is not None)
+        self.legend.setVisible(flight is not None and flight.package_id is not None)
+        if flight and flight.package_id is not None:
+            self.legend.setText(
+                f'<font color="{FLIGHT[flight.blue].name()}">●</font> Same flight'
+                f' &nbsp; <font color="{PACKAGE[flight.blue].name()}">●</font> Same package'
+            )
         for name, marker in self.markers.items():
             selected = name == group
+            entry = self.entries[name]
+            color = BLUE if entry.blue else RED
+            related = (
+                not selected
+                and flight is not None
+                and flight.package_id is not None
+                and flight.package_id == entry.package_id
+                and flight.blue == entry.blue
+            )
+            if related and flight is not None:
+                color = (FLIGHT if entry.group == flight.group else PACKAGE)[entry.blue]
+            marker.related = related
+            marker.setBrush(color)
+            self.unit_labels[name].title.setBrush(
+                color.lighter(145) if color == PACKAGE[entry.blue] else color
+            )
             marker.setPen(QPen(QColor("#ffffff") if selected else SEA, 2))
-            marker.setZValue(3 if selected else 2)
+            marker.setZValue(4 if selected else 3 if related else 2)
         self._layout_labels()
 
-        flight = self.entries.get(group)
         self.selection.setToolTip(self._labels.get(group, ""))
         self.position_label.clear()
         self.altitude_label.clear()
@@ -635,8 +702,7 @@ class LiveFlightMap(QWidget):
             self.order_label.setText("No IMAC order recorded")
 
     def _change_imac(self) -> None:
-        group = self.selection.currentData()
-        sample = self.samples.get(group)
+        sample = self.samples.get(self.selection.currentData())
         if (
             self.complete
             or self._imac_pending is not None
@@ -644,6 +710,7 @@ class LiveFlightMap(QWidget):
             or sample.imac_control not in ("automatic", "manual")
         ):
             return
+        group = sample.group
         pause = sample.imac_control == "automatic"
         self._imac_error = None
         try:
@@ -668,9 +735,9 @@ class LiveFlightMap(QWidget):
                 self._imac_error = request.group, "DCS did not confirm the change."
                 self._imac_pending = None
 
-        group = self.selection.currentData()
+        sample = self.samples.get(self.selection.currentData())
+        group = sample.group if sample else ""
         entry = self.session.flights.get(group)
-        sample = self.samples.get(group)
         mode = sample.imac_control if sample and entry and entry.blue else None
         label = IMAC_STATES.get(mode or "", "")
         self.imac_button.setVisible(
@@ -738,7 +805,7 @@ class LiveFlightMap(QWidget):
                     ),
                 )
                 self._camera_updated = monotonic()
-                self._camera_group = target.group
+                self._camera_group = self.selection.currentData()
                 self._camera_pending = True
                 self.camera_status.setText("Waiting for DCS camera…")
         except (OSError, ValueError) as error:
