@@ -43,6 +43,10 @@ Active AFAC and air-assault navigation remain under their existing controllers. 
 
 ## Flight control on the live map
 
+Select **DCS F10 · Chart** above **Reset map view** to use the installed terrain's raster chart. Switching back to **Coastlines** keeps the current zoom and selection. The chart option appears when Escalation finds a local chart index. It works offline and needs no camera hook. The first view of a large area can take a few seconds to load.
+
+Zoom in for DCS parking positions in gold and runway centerlines where Escalation has airport geometry. The printed chart fades at close range because its symbols can be offset or oversized. Buildings and statics remain selectable through the live map's object list when mission visibility permits. The chart does not contain the F10 vector layer's building outlines.
+
 Select a BLUE AI flight in **Live map** and click **Pause IMAC**. Wait for **Manual control** before giving orders through F10. The switch releases temporary IMAC orders for that flight. Its normal DCS route and other controllers keep running. **Resume IMAC** allows new assignments. The per-flight setting stays in effect until changed in the map or F10, even if you select another flight.
 
 The map displays the state reported by DCS, including changes made through F10. A coalition pause takes priority and must be cleared in F10. Player flights, inactive groups and flights outside IMAC control have no switch. The controls use the mission's existing local telemetry folder independently of the camera hook. Requests expire eight seconds after the last sample used to issue them. Regenerate older missions to enable the controls.

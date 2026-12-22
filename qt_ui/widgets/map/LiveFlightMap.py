@@ -8,10 +8,13 @@ from datetime import timedelta
 from time import monotonic
 
 from dcs import Point
+from dcs.mapping import LatLng
+from dcs.terrain.terrain import Terrain
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QCloseEvent,
+    QHideEvent,
     QMouseEvent,
     QPainter,
     QPainterPath,
@@ -23,16 +26,20 @@ from PySide6.QtWidgets import (
     QComboBox,
     QGraphicsEllipseItem,
     QGraphicsItem,
+    QGraphicsPathItem,
+    QGraphicsRectItem,
     QGraphicsScene,
     QGraphicsView,
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 from shapely.geometry import MultiPolygon, Polygon
 
+from game import airportdata
 from game.dcscamera import (
     CAMERA_RENEW_SECONDS,
     CAMERA_REQUEST_SECONDS,
@@ -49,6 +56,7 @@ from game.liveflights import (
 from game.theater import ConflictTheater
 from game.theater.controlpoint import ControlPointType
 from game.utils import meters
+from qt_ui.widgets.map.dcschart import ChartLayer, chart_index
 
 BLUE = QColor("#73bdf8")
 RED = QColor("#ee8583")
@@ -111,6 +119,37 @@ def coastline_path(land: Polygon | MultiPolygon) -> QPainterPath:
                 path.lineTo(map_point(x, z))
             path.closeSubpath()
     return path
+
+
+def airfield_paths(terrain: Terrain) -> tuple[QPainterPath, QPainterPath]:
+    """Use the same airport offsets as the kneeboard's runway diagrams."""
+    path = QPainterPath()
+    parking = QPainterPath()
+    imagery = airportdata.load(terrain.name)
+    for airport in terrain.airports.values():
+        for slot in airport.parking_slots:
+            parking.addEllipse(map_point(slot.position.x, slot.position.y), 17, 17)
+        entry = imagery.for_airport(airport) if imagery is not None else None
+        if entry is None:
+            continue
+        for runway in entry.runways:
+            if runway.status != "active" or not any(
+                runway.matches_heading(strip.main.heading, 30)
+                for strip in airport.runways
+            ):
+                continue
+            for draw, lat, lng in (
+                (path.moveTo, runway.endpoint_a_lat, runway.endpoint_a_lng),
+                (path.lineTo, runway.endpoint_b_lat, runway.endpoint_b_lng),
+            ):
+                point = Point.from_latlng(
+                    LatLng(
+                        lat - entry.imagery_offset_lat, lng - entry.imagery_offset_lng
+                    ),
+                    terrain,
+                )
+                draw(map_point(point.x, point.y))
+    return path, parking
 
 
 class FlightMapView(QGraphicsView):
@@ -176,6 +215,8 @@ class LiveFlightMap(QWidget):
 
         self.map = FlightMapView()
         self.map.flight_clicked.connect(self._select_group)
+        self._base_labels: list[QGraphicsRectItem] = []
+        self._airfield_detail: QGraphicsPathItem | None = None
         self._overview = self._draw_basemap()
         self.map.setSceneRect(self._overview)
 
@@ -243,6 +284,27 @@ class LiveFlightMap(QWidget):
             controls.addWidget(self.camera_status)
             self._refresh_camera()
         controls.addStretch()
+        self.chart: ChartLayer | None = None
+        index = chart_index(theater.terrain.name)
+        if index is not None and index.is_file():
+            self.chart = ChartLayer(self.map, index)
+            self.chart.scale_changed.connect(self._chart_detail)
+            self.background = QComboBox()
+            self.background.setAccessibleName("Map background")
+            self.background.addItems(["Coastlines", "DCS F10 · Chart"])
+            self.background.setToolTip(
+                "Map background from the local DCS terrain installation"
+            )
+            self.background.currentIndexChanged.connect(self._background_changed)
+            self.chart_status = QLabel()
+            self.chart_status.setSizePolicy(
+                QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+            )
+            self.chart_status.setProperty("style", "mip-caption")
+            self.chart_status.setWordWrap(True)
+            self.chart.status.connect(self.chart_status.setText)
+            controls.addWidget(self.chart_status)
+            controls.addWidget(self.background)
         controls.addWidget(reset)
         sidebar = QWidget()
         sidebar.setMinimumWidth(210)
@@ -261,7 +323,7 @@ class LiveFlightMap(QWidget):
             if isinstance(land, (Polygon, MultiPolygon)):
                 coast_pen = QPen(COAST)
                 coast_pen.setCosmetic(True)
-                scene.addPath(coastline_path(land), coast_pen, LAND)
+                scene.addPath(coastline_path(land), coast_pen, LAND).setZValue(-2)
         bounds = QRectF()
         for base in self.theater.controlpoints:
             if base.cptype is ControlPointType.OFF_MAP:
@@ -278,19 +340,56 @@ class LiveFlightMap(QWidget):
             dot.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
             label = scene.addSimpleText(base.name)
             label.setBrush(NEUTRAL)
-            label.setPos(point)
-            label.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
-            label.setTransform(label.transform().translate(6, 1))
+            badge = scene.addRect(
+                label.boundingRect().adjusted(-3, -1, 3, 1), QPen(Qt.PenStyle.NoPen)
+            )
+            badge.setPos(point)
+            badge.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+            badge.setTransform(badge.transform().translate(7, 1))
+            label.setParentItem(badge)
+            self._base_labels.append(badge)
         if bounds.isEmpty():
             return QRectF(-100000, -100000, 200000, 200000)
         margin = max(12000.0, bounds.width() * 0.06, bounds.height() * 0.06)
         return bounds.adjusted(-margin, -margin, margin, margin)
+
+    def _background_changed(self, index: int) -> None:
+        assert self.chart is not None
+        enabled = index == 1
+        self.chart.set_enabled(enabled)
+        for badge in self._base_labels:
+            badge.setBrush(SEA if enabled else Qt.BrushStyle.NoBrush)
+        if not enabled:
+            self._chart_detail(0)
+
+    def _chart_detail(self, scale: float) -> None:
+        # Show airport geometry when the printed symbols grow larger than
+        # the runways they represent. All dimensions below are scene meters.
+        if self._airfield_detail is None and scale >= 0.02:
+            strips, parking = airfield_paths(self.theater.terrain)
+            runway = self.map.scene().addPath(strips, QPen(SEA, 65))
+            runway.setZValue(-0.5)
+            center = QGraphicsPathItem(strips, runway)
+            center.setPen(QPen(QColor("white"), 9, Qt.PenStyle.DashLine))
+            stands = QGraphicsPathItem(parking, runway)
+            stands.setPen(QPen(SEA, 6))
+            stands.setBrush(QColor("#ffdd8a"))
+            self._airfield_detail = runway
+        if self._airfield_detail is not None:
+            self._airfield_detail.setVisible(scale >= 0.02)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         if self._initial_view:
             self._initial_view = False
             self._fit_overview()
+        if self.chart is not None and self.background.currentIndex() == 1:
+            self.chart.set_enabled(True)
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        if self.chart is not None:
+            self.chart.set_enabled(False)
+        super().hideEvent(event)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._stop_camera()
