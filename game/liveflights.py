@@ -40,6 +40,8 @@ class ImacOrder(BaseModel):
 class FlightTelemetry(BaseModel):
     group: str
     position: FlightPosition | None = None
+    unit_name: str | None = None
+    unit_id: int | None = None
     order: ImacOrder | None = None
 
 

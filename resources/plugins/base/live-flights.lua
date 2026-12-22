@@ -1,11 +1,11 @@
 EscalationLiveFlights = {}
 
-local function leadPosition(name)
+local function leadUnit(name)
     local group = Group.getByName(name)
     if not group or not group:isExist() then return nil end
     for _, unit in ipairs(group:getUnits() or {}) do
         if unit:isExist() and unit:isActive() and unit:getLife() > 0 then
-            return unit:getPoint()
+            return unit
         end
     end
 end
@@ -21,11 +21,17 @@ function EscalationLiveFlights.start(missionId, groups)
         local flights = {}
         local imac = EscalationIMAC and EscalationIMAC.instance
         for _, name in ipairs(groups) do
-            local position = leadPosition(name)
+            local unit = leadUnit(name)
             local state = imac and imac.states[name]
             local order = state and state.lastOrder
-            if position or order then
-                flights[#flights + 1] = {group = name, position = position, order = order}
+            if unit or order then
+                flights[#flights + 1] = {
+                    group = name,
+                    position = unit and unit:getPoint(),
+                    unit_name = unit and unit:getName(),
+                    unit_id = unit and tonumber(unit:getID()),
+                    order = order,
+                }
             end
         end
         local snapshot = json:encode({mission_id = missionId, model_time = time, flights = flights})
