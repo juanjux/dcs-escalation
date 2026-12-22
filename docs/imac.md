@@ -43,6 +43,10 @@ Active AFAC and air-assault navigation remain under their existing controllers. 
 
 ## Flight control on the live map
 
+**Hide enemy units** removes opposing units and bases from the live map, clears any hidden selection and stops following a hidden unit. It also removes enemies from the object list. This local display filter does not change DCS F10 or the mission's telemetry permissions. When campaign visibility excludes enemies, the filter is locked on.
+
+With Realistic CAS enabled, enemy frontline groups and optional armor groups appear only while BLUE has a valid contact, even with the filter off. The live map shows the last observed position and reported types. It cannot follow these contacts with the camera. Reports disappear on expiry or when telemetry goes stale. The F10 contact marker option is independent. Regenerate the mission to use contact reports on the live map.
+
 Select **DCS F10 · Chart** above **Reset map view** to use the installed terrain's raster chart. Switching back to **Coastlines** keeps the current zoom and selection. The chart option appears when Escalation finds a local chart index. It works offline and needs no camera hook. The first view of a large area can take a few seconds to load.
 
 Zoom in for DCS parking positions in gold and runway centerlines where Escalation has airport geometry. The printed chart fades at close range because its symbols can be offset or oversized. Buildings and statics remain selectable through the live map's object list when mission visibility permits. The chart does not contain the F10 vector layer's building outlines.

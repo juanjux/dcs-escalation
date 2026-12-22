@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic, time
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
 from dcs.forcedoptions import ForcedOptions
@@ -52,6 +52,7 @@ class FlightTelemetry(BaseModel):
     unit_id: int | None = None
     order: ImacOrder | None = None
     imac_control: str | None = None
+    contact: str | None = None
 
 
 class ImacReceipt(BaseModel):
@@ -83,6 +84,8 @@ class LiveFlightSession:
         ]
         self.flights: dict[str, MonitoredFlight] = {}
         self.surface: dict[str, MonitoredFlight] = {}
+        self.contacts: dict[str, int] = {}
+        self.can_show_enemies = True
         self.scenery: dict[str, tuple[float, float]] = {}
         self.snapshot: FlightSnapshot | None = None
         self.last_received: float | None = None
@@ -127,6 +130,7 @@ class LiveFlightSession:
         return self.flights | self.surface
 
     def register(self, flights: list[FlightData], visibility: Views) -> None:
+        self.can_show_enemies = visibility is Views.All
         # Under fog of war, no enemy positions are exported. The two stricter
         # modes cannot identify which client aircraft the desktop user is flying.
         if visibility not in (Views.All, Views.Allies, Views.OnlyAllies):
@@ -144,12 +148,25 @@ class LiveFlightSession:
         }
 
     def register_surface(
-        self, mission: Mission, visibility: Views, unit_map: UnitMap | None
+        self,
+        mission: Mission,
+        visibility: Views,
+        unit_map: UnitMap | None,
+        realistic_cas: dict[str, Any] | None = None,
     ) -> None:
+        self.can_show_enemies = visibility is Views.All
         self.surface.clear()
+        self.contacts.clear()
         self.scenery.clear()
         if visibility not in (Views.All, Views.Allies, Views.OnlyAllies):
             return
+        managed: set[str] = set()
+        f10_contacts: set[str] = set()
+        if realistic_cas:
+            # Use Realistic CAS ownership, including optional armor groups
+            # and the exemption for known SAM sites.
+            managed = {row["name"] for row in realistic_cas["registry"]["groups"]}
+            f10_contacts = {row["name"] for row in realistic_cas["frontlineMapGroups"]}
         sides = ("blue", "red") if visibility is Views.All else ("blue",)
         for side in sides:
             blue = side == "blue"
@@ -159,9 +176,24 @@ class LiveFlightSession:
                     (CameraSubject.SHIP, country.ship_group),
                 ):
                     for group in groups:
-                        if group.hidden or not group.units:
+                        if not group.units:
                             continue
                         name = str(group.name)
+                        if (
+                            not blue
+                            and subject is CameraSubject.GROUND
+                            and name in managed
+                        ):
+                            # F10 hides native icons in favor of contact reports.
+                            # Preserve hidden flags belonging to other features.
+                            if not group.hidden or name in f10_contacts:
+                                self.contacts[name] = group.id
+                                self.surface[name] = MonitoredFlight(
+                                    f"Contact {group.id}", False, subject
+                                )
+                            continue
+                        if group.hidden:
+                            continue
                         self.surface[name] = MonitoredFlight(name, blue, subject)
                 for static_group in country.static_group:
                     if static_group.hidden or static_group.dead:
@@ -201,7 +233,8 @@ class LiveFlightSession:
         snapshot.flights = [
             flight
             for flight in snapshot.flights
-            if flight.group in self.flights or flight.group in self.surface
+            if (flight.group in self.flights or flight.group in self.surface)
+            and (flight.group not in self.contacts or flight.contact is not None)
         ]
         self._control_path = newest[0].with_suffix(".imac.json")
         self.snapshot = snapshot

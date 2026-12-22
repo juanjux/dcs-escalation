@@ -4,7 +4,7 @@ import logging
 import os
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 from uuid import uuid4
 
 from dcs import Mission
@@ -76,32 +76,41 @@ class LuaGenerator:
         flightoutcomes.inject(self)
         imac.inject(self, imac.configure(self, imac_options))
         if live_flights is not None:
-            visibility = self.game.settings.map_coalition_visibility
-            live_flights.register(self.mission_data.flights, visibility)
-            if self.game.settings.external_views_allowed:
-                live_flights.register_surface(self.mission, visibility, self.unit_map)
-            if live_flights.entries:
-                self.inject_plugin_script("base", "live-flights.lua", "live-flights")
-                groups = list(live_flights.flights) + [
-                    name
-                    for name, entry in live_flights.surface.items()
-                    if entry.subject is not CameraSubject.BUILDING
-                ]
-                statics = [
-                    name
-                    for name, entry in live_flights.surface.items()
-                    if entry.subject is CameraSubject.BUILDING
-                    and name not in live_flights.scenery
-                ]
-                self.inject_lua_trigger(
-                    f'EscalationLiveFlights.start("{live_flights.id}", '
-                    f"{dump_config(groups)}, {dump_config(statics)}, "
-                    f"{dump_config(live_flights.scenery)})",
-                    "Live map telemetry",
-                )
+            self._inject_live_map(live_flights, realistic_cas)
         for t in existing_start_triggers:
             self.mission.triggerrules.triggers.remove(t)
             self.mission.triggerrules.triggers.append(t)
+
+    def _inject_live_map(
+        self, live_flights: LiveFlightSession, realistic_cas: dict[str, Any] | None
+    ) -> None:
+        visibility = self.game.settings.map_coalition_visibility
+        live_flights.register(self.mission_data.flights, visibility)
+        if self.game.settings.external_views_allowed:
+            live_flights.register_surface(
+                self.mission, visibility, self.unit_map, realistic_cas
+            )
+        if not live_flights.entries:
+            return
+        self.inject_plugin_script("base", "live-flights.lua", "live-flights")
+        groups = list(live_flights.flights) + [
+            name
+            for name, entry in live_flights.surface.items()
+            if entry.subject is not CameraSubject.BUILDING
+            and name not in live_flights.contacts
+        ]
+        statics = [
+            name
+            for name, entry in live_flights.surface.items()
+            if entry.subject is CameraSubject.BUILDING
+            and name not in live_flights.scenery
+        ]
+        self.inject_lua_trigger(
+            f'EscalationLiveFlights.start("{live_flights.id}", '
+            f"{dump_config(groups)}, {dump_config(statics)}, "
+            f"{dump_config(live_flights.scenery)}, {dump_config(live_flights.contacts)})",
+            "Live map telemetry",
+        )
 
     def _inject_message_altitudes(self) -> None:
         trigger = TriggerStart(comment="Message altitude formatting")

@@ -13,7 +13,143 @@ from PySide6.QtWidgets import QApplication
 from game.dcscamera import CameraSubject, DcsCamera
 from game.liveflights import FlightSnapshot, LiveFlightSession, MonitoredFlight
 from game.theater import ConflictTheater
+from game.theater.controlpoint import ControlPointType
+from game.theater.player import Player
 from qt_ui.widgets.map.LiveFlightMap import LiveFlightMap
+
+
+def test_fog_hides_enemies_and_releases_the_camera(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr("game.liveflights._candidate_state_dirs", lambda: [tmp_path])
+    session = LiveFlightSession()
+    session.flights = {
+        "Blue": MonitoredFlight("Blue", True),
+        "Red": MonitoredFlight("Red", False),
+    }
+    session.surface = {"Ship": MonitoredFlight("Ship", False, CameraSubject.SHIP)}
+    base = SimpleNamespace(
+        name="Red base",
+        position=SimpleNamespace(x=1000, y=1000),
+        cptype=ControlPointType.AIRBASE,
+        captured=Player.RED,
+    )
+    theater = cast(
+        ConflictTheater,
+        SimpleNamespace(terrain=Kola(), landmap=None, controlpoints=[base]),
+    )
+    camera = DcsCamera(tmp_path)
+    camera.install()
+    view = LiveFlightMap(theater, session, camera=camera)
+    view.show()
+    app.processEvents()
+    session.paths[0].write_text(
+        json.dumps(
+            {
+                "mission_id": session.id,
+                "model_time": 10,
+                "flights": [
+                    {
+                        "group": g,
+                        "unit_name": g,
+                        "unit_id": i,
+                        "position": {"x": 1000, "y": 500, "z": 5000},
+                    }
+                    for i, g in enumerate(session.entries, 1)
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    session.poll()
+    view.refresh()
+    view.selection.setCurrentIndex(view.selection.findData("Red"))
+    view.camera_button.click()
+    assert camera.request_file.exists()
+    view.hide_enemies.click()
+    assert not camera.request_file.exists()
+    assert view.selection.currentData() is None
+    assert view.selection.findData("Red") == -1
+    assert not view.selection.toolTip() and not view.position_label.text()
+    assert set(view.markers) == {"Blue"}
+    assert all(not item.isVisible() for item in view._enemy_bases)
+    view.subject.setCurrentIndex(view.subject.findData(CameraSubject.SHIP))
+    assert view.selection.findData("Ship") == -1
+    assert "Ship" not in view.markers
+    view.hide_enemies.click()
+    assert view.markers["Ship"].isVisible()
+    view.subject.setCurrentIndex(0)
+    view.selection.setCurrentIndex(view.selection.findData("Blue"))
+    view.hide_enemies.click()
+    assert view.selection.currentData() == "Blue"
+    view.close()
+
+    session.can_show_enemies = False
+    restricted = LiveFlightMap(theater, session)
+    restricted.refresh()
+    assert (
+        restricted.hide_enemies.isChecked() and not restricted.hide_enemies.isEnabled()
+    )
+    assert restricted.selection.findData("Red") == -1
+    restricted.close()
+
+
+def test_only_fresh_realistic_cas_reports_appear_in_the_ground_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr("game.liveflights._candidate_state_dirs", lambda: [tmp_path])
+    monkeypatch.setattr("qt_ui.widgets.map.LiveFlightMap.monotonic", lambda: 100)
+    session = LiveFlightSession()
+    session.surface = {
+        "Secret": MonitoredFlight("Contact 42", False, CameraSubject.GROUND)
+    }
+    session.contacts = {"Secret": 42}
+    theater = cast(
+        ConflictTheater, SimpleNamespace(terrain=Kola(), landmap=None, controlpoints=[])
+    )
+    camera = DcsCamera(tmp_path)
+    camera.install()
+    view = LiveFlightMap(theater, session, camera=camera)
+    view.show()
+    app.processEvents()
+    view.subject.setCurrentIndex(view.subject.findData(CameraSubject.GROUND))
+    assert view.selection.count() == 1
+    session.last_received = 100
+    session.snapshot = FlightSnapshot.model_validate(
+        {
+            "mission_id": session.id,
+            "model_time": 10,
+            "flights": [
+                {
+                    "group": "Secret",
+                    "contact": "Truck",
+                    "position": {"x": 1000, "y": 500, "z": 5000},
+                }
+            ],
+        }
+    )
+    view.refresh()
+    view.selection.setCurrentIndex(1)
+    assert view.selection.currentText() == "Contact 42 · Truck"
+    assert "Last reported" in view.position_label.text()
+    assert not view.camera_button.isEnabled()
+    assert view.markers["Secret"].toolTip() == view.selection.currentText()
+    session.last_received = 90
+    view.refresh()
+    assert view.selection.count() == 1 and not view.markers
+    session.last_received = 100
+    view.refresh()
+    assert view.selection.count() == 2
+    view.selection.setCurrentIndex(1)
+    session.snapshot = session.snapshot.model_copy(update={"flights": []})
+    view.refresh()
+    assert not view.markers and not view.position_label.text()
+    assert view.selection.count() == 1 and not view.selection.toolTip()
+    view.close()
 
 
 def test_selecting_a_live_marker_shows_altitude_and_imac_reason(

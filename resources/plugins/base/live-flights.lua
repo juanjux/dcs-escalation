@@ -11,7 +11,30 @@ local function leadUnit(name)
     end
 end
 
-function EscalationLiveFlights.start(missionId, groups, statics, scenery)
+-- As on F10, a BLUE contact is a report. Reading the live lead unit here
+-- would reveal movement since the last observation and allow camera tracking.
+local function readContact(fog, id)
+    -- Skip the adapter's DCS liveness checks for concealed groups.
+    if fog.service:isRevealed(id, 2) then return fog:getContact(id, 2) end
+end
+
+local function appendContacts(flights, contacts)
+    local mission = RealisticCAS and RealisticCAS.mission
+    local fog = mission and mission.active and mission.fog
+    if not fog or not contacts then return end
+    for name, id in pairs(contacts) do
+        local ok, report = pcall(readContact, fog, id)
+        if ok and report and report.owner == 1 and report.revealed == true
+            and report.lastPosition then
+            flights[#flights + 1] = {
+                group = name, position = report.lastPosition,
+                contact = RealisticCAS.contactDescription(report),
+            }
+        end
+    end
+end
+
+function EscalationLiveFlights.start(missionId, groups, statics, scenery, contacts)
     if not debriefing_file_location or not io or not json or not os then return end
     local directory = debriefing_file_location:match("^(.*[/\\])")
     if not directory then return end
@@ -85,6 +108,7 @@ function EscalationLiveFlights.start(missionId, groups, statics, scenery)
                 unit_name = name,
             }
         end
+        appendContacts(flights, contacts)
         local snapshot = json:encode({
             mission_id = missionId, model_time = time, flights = flights,
             control_stamp = control and lastWrite, control_ack = acknowledgement,

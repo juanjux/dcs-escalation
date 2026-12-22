@@ -23,6 +23,7 @@ from PySide6.QtGui import (
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QGraphicsEllipseItem,
     QGraphicsItem,
@@ -203,18 +204,30 @@ class LiveFlightMap(QWidget):
         self.camera = camera
         self._camera_installed = camera is not None and camera.installed()
         self._camera_request: CameraRequest | None = None
+        self._camera_group: str | None = None
         self._camera_updated = 0.0
         self._camera_pending = False
         self.complete = False
         self.samples: dict[str, FlightTelemetry] = {}
         self.markers: dict[str, QGraphicsEllipseItem] = {}
         self._displayed: FlightSnapshot | None = None
+        self._contacts_stale = True
         self._imac_pending: PendingImacRequest | None = None
         self._imac_error: tuple[str, str] | None = None
         self._initial_view = True
 
         self.map = FlightMapView()
         self.map.flight_clicked.connect(self._select_group)
+        self.hide_enemies = QCheckBox("Hide enemy units")
+        self.hide_enemies.setChecked(not session.can_show_enemies)
+        self.hide_enemies.setEnabled(session.can_show_enemies)
+        self.hide_enemies.setToolTip(
+            "Hide enemy markers and remove them from the object list. "
+            "Realistic CAS contacts require a current report even when unchecked."
+            if session.can_show_enemies
+            else "Enemy positions are disabled by the campaign map settings."
+        )
+        self._enemy_bases: list[QGraphicsItem] = []
         self._base_labels: list[QGraphicsRectItem] = []
         self._airfield_detail: QGraphicsPathItem | None = None
         self._overview = self._draw_basemap()
@@ -235,7 +248,9 @@ class LiveFlightMap(QWidget):
         for kind, caption in SUBJECT_LABELS.items():
             if kind in surface_types:
                 self.subject.addItem(caption, kind)
+        self._labels = self._visible_labels()
         self._populate_selection()
+        self.hide_enemies.toggled.connect(self._visibility_changed)
         self.selection.currentIndexChanged.connect(self._selection_changed)
         self.subject.currentIndexChanged.connect(self._subject_changed)
 
@@ -284,6 +299,7 @@ class LiveFlightMap(QWidget):
             controls.addWidget(self.camera_status)
             self._refresh_camera()
         controls.addStretch()
+        controls.addWidget(self.hide_enemies)
         self.chart: ChartLayer | None = None
         index = chart_index(theater.terrain.name)
         if index is not None and index.is_file():
@@ -348,6 +364,10 @@ class LiveFlightMap(QWidget):
             badge.setTransform(badge.transform().translate(7, 1))
             label.setParentItem(badge)
             self._base_labels.append(badge)
+            if not base.captured.is_blue and not base.captured.is_neutral:
+                for item in (dot, badge):
+                    self._enemy_bases.append(item)
+                    item.setVisible(not self.hide_enemies.isChecked())
         if bounds.isEmpty():
             return QRectF(-100000, -100000, 200000, 200000)
         margin = max(12000.0, bounds.width() * 0.06, bounds.height() * 0.06)
@@ -401,17 +421,56 @@ class LiveFlightMap(QWidget):
     def _select_group(self, group: str) -> None:
         self.selection.setCurrentIndex(self.selection.findData(group))
 
+    def _visible_labels(self) -> dict[str, str]:
+        labels = {}
+        for group, entry in self.entries.items():
+            if self.hide_enemies.isChecked() and not entry.blue:
+                continue
+            if group in self.session.contacts:
+                sample = self.samples.get(group)
+                if (
+                    self._contacts_stale
+                    or not sample
+                    or not sample.contact
+                    or sample.position is None
+                ):
+                    continue
+                labels[group] = f"{entry.label} · {sample.contact}"
+            else:
+                labels[group] = entry.label
+        return labels
+
+    def _visibility_changed(self) -> None:
+        for item in self._enemy_bases:
+            item.setVisible(not self.hide_enemies.isChecked())
+        self._sync_visibility()
+
+    def _sync_visibility(self) -> None:
+        labels = self._visible_labels()
+        if self._labels != labels:
+            self._labels = labels
+            if self._camera_group is not None and self._camera_group not in labels:
+                self._stop_camera()
+            for group in self.markers.keys() - labels.keys():
+                self.map.scene().removeItem(self.markers.pop(group))
+            self._populate_selection()
+        self._refresh_markers()
+        self._show_selection()
+
     def _populate_selection(self) -> None:
         kind = CameraSubject(self.subject.currentData())
+        previous = self.selection.currentData()
         self.selection.blockSignals(True)
         self.selection.clear()
         self.selection.addItem(
             "Select a flight" if kind is CameraSubject.AIRCRAFT else "Select an object",
             None,
         )
-        for group, entry in sorted(self.entries.items(), key=lambda row: row[1].label):
-            if entry.subject is kind:
-                self.selection.addItem(entry.label, group)
+        for group, label in sorted(self._labels.items(), key=lambda row: row[1]):
+            if self.entries[group].subject is kind:
+                self.selection.addItem(label, group)
+        if previous is not None:
+            self.selection.setCurrentIndex(max(0, self.selection.findData(previous)))
         self.selection.blockSignals(False)
 
     def _subject_changed(self) -> None:
@@ -427,17 +486,23 @@ class LiveFlightMap(QWidget):
 
     def refresh(self) -> None:
         snapshot = self.session.snapshot
-        if snapshot is not None and snapshot is not self._displayed:
+        stale = (
+            self.session.last_received is None
+            or monotonic() - self.session.last_received >= STALE_AFTER_SECONDS
+        )
+        if snapshot is not None and (
+            snapshot is not self._displayed or stale != self._contacts_stale
+        ):
             self._displayed = snapshot
+            self._contacts_stale = stale
             self.samples = {sample.group: sample for sample in snapshot.flights}
-            self._refresh_markers()
-            self._show_selection()
+            self._sync_visibility()
 
         if self.complete:
             self.status.setText("Mission ended")
         elif self.session.last_received is None:
             self.status.setText("Waiting for DCS telemetry")
-        elif monotonic() - self.session.last_received >= STALE_AFTER_SECONDS:
+        elif stale:
             self.status.setText("Updates paused · showing last DCS sample")
         elif snapshot is not None:
             elapsed = timedelta(seconds=int(snapshot.model_time))
@@ -455,7 +520,11 @@ class LiveFlightMap(QWidget):
                 and sample.position is not None
             )
         for group, sample in self.samples.items():
-            if sample.position is not None and self.entries[group].subject is kind:
+            if (
+                group in self._labels
+                and sample.position is not None
+                and self.entries[group].subject is kind
+            ):
                 self._move_marker(group, sample)
 
     def _move_marker(self, group: str, sample: FlightTelemetry) -> None:
@@ -468,8 +537,8 @@ class LiveFlightMap(QWidget):
             )
             marker.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
             marker.setData(0, group)
-            marker.setToolTip(flight.label)
             self.markers[group] = marker
+        self.markers[group].setToolTip(self._labels[group])
         point = map_point(position.x, position.z)
         self.markers[group].setPos(point)
         if not self.map.sceneRect().contains(point):
@@ -484,7 +553,7 @@ class LiveFlightMap(QWidget):
             marker.setZValue(3 if selected else 2)
 
         flight = self.entries.get(group)
-        self.selection.setToolTip(flight.label if flight is not None else "")
+        self.selection.setToolTip(self._labels.get(group, ""))
         self.position_label.clear()
         self.altitude_label.clear()
         self.order_label.clear()
@@ -498,8 +567,9 @@ class LiveFlightMap(QWidget):
             coords = Point(pos.x, pos.z, self.theater.terrain).latlng()
             ns = "N" if coords.lat >= 0 else "S"
             ew = "E" if coords.lng >= 0 else "W"
+            caption = "Last reported position\n" if sample.contact else "Position  "
             self.position_label.setText(
-                f"Position  {abs(coords.lat):.4f}° {ns}  {abs(coords.lng):.4f}° {ew}"
+                f"{caption}{abs(coords.lat):.4f}° {ns}  {abs(coords.lng):.4f}° {ew}"
             )
             if flight.subject is CameraSubject.AIRCRAFT:
                 self.altitude_label.setText(
@@ -594,6 +664,8 @@ class LiveFlightMap(QWidget):
         ):
             return None
         sample = self.samples.get(self.selection.currentData())
+        if sample is not None and sample.group in self.session.contacts:
+            return None
         if sample is not None and sample.position is not None and sample.unit_name:
             return sample
         return None
@@ -622,6 +694,7 @@ class LiveFlightMap(QWidget):
                     ),
                 )
                 self._camera_updated = monotonic()
+                self._camera_group = target.group
                 self._camera_pending = True
                 self.camera_status.setText("Waiting for DCS camera…")
         except (OSError, ValueError) as error:
@@ -687,6 +760,7 @@ class LiveFlightMap(QWidget):
     def _release_camera(self, status: str = "Camera released.") -> None:
         request = self._camera_request
         self._camera_request = None
+        self._camera_group = None
         self._camera_pending = False
         if self.camera is not None and request is not None:
             try:
