@@ -20,7 +20,7 @@ POLL_INTERVAL_SECONDS = 2
 
 
 def _candidate_state_dirs() -> list[Path]:
-    """Directories the DCS export hook may write ``state.json`` into.
+    """Directories the DCS export hook may write mission state and telemetry into.
 
     Mirrors the discovery order of ``resources/plugins/base/
     dcs_retribution.lua`` so the Python side looks wherever the Lua side
@@ -130,6 +130,9 @@ class PollDebriefingFileThread(Thread):
         )
 
         while not self.stopped():
+            live_flights = self.mission_sim.live_flights
+            if live_flights is not None and live_flights.flights:
+                live_flights.poll()
             try:
                 # Re-scan every tick: the stamped variant creates new files,
                 # and the Lua hook may only manage to write partway through.

@@ -55,6 +55,7 @@ from ..radio.datalink import DataLinkRegistry
 
 if TYPE_CHECKING:
     from game import Game
+    from game.liveflights import LiveFlightSession
 
 CARCASS_SUPPRESS_RADIUS_M = 5.0
 
@@ -77,9 +78,16 @@ def refresh_motorpool_target_flight_plans(game: Game) -> None:
 
 
 class MissionGenerator:
-    def __init__(self, game: Game, time: datetime) -> None:
+    def __init__(
+        self,
+        game: Game,
+        time: datetime,
+        *,
+        live_flights: LiveFlightSession | None = None,
+    ) -> None:
         self.game = game
         self.time = time
+        self.live_flights = live_flights
         self.mission = Mission(game.theater.terrain)
         self.unit_map = UnitMap()
 
@@ -163,7 +171,7 @@ class MissionGenerator:
         VisualsGenerator(self.mission, self.game).generate()
         LuaGenerator(
             self.game, self.mission, self.mission_data, self.unit_map
-        ).generate()
+        ).generate(self.live_flights)
         DrawingsGenerator(self.mission, self.game, self.mission_data).generate()
 
         # The cockpit's own copy of the threat rings and the front line. Not part of

@@ -1086,6 +1086,7 @@ def test_expired_dead_support_names_the_remaining_point_defence() -> None:
         assert(history[#history].kind=='rtb')
         assert(history[#history].reason==
           'DEAD/SEAD ended; attack corridor still unsafe (POINT DEFENCE: SHORAD-unit)')
+        assert(EscalationIMAC.instance.states.STRIKE.lastOrder == history[#history])
     """)
 
 

@@ -29,6 +29,7 @@ do
     end
     local function record(s,kind,reason)
       local entry={time=now,group=s.meta.group,side=s.meta.side,kind=kind,reason=reason}
+      if kind~='blocked' and kind~='error' then s.lastOrder=entry end
       api.history[#api.history+1]=entry
       if #api.history>128 then table.remove(api.history,1) end
       io.report(entry)

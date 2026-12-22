@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Callable, Optional
+from typing import Callable, Optional, TYPE_CHECKING
 
 from PySide6 import QtCore
 from PySide6.QtCore import Qt
@@ -29,12 +29,16 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QSizePolicy,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from game.debriefing import Debriefing
 from game.theater import Player
+
+if TYPE_CHECKING:
+    from qt_ui.widgets.map.LiveFlightMap import LiveFlightMap
 
 ICONS = "./resources/ui"
 
@@ -159,7 +163,9 @@ class EventRow(QFrame):
 class MissionProgressPanel(QFrame):
     """The embedded waiting/progress panel. Build once, then push data into it."""
 
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self, parent: Optional[QWidget] = None, *, live_map: LiveFlightMap | None = None
+    ) -> None:
         super().__init__(parent)
         self.setProperty("style", "mission-panel")
         self.setProperty("state", "in-progress")
@@ -173,13 +179,21 @@ class MissionProgressPanel(QFrame):
         self._seen_captures: set[str] = set()
         self._shown_ground_by_cat: dict[str, int] = {}
         self._completed = False
+        self.live_map = live_map
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
         root.addWidget(self._build_header())
         root.addWidget(self._build_stats_strip())
-        root.addWidget(self._build_main_row(), stretch=1)
+        main_row = self._build_main_row()
+        if live_map is not None:
+            tabs = QTabWidget()
+            tabs.addTab(main_row, "Overview")
+            tabs.addTab(live_map, "Live map")
+            root.addWidget(tabs, stretch=1)
+        else:
+            root.addWidget(main_row, stretch=1)
         root.addWidget(self._build_footer())
 
     # ---- header ---------------------------------------------------------- #
@@ -835,6 +849,8 @@ class MissionProgressPanel(QFrame):
     # ---- state switch ---------------------------------------------------- #
     def set_complete(self, complete: bool) -> None:
         self._completed = complete
+        if self.live_map is not None:
+            self.live_map.complete = complete
         self.setProperty("state", "complete" if complete else "in-progress")
         self.style().unpolish(self)
         self.style().polish(self)

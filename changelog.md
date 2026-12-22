@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Map]** Track live DCS flight positions, altitude and IMAC orders.
 * **[Mods]** Add support for the SYNTAX Typhoon FGR4 (1.0.0-beta).
 * **[Squadrons]** Show the required parking category when a relocation destination lacks compatible slots.
 * **[IADS]** Name destroyed, unpowered or relocating nodes that block a site's radio path to command in map tooltips and network details.
