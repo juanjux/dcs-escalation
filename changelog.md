@@ -1,7 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
-* **[Map]** Jump to a selected live flight in DCS with optional camera support.
+* **[Map]** Follow aircraft, ground units and ships in DCS, or view buildings from above.
 * **[Map]** Track live DCS flight positions, altitude and IMAC orders.
 * **[Mods]** Add support for the SYNTAX Typhoon FGR4 (1.0.0-beta).
 * **[Squadrons]** Show the required parking category when a relocation destination lacks compatible slots.

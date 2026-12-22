@@ -3,7 +3,8 @@ local directory = lfs.writedir() .. "Scripts/EscalationLiveMap/"
 local previousStart = LuaExportStart
 local previousFrame = LuaExportBeforeNextFrame
 local missionStarted = os.time()
-local lastPoll, lastToken, pending
+local lastPoll, lastToken, active
+local framing = {aircraft = {80, 28}, ground = {38, 17}, ship = {160, 65}}
 
 local function respond(token, status)
     local file = io.open(directory .. "response.txt", "wb")
@@ -19,80 +20,136 @@ local function request()
     local payload = file:read(4096)
     file:close()
     if not payload then return end
-    local token, expiry, unitId, unitName =
-        payload:match("^([0-9a-f]+)\n(%d+)\n(%d+)\n([^\r\n%z]+)\n$")
-    if not token or #token ~= 32 or token == lastToken then return end
-    lastToken = token
-    expiry = tonumber(expiry)
-    if expiry <= os.time() or expiry - 8 < missionStarted then
-        respond(token, "expired")
-        return
+    local token, start, expiry, unitId, subject, name, coords =
+        payload:match("^([0-9a-f]+)\n(%d+)\n(%d+)\n(%d+)\n([a-z]+)\n([^\r\n%z]+)\n([^\r\n]*)\n$")
+    if not token or #token ~= 32 or not (framing[subject] or subject == "building") then return end
+    local position
+    if subject == "building" then
+        local x, y, z = coords:match("^(%-?%d+%.%d+),(%-?%d+%.%d+),(%-?%d+%.%d+)$")
+        if not x then return end
+        position = {x = tonumber(x), y = tonumber(y), z = tonumber(z)}
     end
-    return {token = token, unitId = tonumber(unitId), unitName = unitName}
+    return {
+        token = token, start = tonumber(start), expiry = tonumber(expiry),
+        unitId = tonumber(unitId), name = name, subject = subject, position = position,
+    }
 end
 
-local function aircraftFor(target)
-    local object = LoGetObjectById and LoGetObjectById(target.unitId)
-    if object and object.UnitName == target.unitName then return object end
+local function matchingObject(id, name)
+    local object = LoGetObjectById(id)
+    if object and object.UnitName == name then return object end
+end
+
+local function findId(target)
+    if not LoGetObjectById then return nil end
+    if target.unitId ~= 0 and matchingObject(target.unitId, target.name) then
+        return target.unitId
+    end
     if LoGetWorldObjects then
-        for _, candidate in pairs(LoGetWorldObjects("units") or {}) do
-            if candidate.UnitName == target.unitName then return candidate end
+        for id, candidate in pairs(LoGetWorldObjects("units") or {}) do
+            if candidate.UnitName == target.name then
+                return tonumber(id)
+            end
         end
     end
 end
 
-local function lookAt(aircraft)
-    local p = aircraft.Position
+local function followPose(target)
+    local object = matchingObject(target.unitId, target.name)
+    local p = object and object.Position
     if not p then return nil end
-    local heading = aircraft.Heading or 0
+    local heading = object.Heading or 0
     local north, east = math.cos(heading), math.sin(heading)
-    local behind, above = 520, 200
+    local behind, above = unpack(framing[target.subject])
+    local x, z = p.x - behind * north, p.z - behind * east
+    local terrain = LoGetAltitude and LoGetAltitude(x, z)
+    if terrain then above = math.max(above, terrain - p.y + 8) end
     local distance = math.sqrt(behind * behind + above * above)
     local horizontal, vertical = behind / distance, above / distance
     return {
-        p = {x = p.x - behind * north, y = p.y + above, z = p.z - behind * east},
+        p = {x = x, y = p.y + above, z = z},
         x = {x = horizontal * north, y = -vertical, z = horizontal * east},
         y = {x = vertical * north, y = horizontal, z = vertical * east},
         z = {x = -east, y = 0, z = north},
     }
 end
 
+local function overheadPose(position)
+    local terrain = LoGetAltitude and LoGetAltitude(position.x, position.z)
+    return {
+        p = {x = position.x, y = math.max(position.y, terrain or position.y) + 210, z = position.z},
+        x = {x = 0, y = -1, z = 0},
+        y = {x = 1, y = 0, z = 0},
+        z = {x = 0, y = 0, z = 1},
+    }
+end
+
+local function finish(status)
+    respond(active.token, status)
+    active = nil
+end
+
+local function poll(now)
+    local target = request()
+    if active and (not target or target.token ~= active.token) then
+        finish("stopped")
+    end
+    if not target then return false end
+    local permitted = not LoIsObjectExportAllowed or LoIsObjectExportAllowed()
+    if active then
+        if not permitted then
+            finish("restricted")
+        elseif target.expiry <= now then
+            finish("expired")
+        end
+        return false
+    end
+    if target.token == lastToken then return false end
+    lastToken = target.token
+    if target.expiry <= now or target.start < missionStarted then
+        respond(target.token, "expired")
+    elseif not permitted then
+        respond(target.token, "restricted")
+    else
+        local ok, id = pcall(findId, target)
+        if LoSetCameraPosition and (target.position or (ok and id))
+            and pcall(LoSetCommand, 158) then
+            target.unitId = id
+            active = target
+            -- Let DCS enter the free camera before setting its pose.
+            return true
+        end
+        respond(target.token, "unavailable")
+    end
+    return false
+end
+
 function LuaExportStart()
     missionStarted = os.time()
-    lastPoll, lastToken, pending = nil, nil, nil
+    lastPoll, lastToken, active = nil, nil, nil
     if previousStart then previousStart() end
 end
 
 function LuaExportBeforeNextFrame()
     if previousFrame then previousFrame() end
-    if pending then
-        local jump = pending
-        pending = nil
-        local ok = pcall(LoSetCameraPosition, jump.pose)
-        respond(jump.token, ok and "sent" or "unavailable")
-        return
-    end
     local now = os.time()
-    if now == lastPoll then return end
-    lastPoll = now
-    local target = request()
-    if not target then return end
-    if LoIsObjectExportAllowed and not LoIsObjectExportAllowed() then
-        respond(target.token, "restricted")
-        return
+    if now ~= lastPoll then
+        lastPoll = now
+        if poll(now) then return end
     end
-    local ok, pose = pcall(function()
-        local aircraft = aircraftFor(target)
-        return aircraft and lookAt(aircraft)
-    end)
-    if not ok or not pose then
-        respond(target.token, "unavailable")
-        return
+    if not active then return end
+    local ok, pose
+    if active.position then
+        ok, pose = pcall(overheadPose, active.position)
+    else
+        ok, pose = pcall(followPose, active)
     end
-    -- Switch to the F11 free camera before setting its pose on the next frame.
-    if not LoSetCameraPosition or not pcall(LoSetCommand, 158) then
-        respond(target.token, "unavailable")
-        return
+    if not ok or not pose or not pcall(LoSetCameraPosition, pose) then
+        finish("unavailable")
+    elseif active.position then
+        finish("sent")
+    elseif not active.reported then
+        respond(active.token, "following")
+        active.reported = true
     end
-    pending = {token = target.token, pose = pose}
 end

@@ -10,7 +10,7 @@ local function leadUnit(name)
     end
 end
 
-function EscalationLiveFlights.start(missionId, groups)
+function EscalationLiveFlights.start(missionId, groups, statics, scenery)
     if not debriefing_file_location or not io or not json or not os then return end
     local directory = debriefing_file_location:match("^(.*[/\\])")
     if not directory then return end
@@ -33,6 +33,22 @@ function EscalationLiveFlights.start(missionId, groups)
                     order = order,
                 }
             end
+        end
+        for _, name in ipairs(statics or {}) do
+            local object = StaticObject.getByName(name)
+            if object and object:isExist() then
+                flights[#flights + 1] = {
+                    group = name, position = object:getPoint(), unit_name = name,
+                }
+            end
+        end
+        for name, coordinates in pairs(scenery or {}) do
+            local x, z = coordinates[1], coordinates[2]
+            flights[#flights + 1] = {
+                group = name,
+                position = {x = x, y = land.getHeight({x = x, y = z}), z = z},
+                unit_name = name,
+            }
         end
         local snapshot = json:encode({mission_id = missionId, model_time = time, flights = flights})
         local file, openError = io.open(path, "w")
