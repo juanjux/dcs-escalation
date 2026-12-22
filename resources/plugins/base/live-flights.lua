@@ -1,17 +1,55 @@
 EscalationLiveFlights = {}
 
+local function active(unit)
+    return unit:isExist() and unit:isActive() and unit:getLife() > 0
+end
+
 local function leadUnit(name)
     local group = Group.getByName(name)
     if not group or not group:isExist() then return nil end
     local units = group:getUnits() or {}
     for _, unit in ipairs(units) do
-        if unit:isExist() and unit:isActive() and unit:getLife() > 0 then
+        if active(unit) then
             return unit, group, units
         end
     end
 end
 
-function EscalationLiveFlights.start(missionId, groups, statics, scenery)
+-- As on F10, a BLUE contact is a report. Reading the live lead unit here
+-- would reveal movement since the last observation and allow camera tracking.
+local function readContact(fog, id)
+    -- Skip the adapter's DCS liveness checks for concealed groups.
+    if fog.service:isRevealed(id, 2) then return fog:getContact(id, 2) end
+end
+
+local function appendContacts(flights, contacts)
+    local mission = RealisticCAS and RealisticCAS.mission
+    local fog = mission and mission.active and mission.fog
+    if not fog or not contacts then return end
+    for name, id in pairs(contacts) do
+        local ok, report = pcall(readContact, fog, id)
+        if ok and report and report.owner == 1 and report.revealed == true
+            and report.lastPosition then
+            flights[#flights + 1] = {
+                group = name, position = report.lastPosition,
+                contact = RealisticCAS.contactDescription(report),
+            }
+        end
+    end
+end
+
+local function appendUnit(flights, name, unit, order, mode)
+    flights[#flights + 1] = {
+        group = name,
+        position = unit and unit:getPoint(),
+        unit_name = unit and unit:getName(),
+        unit_id = unit and tonumber(unit:getID()),
+        order = order,
+        imac_control = mode,
+    }
+end
+
+function EscalationLiveFlights.start(missionId, groups, statics, scenery, contacts, formations)
     if not debriefing_file_location or not io or not json or not os then return end
     local directory = debriefing_file_location:match("^(.*[/\\])")
     if not directory then return end
@@ -59,14 +97,14 @@ function EscalationLiveFlights.start(missionId, groups, statics, scenery)
             end
             local order = state and state.lastOrder
             if unit or order then
-                flights[#flights + 1] = {
-                    group = name,
-                    position = unit and unit:getPoint(),
-                    unit_name = unit and unit:getName(),
-                    unit_id = unit and tonumber(unit:getID()),
-                    order = order,
-                    imac_control = mode,
-                }
+                appendUnit(flights, name, unit, order, mode)
+                if unit and formations and formations[name] then
+                    for _, member in ipairs(units) do
+                        if member ~= unit and active(member) then
+                            appendUnit(flights, name, member, order, mode)
+                        end
+                    end
+                end
             end
         end
         for _, name in ipairs(statics or {}) do
@@ -85,6 +123,7 @@ function EscalationLiveFlights.start(missionId, groups, statics, scenery)
                 unit_name = name,
             }
         end
+        appendContacts(flights, contacts)
         local snapshot = json:encode({
             mission_id = missionId, model_time = time, flights = flights,
             control_stamp = control and lastWrite, control_ack = acknowledgement,

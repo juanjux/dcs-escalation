@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from time import monotonic, time
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
 from dcs.forcedoptions import ForcedOptions
@@ -27,10 +27,27 @@ STALE_AFTER_SECONDS = 8
 
 
 @dataclass(frozen=True)
+class MapWaypoint:
+    x: float
+    z: float
+    name: str
+
+
+@dataclass(frozen=True)
 class MonitoredFlight:
-    label: str
+    name: str
     blue: bool
     subject: CameraSubject = CameraSubject.AIRCRAFT
+    aircraft: str = ""
+    mission: str = ""
+    target: str = ""
+    group: str = ""
+    package_id: int | None = None
+    route: tuple[MapWaypoint, ...] = ()
+
+    @property
+    def label(self) -> str:
+        return " · ".join(filter(None, (self.name, self.mission, self.target)))
 
 
 class FlightPosition(BaseModel):
@@ -52,6 +69,7 @@ class FlightTelemetry(BaseModel):
     unit_id: int | None = None
     order: ImacOrder | None = None
     imac_control: str | None = None
+    contact: str | None = None
 
 
 class ImacReceipt(BaseModel):
@@ -82,7 +100,10 @@ class LiveFlightSession:
             for directory in _candidate_state_dirs()
         ]
         self.flights: dict[str, MonitoredFlight] = {}
+        self.member_keys: dict[str, dict[str, str]] = {}
         self.surface: dict[str, MonitoredFlight] = {}
+        self.contacts: dict[str, int] = {}
+        self.can_show_enemies = True
         self.scenery: dict[str, tuple[float, float]] = {}
         self.snapshot: FlightSnapshot | None = None
         self.last_received: float | None = None
@@ -124,9 +145,34 @@ class LiveFlightSession:
 
     @property
     def entries(self) -> dict[str, MonitoredFlight]:
-        return self.flights | self.surface
+        entries = self.flights | self.surface
+        for group, members in self.member_keys.items():
+            flight = self.flights[group]
+            for number, key in enumerate(members.values(), 1):
+                entries[key] = replace(flight, name=f"{flight.name}-{number}")
+        return entries
 
-    def register(self, flights: list[FlightData], visibility: Views) -> None:
+    def map_samples(self, snapshot: FlightSnapshot) -> dict[str, FlightTelemetry]:
+        samples = {}
+        for sample in snapshot.flights:
+            members = self.member_keys.get(sample.group)
+            if members and sample.unit_name:
+                # DCS renumbers the surviving array when a member disappears.
+                key = members.get(sample.unit_name)
+                if key is not None:
+                    samples[key] = sample
+            else:
+                samples[sample.group] = sample
+        return samples
+
+    def register(
+        self,
+        flights: list[FlightData],
+        visibility: Views,
+        mission: Mission | None = None,
+    ) -> None:
+        self.can_show_enemies = visibility is Views.All
+        self.member_keys.clear()
         # Under fog of war, no enemy positions are exported. The two stricter
         # modes cannot identify which client aircraft the desktop user is flying.
         if visibility not in (Views.All, Views.Allies, Views.OnlyAllies):
@@ -134,22 +180,60 @@ class LiveFlightSession:
             return
         self.flights = {
             flight.group_name: MonitoredFlight(
-                f"{flight.custom_name or flight.callsign} · {flight.flight_type.value}"
-                f" · {flight.package.target.name}",
+                flight.custom_name or flight.callsign,
                 flight.friendly.is_blue,
+                aircraft=flight.aircraft_type.dcs_id,
+                mission=flight.flight_type.value,
+                target=flight.package.target.name,
+                group=flight.group_name,
+                # Packages can share a target. Identity only matters within this launch.
+                package_id=id(flight.package),
             )
             for flight in flights
             if flight.group_name
             and (visibility is Views.All or flight.friendly.is_blue)
         }
+        if mission is None:
+            return
+        # Record exactly the route sent to DCS, including air starts and any
+        # points omitted for AI. Keep the plan out of the repeating telemetry.
+        for coalition in mission.coalition.values():
+            for country in coalition.countries.values():
+                for group in country.plane_group + country.helicopter_group:
+                    name = str(group.name)
+                    if name not in self.flights:
+                        continue
+                    route = tuple(
+                        MapWaypoint(p.position.x, p.position.y, str(p.name or ""))
+                        for p in group.points
+                    )
+                    self.flights[name] = replace(self.flights[name], route=route)
+                    if len(group.units) > 1:
+                        self.member_keys[name] = {
+                            str(unit.name): name if i == 1 else f"{name}\x1f{i}"
+                            for i, unit in enumerate(group.units, 1)
+                        }
 
     def register_surface(
-        self, mission: Mission, visibility: Views, unit_map: UnitMap | None
+        self,
+        mission: Mission,
+        visibility: Views,
+        unit_map: UnitMap | None,
+        realistic_cas: dict[str, Any] | None = None,
     ) -> None:
+        self.can_show_enemies = visibility is Views.All
         self.surface.clear()
+        self.contacts.clear()
         self.scenery.clear()
         if visibility not in (Views.All, Views.Allies, Views.OnlyAllies):
             return
+        managed: set[str] = set()
+        f10_contacts: set[str] = set()
+        if realistic_cas:
+            # Use Realistic CAS ownership, including optional armor groups
+            # and the exemption for known SAM sites.
+            managed = {row["name"] for row in realistic_cas["registry"]["groups"]}
+            f10_contacts = {row["name"] for row in realistic_cas["frontlineMapGroups"]}
         sides = ("blue", "red") if visibility is Views.All else ("blue",)
         for side in sides:
             blue = side == "blue"
@@ -159,9 +243,24 @@ class LiveFlightSession:
                     (CameraSubject.SHIP, country.ship_group),
                 ):
                     for group in groups:
-                        if group.hidden or not group.units:
+                        if not group.units:
                             continue
                         name = str(group.name)
+                        if (
+                            not blue
+                            and subject is CameraSubject.GROUND
+                            and name in managed
+                        ):
+                            # F10 hides native icons in favor of contact reports.
+                            # Preserve hidden flags belonging to other features.
+                            if not group.hidden or name in f10_contacts:
+                                self.contacts[name] = group.id
+                                self.surface[name] = MonitoredFlight(
+                                    f"Contact {group.id}", False, subject
+                                )
+                            continue
+                        if group.hidden:
+                            continue
                         self.surface[name] = MonitoredFlight(name, blue, subject)
                 for static_group in country.static_group:
                     if static_group.hidden or static_group.dead:
@@ -201,7 +300,8 @@ class LiveFlightSession:
         snapshot.flights = [
             flight
             for flight in snapshot.flights
-            if flight.group in self.flights or flight.group in self.surface
+            if (flight.group in self.flights or flight.group in self.surface)
+            and (flight.group not in self.contacts or flight.contact is not None)
         ]
         self._control_path = newest[0].with_suffix(".imac.json")
         self.snapshot = snapshot

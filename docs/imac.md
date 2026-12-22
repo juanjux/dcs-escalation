@@ -43,6 +43,18 @@ Active AFAC and air-assault navigation remain under their existing controllers. 
 
 ## Flight control on the live map
 
+Select an aircraft to see its numbered waypoints. **Fit route** frames the aircraft and its entire route. Hover over a waypoint for its name. Repeated visits to the same point share a number badge. The line shows the original DCS plan throughout the mission, including after an IMAC diversion. Click empty map space to clear the selection.
+
+The selected aircraft has a white outline. Other aircraft in its flight use a lighter coalition color. Other flights in the same package use a deeper shade. At low zoom a short line connects an offset symbol to its actual position. The DCS camera follows the individual aircraft. Pause and resume still apply to its whole flight. Regenerate the mission to see individual flight members.
+
+Use **Labels** to show all visible units, only the selection or no labels. **Fields** toggles the name or callsign, aircraft type, altitude, Escalation mission, package target and base names. The map remembers these choices between turns. Flight labels use the planned Escalation role, so a DEAD flight still reads **DEAD** when DCS assigns it a SEAD task.
+
+Click a label to select its marker. In crowded areas the map gives the selected label priority and hides overlapping labels. Zoom in or use the object list to select the others. Base names appear only in **All** mode.
+
+**Hide enemy units** removes opposing units and bases from the live map, clears any hidden selection and stops following a hidden unit. It also removes enemies from the object list. This local display filter does not change DCS F10 or the mission's telemetry permissions. When campaign visibility excludes enemies, the filter is locked on.
+
+With Realistic CAS enabled, enemy frontline groups and optional armor groups appear only while BLUE has a valid contact, even with the filter off. The live map shows the last observed position and reported types. It cannot follow these contacts with the camera. Reports disappear on expiry or when telemetry goes stale. The F10 contact marker option is independent. Regenerate the mission to use contact reports on the live map.
+
 Select **DCS F10 · Chart** above **Reset map view** to use the installed terrain's raster chart. Switching back to **Coastlines** keeps the current zoom and selection. The chart option appears when Escalation finds a local chart index. It works offline and needs no camera hook. The first view of a large area can take a few seconds to load.
 
 Zoom in for DCS parking positions in gold and runway centerlines where Escalation has airport geometry. The printed chart fades at close range because its symbols can be offset or oversized. Buildings and statics remain selectable through the live map's object list when mission visibility permits. The chart does not contain the F10 vector layer's building outlines.
