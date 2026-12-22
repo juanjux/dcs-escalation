@@ -28,9 +28,16 @@ STALE_AFTER_SECONDS = 8
 
 @dataclass(frozen=True)
 class MonitoredFlight:
-    label: str
+    name: str
     blue: bool
     subject: CameraSubject = CameraSubject.AIRCRAFT
+    aircraft: str = ""
+    mission: str = ""
+    target: str = ""
+
+    @property
+    def label(self) -> str:
+        return " · ".join(filter(None, (self.name, self.mission, self.target)))
 
 
 class FlightPosition(BaseModel):
@@ -138,9 +145,11 @@ class LiveFlightSession:
             return
         self.flights = {
             flight.group_name: MonitoredFlight(
-                f"{flight.custom_name or flight.callsign} · {flight.flight_type.value}"
-                f" · {flight.package.target.name}",
+                flight.custom_name or flight.callsign,
                 flight.friendly.is_blue,
+                aircraft=flight.aircraft_type.dcs_id,
+                mission=flight.flight_type.value,
+                target=flight.package.target.name,
             )
             for flight in flights
             if flight.group_name

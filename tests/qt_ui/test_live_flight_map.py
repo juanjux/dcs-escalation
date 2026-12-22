@@ -6,16 +6,111 @@ from typing import cast
 
 import pytest
 from dcs.terrain import Kola
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from game.ato.flighttype import FlightType
 from game.dcscamera import CameraSubject, DcsCamera
-from game.liveflights import FlightSnapshot, LiveFlightSession, MonitoredFlight
+from game.liveflights import FlightSnapshot, LiveFlightSession, MonitoredFlight, Views
+from game.missiongenerator.aircraft.flightdata import FlightData
 from game.theater import ConflictTheater
 from game.theater.controlpoint import ControlPointType
 from game.theater.player import Player
 from qt_ui.widgets.map.LiveFlightMap import LiveFlightMap
+
+
+@pytest.fixture(autouse=True)
+def isolate_label_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "qt_ui.widgets.map.livelabels.app_settings",
+        lambda: QSettings(str(tmp_path / "labels.ini"), QSettings.Format.IniFormat),
+    )
+
+
+def test_label_fields_use_the_ato_and_remember_display_preferences(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr("game.liveflights._candidate_state_dirs", lambda: [tmp_path])
+    session = LiveFlightSession()
+    session.register(
+        [
+            cast(
+                FlightData,
+                SimpleNamespace(
+                    group_name="DCS SEAD",
+                    callsign="Dodge 9",
+                    custom_name="Viper · Nine",
+                    friendly=Player.BLUE,
+                    aircraft_type=SimpleNamespace(dcs_id="F-16C_50"),
+                    flight_type=FlightType.DEAD,
+                    package=SimpleNamespace(target=SimpleNamespace(name="INSECT")),
+                ),
+            )
+        ],
+        Views.All,
+    )
+    session.flights["Ford"] = MonitoredFlight("Ford", True)
+    theater = cast(
+        ConflictTheater, SimpleNamespace(terrain=Kola(), landmap=None, controlpoints=[])
+    )
+    view = LiveFlightMap(theater, session)
+    view.resize(1200, 700)
+    view.show()
+    app.processEvents()
+    session.snapshot = FlightSnapshot.model_validate(
+        {
+            "mission_id": session.id,
+            "model_time": 10,
+            "flights": [
+                {"group": group, "position": {"x": 0, "y": 3048, "z": 0}}
+                for group in session.flights
+            ],
+        }
+    )
+    view.refresh()
+    badge = view.unit_labels["DCS SEAD"]
+    other = view.unit_labels["Ford"]
+    assert badge.title.text() == "Viper · Nine · F-16C 50 · 10,000 ft"
+    assert badge.plan.text() == "DEAD · INSECT"
+    assert badge.isVisible() and other.isVisible()
+    assert (
+        not badge.rect()
+        .translated(badge.pos())
+        .intersects(other.rect().translated(other.pos()))
+    )
+    marker = view.markers["DCS SEAD"]
+    QTest.mouseClick(
+        view.map.viewport(),
+        Qt.MouseButton.LeftButton,
+        pos=view.map.mapFromScene(marker.pos())
+        + (badge.pos() + badge.rect().center()).toPoint(),
+    )
+    assert view.selection.currentData() == "DCS SEAD"
+    controls = view.label_controls
+    controls.mode.setCurrentIndex(controls.mode.findData("selected"))
+    assert badge.isVisible() and not other.isVisible()
+    controls.fields["target"].click()
+    assert badge.plan.text() == "DEAD"
+    controls.fields["mission"].click()
+    assert not badge.plan.isVisible()
+    controls.fields["target"].click()
+    assert badge.plan.text() == "INSECT"
+    for field in ("name", "aircraft", "altitude"):
+        controls.fields[field].click()
+    assert not badge.title.isVisible() and badge.plan.isVisible()
+    controls.mode.setCurrentIndex(controls.mode.findData("off"))
+    assert marker.isVisible() and not badge.isVisible()
+    assert view.selection.currentText() == "Viper · Nine · DEAD · INSECT"
+    controls.settings.sync()
+    view.close()
+    restored = LiveFlightMap(theater, session)
+    assert restored.label_controls.mode.currentData() == "off"
+    assert not restored.label_controls.fields["mission"].isChecked()
+    assert restored.label_controls.fields["target"].isChecked()
+    restored.close()
 
 
 def test_fog_hides_enemies_and_releases_the_camera(
@@ -74,13 +169,17 @@ def test_fog_hides_enemies_and_releases_the_camera(
     assert view.selection.findData("Red") == -1
     assert not view.selection.toolTip() and not view.position_label.text()
     assert set(view.markers) == {"Blue"}
+    assert set(view.unit_labels) == {"Blue"}
     assert all(not item.isVisible() for item in view._enemy_bases)
+    assert not view._base_labels[0].isVisible()
     view.subject.setCurrentIndex(view.subject.findData(CameraSubject.SHIP))
     assert view.selection.findData("Ship") == -1
     assert "Ship" not in view.markers
     view.hide_enemies.click()
     assert view.markers["Ship"].isVisible()
+    assert view.unit_labels["Ship"].isVisible()
     view.subject.setCurrentIndex(0)
+    assert not view.unit_labels["Ship"].isVisible()
     view.selection.setCurrentIndex(view.selection.findData("Blue"))
     view.hide_enemies.click()
     assert view.selection.currentData() == "Blue"
@@ -138,9 +237,11 @@ def test_only_fresh_realistic_cas_reports_appear_in_the_ground_list(
     assert "Last reported" in view.position_label.text()
     assert not view.camera_button.isEnabled()
     assert view.markers["Secret"].toolTip() == view.selection.currentText()
+    assert view.unit_labels["Secret"].title.text() == "Contact 42 · Truck"
     session.last_received = 90
     view.refresh()
     assert view.selection.count() == 1 and not view.markers
+    assert not view.unit_labels
     session.last_received = 100
     view.refresh()
     assert view.selection.count() == 2

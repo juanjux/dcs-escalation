@@ -172,6 +172,7 @@ def test_monitor_validates_the_launch_and_retries_partial_writes(
                 friendly=side,
                 custom_name=None,
                 callsign=group,
+                aircraft_type=SimpleNamespace(dcs_id="C-130"),
                 flight_type=SimpleNamespace(value="Ferry"),
                 package=SimpleNamespace(target=SimpleNamespace(name="Airfield")),
             ),
@@ -182,6 +183,9 @@ def test_monitor_validates_the_launch_and_retries_partial_writes(
     assert not monitor.flights
     monitor.register(flights, Views.Allies)
     assert list(monitor.flights) == ["Own"]
+    own = monitor.flights["Own"]
+    assert own.label == "Own · Ferry · Airfield"
+    assert own.aircraft == "C-130"
     path = monitor.paths[0]
     data = {
         "mission_id": "previous",
