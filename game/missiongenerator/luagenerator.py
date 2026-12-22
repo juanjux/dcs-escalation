@@ -31,6 +31,7 @@ from .realisticcascampaign import prepare_campaign, inject_campaign
 from . import flightoutcomes, imac
 
 if TYPE_CHECKING:
+    from game.liveflights import LiveFlightSession
     from game import Game
     from game.unitmap import FlyingUnit, UnitMap
 
@@ -49,7 +50,7 @@ class LuaGenerator:
         self.unit_map = unit_map
         self.plugin_scripts: list[str] = []
 
-    def generate(self) -> None:
+    def generate(self, live_flights: LiveFlightSession | None = None) -> None:
         # Same plugin-manager settings as injection; preflight before adding Lua.
         realistic_cas = prepare_campaign(self, LuaPluginManager.plugins())
         imac_options = imac.options(self.game.settings)
@@ -73,6 +74,17 @@ class LuaGenerator:
         inject_campaign(self, realistic_cas)
         flightoutcomes.inject(self)
         imac.inject(self, imac.configure(self, imac_options))
+        if live_flights is not None:
+            live_flights.register(
+                self.mission_data.flights, self.game.settings.map_coalition_visibility
+            )
+            if live_flights.flights:
+                self.inject_plugin_script("base", "live-flights.lua", "live-flights")
+                config = dump_config(list(live_flights.flights))
+                self.inject_lua_trigger(
+                    f'EscalationLiveFlights.start("{live_flights.id}", {config})',
+                    "Live flight telemetry",
+                )
         for t in existing_start_triggers:
             self.mission.triggerrules.triggers.remove(t)
             self.mission.triggerrules.triggers.append(t)

@@ -8,6 +8,7 @@ from typing import Optional, TYPE_CHECKING
 from game.debriefing import Debriefing
 from game.ato.sharedroute import synchronize
 from game.ato.prerequisites import validate
+from game.liveflights import LiveFlightSession
 from game.missionarchive import archive_mission
 from game.missiongenerator import MissionGenerator
 from game.unitmap import UnitMap
@@ -24,6 +25,7 @@ class MissionSimulation:
     def __init__(self, game: Game) -> None:
         self.game = game
         self.unit_map: Optional[UnitMap] = None
+        self.live_flights: LiveFlightSession | None = None
         self.aircraft_simulation = AircraftSimulation(self.game)
         self.completed = False
         self.time = self.game.conditions.start_time
@@ -42,8 +44,12 @@ class MissionSimulation:
         self.aircraft_simulation.begin_simulation()
 
     def generate_miz(self, output: Path) -> None:
+        live_flights = LiveFlightSession()
         with logged_duration("Mission generation"):
-            self.unit_map = MissionGenerator(self.game, self.time).generate_miz(output)
+            self.unit_map = MissionGenerator(
+                self.game, self.time, live_flights=live_flights
+            ).generate_miz(output)
+        self.live_flights = live_flights
         self.miz_generated_at = time.time()
         # Keep a named copy: `output` is a fixed path the next generation overwrites.
         # Best-effort, never raises -- the mission itself is already written.
@@ -77,3 +83,4 @@ class MissionSimulation:
 
     def finish(self) -> None:
         self.unit_map = None
+        self.live_flights = None

@@ -43,6 +43,7 @@ from qt_ui.widgets.QConditionsDialog import QConditionsDialog
 from qt_ui.widgets.QConditionsWidget import QConditionsWidget
 from qt_ui.widgets.clientslots import MaxPlayerCount
 from qt_ui.widgets.QMissionProgressPanel import MissionProgressPanel
+from qt_ui.widgets.map.LiveFlightMap import LiveFlightMap
 from game.income import Income
 from game.plugins.manager import LuaPluginManager
 from game.theater import Player
@@ -595,7 +596,13 @@ class QTopPanel(QFrame):
         self._mp_disabled: List[QWidget] = []
         self._mp_disabled_actions: List[QAction] = []
 
-        panel = MissionProgressPanel()
+        session = self.sim_controller.live_flights
+        live_map = (
+            LiveFlightMap(self.game.theater, session)
+            if self.game is not None and session is not None and session.flights
+            else None
+        )
+        panel = MissionProgressPanel(live_map=live_map)
         self._mp_panel = panel
         if self.game is not None:
             panel.set_doctrine(self.game.settings.ignore_non_combat_air_losses)
@@ -697,6 +704,8 @@ class QTopPanel(QFrame):
         panel = getattr(self, "_mp_panel", None)
         if panel is None:
             return
+        if panel.live_map is not None:
+            panel.live_map.refresh()
         try:
             sim_time = self.sim_controller.current_time_in_sim_if_game_loaded
         except Exception:

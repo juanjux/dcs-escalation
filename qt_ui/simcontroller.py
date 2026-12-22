@@ -15,6 +15,7 @@ from game.sim.gameupdateevents import GameUpdateEvents
 if TYPE_CHECKING:
     from game import Game
     from game.debriefing import Debriefing
+    from game.liveflights import LiveFlightSession
 
 
 class SimController(QObject):
@@ -49,6 +50,12 @@ class SimController(QObject):
         if self.game_loop is None:
             return timedelta()
         return self.game_loop.elapsed_time
+
+    @property
+    def live_flights(self) -> LiveFlightSession | None:
+        if self.game_loop is None:
+            return None
+        return self.game_loop.sim.live_flights
 
     def set_game(self, game: Optional[Game]) -> None:
         self.recreate_game_loop(game)
