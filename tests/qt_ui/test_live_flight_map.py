@@ -7,11 +7,10 @@ import pytest
 from dcs.terrain import Kola
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QTabWidget
+from PySide6.QtWidgets import QApplication
 
 from game.liveflights import FlightSnapshot, LiveFlightSession, MonitoredFlight
 from game.theater import ConflictTheater
-from qt_ui.widgets.QMissionProgressPanel import MissionProgressPanel
 from qt_ui.widgets.map.LiveFlightMap import LiveFlightMap
 
 
@@ -28,12 +27,8 @@ def test_selecting_a_live_marker_shows_altitude_and_imac_reason(
         SimpleNamespace(terrain=Kola(), landmap=None, controlpoints=[]),
     )
     live_map = LiveFlightMap(theater, session)
-    panel = MissionProgressPanel(live_map=live_map)
-    panel.resize(1000, 700)
-    panel.show()
-    tabs = panel.findChild(QTabWidget)
-    assert tabs is not None
-    tabs.setCurrentWidget(live_map)
+    live_map.resize(1000, 700)
+    live_map.show()
     app.processEvents()
 
     snapshot = FlightSnapshot.model_validate(
@@ -82,4 +77,4 @@ def test_selecting_a_live_marker_shows_altitude_and_imac_reason(
     assert not marker.isVisible()
     assert live_map.position_label.text() == "Position unavailable"
     assert "BINGO" in live_map.order_label.text()
-    panel.close()
+    live_map.close()
