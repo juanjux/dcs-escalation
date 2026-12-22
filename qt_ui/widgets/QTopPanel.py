@@ -22,6 +22,7 @@ import qt_ui.uiconstants as CONST
 from qt_ui.widgets.controls import style_button
 from qt_ui.windows.opforai import CommanderButton, OpforAiDialog
 from game import Game, persistency
+from game.dcscamera import DcsCamera
 from game.ato import prerequisites
 from game.ato.flight import Flight
 from game.ato.flightstate import Uninitialized
@@ -598,7 +599,15 @@ class QTopPanel(QFrame):
 
         session = self.sim_controller.live_flights
         live_map = (
-            LiveFlightMap(self.game.theater, session)
+            LiveFlightMap(
+                self.game.theater,
+                session,
+                camera=(
+                    DcsCamera(persistency.base_path())
+                    if self.game.settings.external_views_allowed
+                    else None
+                ),
+            )
             if self.game is not None and session is not None and session.flights
             else None
         )

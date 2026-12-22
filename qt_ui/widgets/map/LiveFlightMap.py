@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 from shapely.geometry import MultiPolygon, Polygon
 
+from game.dcscamera import CAMERA_REQUEST_SECONDS, DcsCamera
 from game.liveflights import FlightSnapshot, FlightTelemetry, LiveFlightSession
 from game.theater import ConflictTheater
 from game.theater.controlpoint import ControlPointType
@@ -47,6 +48,12 @@ ORDER_NAMES = {
     "rtb": "Return to base",
     "samAvoid": "SAM avoidance",
     "resume": "Resume route",
+}
+CAMERA_MESSAGES = {
+    "sent": "Camera sent to DCS.",
+    "restricted": "DCS object export is disabled.",
+    "unavailable": "This aircraft or camera view is unavailable in DCS.",
+    "expired": "Camera request expired. Try again.",
 }
 
 
@@ -107,10 +114,19 @@ class FlightMapView(QGraphicsView):
 
 
 class LiveFlightMap(QWidget):
-    def __init__(self, theater: ConflictTheater, session: LiveFlightSession) -> None:
+    def __init__(
+        self,
+        theater: ConflictTheater,
+        session: LiveFlightSession,
+        *,
+        camera: DcsCamera | None = None,
+    ) -> None:
         super().__init__()
         self.theater = theater
         self.session = session
+        self.camera = camera
+        self._camera_installed = camera is not None and camera.installed()
+        self._camera_request: tuple[str, float] | None = None
         self.complete = False
         self.samples: dict[str, FlightTelemetry] = {}
         self.markers: dict[str, QGraphicsEllipseItem] = {}
@@ -158,6 +174,22 @@ class LiveFlightMap(QWidget):
         controls.addWidget(self.position_label)
         controls.addWidget(self.altitude_label)
         controls.addWidget(self.order_label)
+        if camera is not None:
+            self.camera_button = QPushButton(
+                "View in DCS" if self._camera_installed else "Set up DCS camera"
+            )
+            self.camera_button.setToolTip(
+                "Jump to the selected aircraft in DCS."
+                if self._camera_installed
+                else "Add Escalation's camera hook to your DCS Saved Games profile."
+            )
+            self.camera_button.clicked.connect(self._use_camera)
+            self.camera_status = QLabel()
+            self.camera_status.setWordWrap(True)
+            self.camera_status.setTextFormat(Qt.TextFormat.PlainText)
+            controls.addWidget(self.camera_button)
+            controls.addWidget(self.camera_status)
+            self._refresh_camera()
         controls.addStretch()
         controls.addWidget(reset)
         sidebar = QWidget()
@@ -242,6 +274,7 @@ class LiveFlightMap(QWidget):
         elif snapshot is not None:
             elapsed = timedelta(seconds=int(snapshot.model_time))
             self.status.setText(f"DCS live · T+{elapsed}")
+        self._refresh_camera()
 
     def _move_marker(self, group: str, sample: FlightTelemetry) -> None:
         position = sample.position
@@ -273,6 +306,7 @@ class LiveFlightMap(QWidget):
         self.position_label.clear()
         self.altitude_label.clear()
         self.order_label.clear()
+        self._refresh_camera()
         if flight is None:
             return
         sample = self.samples.get(group)
@@ -299,3 +333,56 @@ class LiveFlightMap(QWidget):
             )
         else:
             self.order_label.setText("No IMAC order recorded")
+
+    def _camera_target(self) -> FlightTelemetry | None:
+        received = self.session.last_received
+        if (
+            self.complete
+            or received is None
+            or monotonic() - received >= STALE_AFTER_SECONDS
+        ):
+            return None
+        sample = self.samples.get(self.selection.currentData())
+        if sample is not None and sample.position is not None and sample.unit_name:
+            return sample
+        return None
+
+    def _use_camera(self) -> None:
+        if self.camera is None:
+            return
+        try:
+            if not self._camera_installed:
+                self.camera.install()
+                self._camera_installed = True
+                self.camera_button.setText("View in DCS")
+                self.camera_button.setToolTip("Jump to the selected aircraft in DCS.")
+                self.camera_status.setText(
+                    "Camera support installed. Reload the DCS mission to activate it."
+                )
+            elif (target := self._camera_target()) is not None and target.unit_name:
+                token = self.camera.request(target.unit_name, target.unit_id)
+                self._camera_request = (token, monotonic())
+                self.camera_status.setText("Waiting for DCS camera…")
+        except (OSError, ValueError) as error:
+            self.camera_status.setText(str(error))
+        self._refresh_camera()
+
+    def _refresh_camera(self) -> None:
+        if self.camera is None:
+            return
+        if self._camera_request is not None:
+            token, started = self._camera_request
+            status = self.camera.response(token)
+            if status is not None and status in CAMERA_MESSAGES:
+                self.camera_status.setText(CAMERA_MESSAGES[status])
+                self._camera_request = None
+            elif monotonic() - started >= CAMERA_REQUEST_SECONDS:
+                self.camera_status.setText(
+                    "DCS did not respond. Reload the mission if needed."
+                )
+                self._camera_request = None
+        self.camera_button.setEnabled(
+            not self.complete
+            and self._camera_request is None
+            and (not self._camera_installed or self._camera_target() is not None)
+        )

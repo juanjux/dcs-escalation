@@ -23,6 +23,8 @@ def test_snapshot_tracks_the_first_active_survivor_and_last_order() -> None:
                 isActive = function() return active end,
                 getLife = function() return life end,
                 getPoint = function() return {x=x, y=y, z=z} end,
+                getID = function() return x end,
+                getName = function() return 'Unit ' .. x end,
             }
         end
         lead = unit(true, 100, 1000, 3000, 2000)
@@ -93,10 +95,13 @@ def test_snapshot_tracks_the_first_active_survivor_and_last_order() -> None:
         {
             "group": "Dodge 1",
             "position": {"x": 1000, "y": 3000, "z": 2000},
+            "unit_id": 1000,
+            "unit_name": "Unit 1000",
             "order": order,
         }
     ]
     assert second["flights"][0]["position"] == {"x": 1100, "y": 2900, "z": 2100}
+    assert second["flights"][0]["unit_name"] == "Unit 1100"
     assert third["flights"] == [{"group": "Dodge 1", "order": order}]
 
 
