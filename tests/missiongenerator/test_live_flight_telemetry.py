@@ -17,7 +17,8 @@ from game.missiongenerator.aircraft.flightdata import FlightData
 from game.theater.player import Player
 
 
-def test_snapshot_tracks_the_first_active_survivor_and_last_order() -> None:
+@pytest.mark.parametrize("formation", [False, True])
+def test_snapshot_tracks_active_survivors_and_last_order(formation: bool) -> None:
     lua = pytest.importorskip("lupa.lua51").LuaRuntime(unpack_returned_tuples=True)
     scripts = Path("resources/plugins/base")
     lua.execute((scripts / "json.lua").read_text("utf-8"))
@@ -84,10 +85,12 @@ def test_snapshot_tracks_the_first_active_survivor_and_last_order() -> None:
         samples = {}
         """)
     lua.execute((scripts / "live-flights.lua").read_text("utf-8"))
+    lua.globals().formation = formation
     lua.execute("""
         EscalationLiveFlights.start(
             'test', {'Dodge 1', 'Late group', 'Destroyed group'},
-            {'Hangar', 'Missing static'}, {Bridge = {15, 25}}
+            {'Hangar', 'Missing static'}, {Bridge = {15, 25}}, {},
+            formation and {['Dodge 1'] = true} or nil
         )
         wall = 100
         assert(tick(nil, 5) == 6)
@@ -109,6 +112,14 @@ def test_snapshot_tracks_the_first_active_survivor_and_last_order() -> None:
     assert first["mission_id"] == "test"
     assert first["model_time"] == 5
     order = {"kind": "hold", "reason": "waiting for support", "time": 4}
+    if formation:
+        assert first["flights"].pop(1) == {
+            "group": "Dodge 1",
+            "position": {"x": 1100, "y": 2900, "z": 2100},
+            "unit_id": 1100,
+            "unit_name": "Unit 1100",
+            "order": order,
+        }
     assert first["flights"] == [
         {
             "group": "Dodge 1",
@@ -128,6 +139,7 @@ def test_snapshot_tracks_the_first_active_survivor_and_last_order() -> None:
             "position": {"x": 15, "y": 50, "z": 25},
         },
     ]
+    assert len(second["flights"]) == 3
     assert second["flights"][0]["position"] == {"x": 1100, "y": 2900, "z": 2100}
     assert second["flights"][0]["unit_name"] == "Unit 1100"
     assert third["flights"][0] == {"group": "Dodge 1", "order": order}

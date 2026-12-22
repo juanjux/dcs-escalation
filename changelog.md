@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Map]** Show a selected aircraft's route, wingmen and package on the live map.
 * **[Map]** Customize live map labels with the Escalation mission and package target.
 * **[Map]** Hide enemy units on the live map and respect Realistic CAS contact visibility.
 * **[Map]** Show local DCS F10 charts, runways and parking on the live map.

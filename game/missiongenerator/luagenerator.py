@@ -85,7 +85,7 @@ class LuaGenerator:
         self, live_flights: LiveFlightSession, realistic_cas: dict[str, Any] | None
     ) -> None:
         visibility = self.game.settings.map_coalition_visibility
-        live_flights.register(self.mission_data.flights, visibility)
+        live_flights.register(self.mission_data.flights, visibility, self.mission)
         if self.game.settings.external_views_allowed:
             live_flights.register_surface(
                 self.mission, visibility, self.unit_map, realistic_cas
@@ -108,7 +108,8 @@ class LuaGenerator:
         self.inject_lua_trigger(
             f'EscalationLiveFlights.start("{live_flights.id}", '
             f"{dump_config(groups)}, {dump_config(statics)}, "
-            f"{dump_config(live_flights.scenery)}, {dump_config(live_flights.contacts)})",
+            f"{dump_config(live_flights.scenery)}, {dump_config(live_flights.contacts)}, "
+            f"{dump_config(dict.fromkeys(live_flights.member_keys, True))})",
             "Live map telemetry",
         )
 
