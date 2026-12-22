@@ -1,8 +1,9 @@
-"""A native, read-only view of the objects reported by DCS during a turn."""
+"""Live DCS positions, camera and IMAC controls during a turn."""
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import timedelta
 from time import monotonic
 
@@ -39,7 +40,12 @@ from game.dcscamera import (
     CameraSubject,
     DcsCamera,
 )
-from game.liveflights import FlightSnapshot, FlightTelemetry, LiveFlightSession
+from game.liveflights import (
+    STALE_AFTER_SECONDS,
+    FlightSnapshot,
+    FlightTelemetry,
+    LiveFlightSession,
+)
 from game.theater import ConflictTheater
 from game.theater.controlpoint import ControlPointType
 from game.utils import meters
@@ -50,7 +56,15 @@ NEUTRAL = QColor("#a6b0bd")
 SEA = QColor("#152735")
 LAND = QColor("#2c3a41")
 COAST = QColor("#49616a")
-STALE_AFTER_SECONDS = 8
+IMAC_STATES = {
+    "automatic": "IMAC enabled for this flight",
+    "manual": "Manual control · IMAC paused",
+    "coalition_paused": "IMAC paused for all BLUE flights",
+    "player": "Player in control",
+    "finished": "IMAC finished for this flight",
+    "releasing": "IMAC paused · Releasing current order",
+    "stopped": "IMAC stopped",
+}
 ORDER_NAMES = {
     "rtb": "Return to base",
     "samAvoid": "SAM avoidance",
@@ -70,6 +84,13 @@ SUBJECT_LABELS = {
     CameraSubject.SHIP: "Ships",
     CameraSubject.BUILDING: "Buildings and statics",
 }
+
+
+@dataclass(frozen=True)
+class PendingImacRequest:
+    token: str
+    group: str
+    sent: float
 
 
 def map_point(x: float, z: float) -> QPointF:
@@ -149,6 +170,8 @@ class LiveFlightMap(QWidget):
         self.samples: dict[str, FlightTelemetry] = {}
         self.markers: dict[str, QGraphicsEllipseItem] = {}
         self._displayed: FlightSnapshot | None = None
+        self._imac_pending: PendingImacRequest | None = None
+        self._imac_error: tuple[str, str] | None = None
         self._initial_view = True
 
         self.map = FlightMapView()
@@ -180,11 +203,13 @@ class LiveFlightMap(QWidget):
         self.position_label = QLabel()
         self.altitude_label = QLabel()
         self.order_label = QLabel()
+        self.imac_status = QLabel()
         for label in (
             self.status,
             self.position_label,
             self.altitude_label,
             self.order_label,
+            self.imac_status,
         ):
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
@@ -200,6 +225,11 @@ class LiveFlightMap(QWidget):
         controls.addWidget(self.position_label)
         controls.addWidget(self.altitude_label)
         controls.addWidget(self.order_label)
+        controls.addWidget(self.imac_status)
+        self.imac_button = QPushButton()
+        self.imac_button.clicked.connect(self._change_imac)
+        controls.addWidget(self.imac_button)
+        self._refresh_imac()
         if camera is not None:
             self.camera_button = QPushButton()
             self.camera_button.clicked.connect(self._use_camera)
@@ -313,6 +343,7 @@ class LiveFlightMap(QWidget):
         elif snapshot is not None:
             elapsed = timedelta(seconds=int(snapshot.model_time))
             self.status.setText(f"DCS live · T+{elapsed}")
+        self._refresh_imac()
         self._refresh_camera()
 
     def _refresh_markers(self) -> None:
@@ -358,6 +389,7 @@ class LiveFlightMap(QWidget):
         self.position_label.clear()
         self.altitude_label.clear()
         self.order_label.clear()
+        self._refresh_imac()
         self._refresh_camera()
         if flight is None:
             return
@@ -388,6 +420,71 @@ class LiveFlightMap(QWidget):
             )
         elif flight.subject is CameraSubject.AIRCRAFT:
             self.order_label.setText("No IMAC order recorded")
+
+    def _change_imac(self) -> None:
+        group = self.selection.currentData()
+        sample = self.samples.get(group)
+        if (
+            self.complete
+            or self._imac_pending is not None
+            or sample is None
+            or sample.imac_control not in ("automatic", "manual")
+        ):
+            return
+        pause = sample.imac_control == "automatic"
+        self._imac_error = None
+        try:
+            token = self.session.request_imac(group, "pause" if pause else "resume")
+            self._imac_pending = PendingImacRequest(token, group, monotonic())
+        except (OSError, ValueError) as error:
+            self._imac_error = group, str(error)
+        self._refresh_imac()
+
+    def _refresh_imac(self) -> None:
+        snapshot = self._displayed
+        request = self._imac_pending
+        if request is not None:
+            receipt = snapshot.control_ack if snapshot is not None else None
+            if self.complete:
+                self._imac_pending = None
+            elif receipt is not None and receipt.token == request.token:
+                if not receipt.applied:
+                    self._imac_error = request.group, "DCS declined the change."
+                self._imac_pending = None
+            elif monotonic() - request.sent >= STALE_AFTER_SECONDS:
+                self._imac_error = request.group, "DCS did not confirm the change."
+                self._imac_pending = None
+
+        group = self.selection.currentData()
+        entry = self.session.flights.get(group)
+        sample = self.samples.get(group)
+        mode = sample.imac_control if sample and entry and entry.blue else None
+        label = IMAC_STATES.get(mode or "", "")
+        self.imac_button.setVisible(
+            mode in ("automatic", "manual") and not self.complete
+        )
+        pending = self._imac_pending
+        if pending and pending.group == group:
+            label += "\nWaiting for DCS confirmation…"
+        elif self._imac_error and self._imac_error[0] == group:
+            label += "\n" + self._imac_error[1]
+        self.imac_status.setVisible(bool(label))
+        self.imac_status.setText(label.strip())
+        self.imac_button.setText("Resume IMAC" if mode == "manual" else "Pause IMAC")
+        self.imac_button.setToolTip(
+            "Allow IMAC to issue orders to this flight again."
+            if mode == "manual"
+            else "Release IMAC orders for this flight. Give manual orders in DCS via F10."
+        )
+        self.imac_button.setEnabled(
+            not self.complete
+            and pending is None
+            and mode in ("automatic", "manual")
+            and sample is not None
+            and sample.position is not None
+            and snapshot is not None
+            and snapshot.control_available
+        )
 
     def _camera_target(self) -> FlightTelemetry | None:
         received = self.session.last_received

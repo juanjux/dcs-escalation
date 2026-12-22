@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from time import time, time_ns
 from uuid import uuid4
+
+from game.dcsfiles import replace_file
 
 CAMERA_REQUEST_SECONDS = 8
 CAMERA_RENEW_SECONDS = 2
@@ -37,17 +37,6 @@ class CameraRequest:
     unit_id: int
     subject: CameraSubject
     position: tuple[float, float, float] | None = None
-
-
-def _replace_file(path: Path, data: bytes) -> None:
-    stream = NamedTemporaryFile(dir=path.parent, delete=False)
-    temporary = Path(stream.name)
-    try:
-        with stream:
-            stream.write(data)
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 class DcsCamera:
@@ -95,7 +84,7 @@ class DcsCamera:
                 edited = bom + loader_at_start
 
         self.directory.mkdir(parents=True, exist_ok=True)
-        _replace_file(self.script, CAMERA_SOURCE.read_bytes())
+        replace_file(self.script, CAMERA_SOURCE.read_bytes())
         if edited is None:
             return
         current = self.export.read_bytes() if self.export.exists() else None
@@ -107,7 +96,7 @@ class DcsCamera:
             )
             with backup.open("xb") as stream:
                 stream.write(original)
-        _replace_file(self.export, edited)
+        replace_file(self.export, edited)
 
     def request(
         self,
@@ -137,7 +126,7 @@ class DcsCamera:
             f"{request.token}\n{request.requested_at}\n{deadline}\n"
             f"{request.unit_id}\n{request.subject}\n{request.unit_name}\n{position}\n"
         )
-        _replace_file(self.request_file, payload.encode("utf-8"))
+        replace_file(self.request_file, payload.encode("utf-8"))
 
     def _owns_request(self, request: CameraRequest) -> bool:
         try:

@@ -479,6 +479,24 @@ do
     function API.shouldStop(name,revision) return instance:shouldStop(name,revision) end
     function API.pause(side,value) instance:pause(side,value) end
     function API.pauseFlight(name,value) instance:pauseFlight(name,value) end
+    local function hasFlightMenu(s)
+      return s.meta.mode~='observe' or s.meta.returnInterceptor or s.meta.packageDefenseStart
+    end
+    -- The campaign desktop can release its own AI flights through the same
+    -- per-flight switch as F10. A coalition pause takes precedence over it.
+    function API.liveFlightControl(name,group,units)
+      local s=instance.states[name]
+      if not s or not opt.blue or s.meta.side~=2 or not hasFlightMenu(s) or
+        group:getCoalition()~=2 then return nil end
+      if not instance.active then return 'stopped' end
+      if s.finished then return 'finished' end
+      for _,u in ipairs(units) do
+        if activeUnit(u) and u:getPlayerName()~=nil then return 'player' end
+      end
+      if instance.paused[2] then return 'coalition_paused' end
+      if s.paused and s.order then return 'releasing' end
+      return s.paused and 'manual' or 'automatic'
+    end
     local menus={}
     local status={}
     function API.status(side) return status[side] or 'IMAC: waiting for first cycle' end
@@ -497,8 +515,7 @@ do
           end)
           local names={}
           for name,s in pairs(instance.states) do
-            if s.meta.side==side and (s.meta.mode~='observe' or s.meta.returnInterceptor or
-              s.meta.packageDefenseStart) then
+            if s.meta.side==side and hasFlightMenu(s) then
               names[#names+1]=name
             end
           end

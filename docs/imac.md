@@ -41,6 +41,12 @@ Cancellation uses the final generated recovery waypoints, retaining carrier link
 
 Active AFAC and air-assault navigation remain under their existing controllers. Escort and Fighter Sweep flights are exempt from protective fighter evasion by default. Once they reach Join or Sweep Start, IMAC can give them a temporary intercept against the detected fighter threatening an evading member of their package. The escort leash releases its ROE control once the package's native split flag ends the escort task. Fighter-capable aircraft can then be reassigned once they reach their own return waypoint. For manual F10 orders, use **F10 → Other → IMAC → Pause / release flights for manual control** first. Coalition-wide resume and status controls, plus per-flight pause/resume controls, are available. Pausing releases only IMAC's leases.
 
+## Flight control on the live map
+
+Select a BLUE AI flight in **Live map** and click **Pause IMAC**. Wait for **Manual control** before giving orders through F10. The switch releases temporary IMAC orders for that flight. Its normal DCS route and other controllers keep running. **Resume IMAC** allows new assignments. The per-flight setting stays in effect until changed in the map or F10, even if you select another flight.
+
+The map displays the state reported by DCS, including changes made through F10. A coalition pause takes priority and must be cleared in F10. Player flights, inactive groups and flights outside IMAC control have no switch. The controls use the mission's existing local telemetry folder independently of the camera hook. Requests expire eight seconds after the last sample used to issue them. Regenerate older missions to enable the controls.
+
 ## Settings and validation
 
 Both commanders and coalition order reports are enabled when IMAC is enabled. The default decision interval is 10 seconds. Intercept range, patrol leash, pursuit time and danger radius are configurable. Holding and evasion use renewable task leases, not mission-cancellation deadlines. AWACS and long-range radars are sampled every cycle; up to 64 other sensors per side rotate fairly. A source processes at most 512 detection entries per pass. Short-lived local-only contacts may be missed between scans. The event history is capped at 128 entries. Native-query errors are rate-limited in the log, and a decision-cycle failure stops automatic command and releases its leases.

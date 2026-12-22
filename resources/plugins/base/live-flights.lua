@@ -3,9 +3,10 @@ EscalationLiveFlights = {}
 local function leadUnit(name)
     local group = Group.getByName(name)
     if not group or not group:isExist() then return nil end
-    for _, unit in ipairs(group:getUnits() or {}) do
+    local units = group:getUnits() or {}
+    for _, unit in ipairs(units) do
         if unit:isExist() and unit:isActive() and unit:getLife() > 0 then
-            return unit
+            return unit, group, units
         end
     end
 end
@@ -14,15 +15,48 @@ function EscalationLiveFlights.start(missionId, groups, statics, scenery)
     if not debriefing_file_location or not io or not json or not os then return end
     local directory = debriefing_file_location:match("^(.*[/\\])")
     if not directory then return end
-    local path = directory .. "escalation-flights-" .. missionId .. ".json"
-    local lastWrite, warned
+    local prefix = directory .. "escalation-flights-" .. missionId
+    local path, controlPath = prefix .. ".json", prefix .. ".imac.json"
+    local lastWrite, warned, acknowledgement
+    local started = os.time()
+    -- Never carry an unconsumed request into a replay of the same .miz.
+    os.remove(controlPath)
+
+    local function readControl(now)
+        local file = io.open(controlPath, "rb")
+        if not file then return end
+        local data = file:read(4097)
+        file:close()
+        if not os.remove(controlPath) or not data or #data > 4096 then return end
+        local ok, r = pcall(json.decode, json, data)
+        if not ok or type(r) ~= "table" or r.mission_id ~= missionId
+            or type(r.token) ~= "string" or #r.token ~= 32 or not r.token:match("^%x+$")
+            or type(r.stamp) ~= "number" or r.stamp < started or r.stamp > now
+            or now - r.stamp >= 8 or (acknowledgement and r.token == acknowledgement.token)
+            or (r.action ~= "pause" and r.action ~= "resume") then return end
+        return r
+    end
 
     local function writeSnapshot(time)
         local flights = {}
         local imac = EscalationIMAC and EscalationIMAC.instance
+        local control = imac and EscalationIMAC.liveFlightControl
+        local request = control and readControl(lastWrite)
+        if request then acknowledgement = {token = request.token, applied = false} end
         for _, name in ipairs(groups) do
-            local unit = leadUnit(name)
+            local unit, group, units = leadUnit(name)
             local state = imac and imac.states[name]
+            local mode = unit and state and control and control(name, group, units)
+            if request and request.group == name then
+                -- Recheck eligibility at execution time, including player takeover.
+                if mode == "manual" or mode == "automatic" then
+                    local pause = request.action == "pause"
+                    if pause ~= (mode == "manual") then EscalationIMAC.pauseFlight(name, pause) end
+                    acknowledgement.applied = (state.paused == true) == pause
+                    mode = control(name, group, units)
+                end
+                request = nil
+            end
             local order = state and state.lastOrder
             if unit or order then
                 flights[#flights + 1] = {
@@ -31,6 +65,7 @@ function EscalationLiveFlights.start(missionId, groups, statics, scenery)
                     unit_name = unit and unit:getName(),
                     unit_id = unit and tonumber(unit:getID()),
                     order = order,
+                    imac_control = mode,
                 }
             end
         end
@@ -50,7 +85,10 @@ function EscalationLiveFlights.start(missionId, groups, statics, scenery)
                 unit_name = name,
             }
         end
-        local snapshot = json:encode({mission_id = missionId, model_time = time, flights = flights})
+        local snapshot = json:encode({
+            mission_id = missionId, model_time = time, flights = flights,
+            control_stamp = control and lastWrite, control_ack = acknowledgement,
+        })
         local file, openError = io.open(path, "w")
         if not file then error(openError) end
         local wrote, writeError = file:write(snapshot)
@@ -76,6 +114,7 @@ function EscalationLiveFlights.start(missionId, groups, statics, scenery)
     local handler = {}
     function handler:onEvent(event)
         if event.id == world.event.S_EVENT_MISSION_END then
+            os.remove(controlPath)
             os.remove(path)
             world.removeEventHandler(self)
         end

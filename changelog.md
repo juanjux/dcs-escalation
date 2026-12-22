@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Map]** Pause and resume IMAC for individual BLUE AI flights on the live map.
 * **[Map]** Follow aircraft, ground units and ships in DCS, or view buildings from above.
 * **[Map]** Orbit a followed unit with the DCS camera controls.
 * **[Map]** Track live DCS flight positions, altitude and IMAC orders.

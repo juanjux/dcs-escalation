@@ -1,17 +1,19 @@
-"""Read current DCS positions for the flights generated for a single launch."""
+"""Live DCS telemetry and per-flight IMAC controls for a single launch."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
-from time import monotonic
-from typing import TYPE_CHECKING
+from time import monotonic, time
+from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 
 from dcs.forcedoptions import ForcedOptions
 from pydantic import BaseModel, FiniteFloat, ValidationError
 
 from game.dcscamera import CameraSubject
+from game.dcsfiles import replace_file
 from game.polldebriefingfilethread import _candidate_state_dirs, _newest_existing
 
 if TYPE_CHECKING:
@@ -21,6 +23,7 @@ if TYPE_CHECKING:
     from game.unitmap import UnitMap
 
 Views = ForcedOptions.Views
+STALE_AFTER_SECONDS = 8
 
 
 @dataclass(frozen=True)
@@ -48,12 +51,27 @@ class FlightTelemetry(BaseModel):
     unit_name: str | None = None
     unit_id: int | None = None
     order: ImacOrder | None = None
+    imac_control: str | None = None
+
+
+class ImacReceipt(BaseModel):
+    token: str
+    applied: bool
 
 
 class FlightSnapshot(BaseModel):
     mission_id: str
     model_time: FiniteFloat
     flights: list[FlightTelemetry]
+    control_stamp: int | None = None
+    control_ack: ImacReceipt | None = None
+
+    @property
+    def control_available(self) -> bool:
+        return (
+            self.control_stamp is not None
+            and 0 <= time() - self.control_stamp < STALE_AFTER_SECONDS
+        )
 
 
 class LiveFlightSession:
@@ -69,6 +87,40 @@ class LiveFlightSession:
         self.snapshot: FlightSnapshot | None = None
         self.last_received: float | None = None
         self._last_file: tuple[Path, float] | None = None
+        self._control_path: Path | None = None
+
+    def request_imac(self, group: str, action: Literal["pause", "resume"]) -> str:
+        """Send an explicit state change using the timestamp of the last DCS sample."""
+        snapshot = self.snapshot
+        entry = self.flights.get(group)
+        if (
+            self._control_path is None
+            or snapshot is None
+            or not snapshot.control_available
+        ):
+            raise ValueError("Waiting for fresh DCS telemetry.")
+        expected = {"pause": "automatic", "resume": "manual"}[action]
+        if (
+            not entry
+            or not entry.blue
+            or not any(
+                sample.group == group
+                and sample.position is not None
+                and sample.imac_control == expected
+                for sample in snapshot.flights
+            )
+        ):
+            raise ValueError("IMAC control is unavailable for this flight.")
+        token = uuid4().hex
+        data = {
+            "mission_id": self.id,
+            "token": token,
+            "stamp": snapshot.control_stamp,
+            "group": group,
+            "action": action,
+        }
+        replace_file(self._control_path, json.dumps(data).encode("utf-8"))
+        return token
 
     @property
     def entries(self) -> dict[str, MonitoredFlight]:
@@ -151,6 +203,7 @@ class LiveFlightSession:
             for flight in snapshot.flights
             if flight.group in self.flights or flight.group in self.surface
         ]
+        self._control_path = newest[0].with_suffix(".imac.json")
         self.snapshot = snapshot
         self.last_received = monotonic()
         return snapshot
