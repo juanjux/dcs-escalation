@@ -93,12 +93,14 @@ class LuaGenerator:
         if not live_flights.entries:
             return
         self.inject_plugin_script("base", "live-flights.lua", "live-flights")
-        groups = list(live_flights.flights) + [
-            name
+        # A vehicle group has one map entry per unit, but only one DCS lookup.
+        surface_groups = dict.fromkeys(
+            entry.group or name
             for name, entry in live_flights.surface.items()
             if entry.subject is not CameraSubject.BUILDING
             and name not in live_flights.contacts
-        ]
+        )
+        groups = [*live_flights.flights, *surface_groups]
         statics = [
             name
             for name, entry in live_flights.surface.items()

@@ -20,12 +20,21 @@ def test_contact_sources_are_separate_from_live_positions(f10: bool) -> None:
     position = Point(0, 0, mission.terrain)
     blue, red = mission.country("USA"), mission.country("Russia")
     mission.vehicle_group(blue, "Blue", Unarmed.Ural_375, position)
-    front = mission.vehicle_group(red, "Front", Unarmed.Ural_375, position)
+    front = mission.vehicle_group(
+        red, "Front", Unarmed.Ural_375, position, group_size=2
+    )
     front.hidden = f10
-    armor = mission.vehicle_group(red, "Armor", Unarmed.Ural_375, position)
-    hidden = mission.vehicle_group(red, "Hidden", Unarmed.Ural_375, position)
+    armor = mission.vehicle_group(
+        red, "Armor", Unarmed.Ural_375, position, group_size=3
+    )
+    hidden = mission.vehicle_group(
+        red, "Hidden", Unarmed.Ural_375, position, group_size=2
+    )
     hidden.hidden = True
-    mission.vehicle_group(red, "Known", Unarmed.Ural_375, position)
+    known = mission.vehicle_group(
+        red, "Known", Unarmed.Ural_375, position, group_size=2
+    )
+    known.units[1].name = "0042 | Supply truck"
     config = {
         "registry": {
             "groups": [{"name": name} for name in ("Front", "Armor", "Hidden", "Blue")]
@@ -37,23 +46,38 @@ def test_contact_sources_are_separate_from_live_positions(f10: bool) -> None:
         map_coalition_visibility=Views.All, external_views_allowed=True
     )
     game: Any = SimpleNamespace(settings=settings)
-    generator = LuaGenerator(game, mission, MissionData())
+    unit_map: Any = SimpleNamespace(
+        theater_objects={known.units[1].name: object()}, scenery_objects={}
+    )
+    generator = LuaGenerator(game, mission, MissionData(), unit_map)
     with patch.object(generator, "inject_lua_trigger") as inject:
         generator._inject_live_map(session, config)
     lua = pytest.importorskip("lupa.lua51").LuaRuntime()
     lua.execute(
-        "EscalationLiveFlights={start=function(_,g,_,_,c) groups=g; contacts=c end}"
+        "EscalationLiveFlights={start=function(_,g,_,_,c,f) groups=g; contacts=c; formations=f end}"
     )
     lua.execute(inject.call_args.args[0])
-    assert set(lua.globals().groups.values()) == {"Blue", "Known"}
+    assert sorted(lua.globals().groups.values()) == ["Blue", "Known"]
+    assert dict(lua.globals().formations) == {"Known": True}
     assert dict(lua.globals().contacts) == {"Front": front.id, "Armor": armor.id}
+    assert len(session.entries) == 5
+    truck_key = session.member_keys["Known"]["0042 | Supply truck"]
+    assert session.entries[truck_key].label == "Known · 0042 | Supply truck"
+    assert session.entries["Armor"].label == f"Contact {armor.id}"
     assert "Hidden" not in session.entries
     session.register_surface(mission, Views.Allies, None, config)
     assert not session.can_show_enemies and not session.contacts
+    assert not session.member_keys
     assert set(session.entries) == {"Blue"}
     session.register_surface(mission, Views.All, None)
     assert not session.contacts
-    assert "Armor" in session.entries
+    assert len(session.member_keys["Armor"]) == 3
+    session.register_surface(mission, Views.All, None, config)
+    assert set(session.member_keys) == {"Known"}
+    assert len(session.entries) == 5
+    settings.external_views_allowed = False
+    generator._inject_live_map(session, config)
+    assert not session.entries and not session.member_keys and not session.contacts
 
 
 def test_lua_exports_only_current_blue_reports_without_following_or_renewing() -> None:

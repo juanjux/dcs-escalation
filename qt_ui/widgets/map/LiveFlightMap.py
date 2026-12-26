@@ -347,9 +347,14 @@ class LiveFlightMap(QWidget):
         )
         self.fit_route.clicked.connect(self._fit_route)
         self.fit_route.hide()
+        self.fit_group = QPushButton("Fit group")
+        self.fit_group.setToolTip("Show all visible vehicles in the selected group")
+        self.fit_group.clicked.connect(self._fit_group)
+        self.fit_group.hide()
         map_buttons = QHBoxLayout()
         map_buttons.addWidget(reset)
         map_buttons.addWidget(self.fit_route)
+        map_buttons.addWidget(self.fit_group)
         controls.addLayout(map_buttons)
         sidebar = QWidget()
         sidebar.setMinimumWidth(210)
@@ -459,6 +464,27 @@ class LiveFlightMap(QWidget):
         )
         self._layout_labels()
 
+    def _fit_group(self) -> None:
+        selected = self.selection.currentData()
+        bounds = QRectF()
+        for key, marker in self.markers.items():
+            if marker.isVisible() and (key == selected or marker.related):
+                point = marker.pos()
+                bounds = bounds.united(QRectF(point, point).adjusted(-1, -1, 1, 1))
+        if bounds.isEmpty():
+            return
+        # Stay within the map's wheel zoom limit, even for one vehicle.
+        viewport = self.map.viewport().size()
+        margin = max(
+            min(viewport.width(), viewport.height()) / 2,
+            max(bounds.width(), bounds.height()) * 0.18,
+        )
+        self.map.fitInView(
+            bounds.adjusted(-margin, -margin, margin, margin),
+            Qt.AspectRatioMode.KeepAspectRatio,
+        )
+        self._layout_labels()
+
     def _select_group(self, group: str) -> None:
         self.selection.setCurrentIndex(max(0, self.selection.findData(group)))
 
@@ -477,6 +503,11 @@ class LiveFlightMap(QWidget):
                 ):
                     continue
                 labels[group] = f"{entry.label} · {sample.contact}"
+            elif entry.subject is CameraSubject.GROUND:
+                # Do not list inactive or destroyed vehicles from the mission file.
+                sample = self.samples.get(group)
+                if sample is not None and sample.position is not None:
+                    labels[group] = entry.label
             else:
                 labels[group] = entry.label
         return labels
@@ -602,7 +633,7 @@ class LiveFlightMap(QWidget):
                 if marker.related or marker.stem is not None:
                     point = marker.separate(point, occupied)
                 anchors[group] = point
-                if mode != "off" or self.route.flight:
+                if mode != "off" or selected is not None:
                     occupied.reserve(QRect(point, point).adjusted(-8, -8, 8, 8))
         self.route.layout(occupied)
         # Reserve space for the selected object first, then units, then bases.
@@ -636,11 +667,22 @@ class LiveFlightMap(QWidget):
             flight if flight and flight.subject is CameraSubject.AIRCRAFT else None
         )
         self.fit_route.setVisible(self.route.path is not None)
-        self.legend.setVisible(flight is not None and flight.package_id is not None)
+        ground_group = (
+            flight.group if flight and flight.subject is CameraSubject.GROUND else ""
+        )
+        self.fit_group.setVisible(bool(ground_group))
+        package = flight.package_id if flight else None
+        self.legend.setVisible(
+            package is not None or ground_group in self.session.member_keys
+        )
         if flight and flight.package_id is not None:
             self.legend.setText(
                 f'<font color="{FLIGHT[flight.blue].name()}">●</font> Same flight'
                 f' &nbsp; <font color="{PACKAGE[flight.blue].name()}">●</font> Same package'
+            )
+        elif flight and ground_group in self.session.member_keys:
+            self.legend.setText(
+                f'<font color="{FLIGHT[flight.blue].name()}">●</font> Same ground group'
             )
         for name, marker in self.markers.items():
             selected = name == group
@@ -649,9 +691,12 @@ class LiveFlightMap(QWidget):
             related = (
                 not selected
                 and flight is not None
-                and flight.package_id is not None
-                and flight.package_id == entry.package_id
                 and flight.blue == entry.blue
+                and flight.subject is entry.subject
+                and (
+                    (package is not None and package == entry.package_id)
+                    or (bool(ground_group) and ground_group == entry.group)
+                )
             )
             if related and flight is not None:
                 color = (FLIGHT if entry.group == flight.group else PACKAGE)[entry.blue]
@@ -686,6 +731,8 @@ class LiveFlightMap(QWidget):
                 self.altitude_label.setText(
                     f"Altitude  {meters(pos.y).feet:,.0f} ft MSL"
                 )
+            elif ground_group:
+                self.order_label.setText(f"{flight.name}\n{ground_group}")
         else:
             self.position_label.setText("Position unavailable")
 

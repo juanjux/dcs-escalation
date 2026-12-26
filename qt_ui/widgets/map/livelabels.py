@@ -80,6 +80,8 @@ class LabelControls(QHBoxLayout):
         self, entry: MonitoredFlight, sample: FlightTelemetry, label: str
     ) -> tuple[str, str]:
         show = self.fields
+        if entry.subject is CameraSubject.GROUND and entry.group:
+            return (entry.name, entry.group) if show["name"].isChecked() else ("", "")
         if entry.subject is not CameraSubject.AIRCRAFT:
             # Use only the visible report for a Realistic CAS contact.
             return (label if show["name"].isChecked() else "", "")

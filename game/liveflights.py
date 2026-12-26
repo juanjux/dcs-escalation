@@ -17,7 +17,10 @@ from game.dcsfiles import replace_file
 from game.polldebriefingfilethread import _candidate_state_dirs, _newest_existing
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from dcs import Mission
+    from dcs.unit import Unit
 
     from game.missiongenerator.aircraft.flightdata import FlightData
     from game.unitmap import UnitMap
@@ -47,6 +50,8 @@ class MonitoredFlight:
 
     @property
     def label(self) -> str:
+        if self.subject is CameraSubject.GROUND and self.group:
+            return f"{self.group} · {self.name}"
         return " · ".join(filter(None, (self.name, self.mission, self.target)))
 
 
@@ -147,6 +152,9 @@ class LiveFlightSession:
     def entries(self) -> dict[str, MonitoredFlight]:
         entries = self.flights | self.surface
         for group, members in self.member_keys.items():
+            if group not in self.flights:
+                # Surface entries already have individual unit names.
+                continue
             flight = self.flights[group]
             for number, key in enumerate(members.values(), 1):
                 entries[key] = replace(flight, name=f"{flight.name}-{number}")
@@ -165,6 +173,23 @@ class LiveFlightSession:
                 samples[sample.group] = sample
         return samples
 
+    def _index_members(self, group: str, units: Sequence[Unit]) -> dict[str, str]:
+        # Keep the first slot on the group key for single-unit samples.
+        keys = {
+            str(unit.name): group if i == 1 else f"{group}\x1f{i}"
+            for i, unit in enumerate(units, 1)
+        }
+        if len(keys) > 1:
+            self.member_keys[group] = keys
+        return keys
+
+    def _clear_surface(self) -> None:
+        for group in self.surface:
+            self.member_keys.pop(group, None)
+        self.surface.clear()
+        self.contacts.clear()
+        self.scenery.clear()
+
     def register(
         self,
         flights: list[FlightData],
@@ -172,6 +197,7 @@ class LiveFlightSession:
         mission: Mission | None = None,
     ) -> None:
         self.can_show_enemies = visibility is Views.All
+        self._clear_surface()
         self.member_keys.clear()
         # Under fog of war, no enemy positions are exported. The two stricter
         # modes cannot identify which client aircraft the desktop user is flying.
@@ -208,11 +234,23 @@ class LiveFlightSession:
                         for p in group.points
                     )
                     self.flights[name] = replace(self.flights[name], route=route)
-                    if len(group.units) > 1:
-                        self.member_keys[name] = {
-                            str(unit.name): name if i == 1 else f"{name}\x1f{i}"
-                            for i, unit in enumerate(group.units, 1)
-                        }
+                    self._index_members(name, group.units)
+
+    def _register_vehicles(
+        self, name: str, blue: bool, units: Sequence[Unit], unit_map: UnitMap | None
+    ) -> None:
+        keys = self._index_members(name, units)
+        for i, unit in enumerate(units, 1):
+            unit_name = str(unit.name)
+            # Campaign sites already name each component by ID and model.
+            label = (
+                unit_name
+                if unit_map is not None and unit_name in unit_map.theater_objects
+                else f"{unit.type} #{i}"
+            )
+            self.surface[keys[unit_name]] = MonitoredFlight(
+                label, blue, CameraSubject.GROUND, group=name
+            )
 
     def register_surface(
         self,
@@ -222,9 +260,7 @@ class LiveFlightSession:
         realistic_cas: dict[str, Any] | None = None,
     ) -> None:
         self.can_show_enemies = visibility is Views.All
-        self.surface.clear()
-        self.contacts.clear()
-        self.scenery.clear()
+        self._clear_surface()
         if visibility not in (Views.All, Views.Allies, Views.OnlyAllies):
             return
         managed: set[str] = set()
@@ -260,6 +296,9 @@ class LiveFlightSession:
                                 )
                             continue
                         if group.hidden:
+                            continue
+                        if subject is CameraSubject.GROUND:
+                            self._register_vehicles(name, blue, group.units, unit_map)
                             continue
                         self.surface[name] = MonitoredFlight(name, blue, subject)
                 for static_group in country.static_group:

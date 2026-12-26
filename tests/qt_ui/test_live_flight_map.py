@@ -8,6 +8,7 @@ from typing import cast
 import pytest
 from dcs import Mission
 from dcs.terrain import Kola
+from dcs.vehicles import AirDefence
 from PySide6.QtCore import QPointF, QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -315,6 +316,74 @@ def test_fog_hides_enemies_and_releases_the_camera(
     )
     assert restricted.selection.findData("Red") == -1
     restricted.close()
+
+
+def test_ground_components_keep_their_own_position_camera_and_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr("game.liveflights._candidate_state_dirs", lambda: [tmp_path])
+    mission = Mission()
+    position = mission.terrain.airports["Batumi"].position
+    site = mission.vehicle_group(
+        mission.country("Russia"), "Site", AirDefence.Kub_1S91_str, position
+    )
+    site.add_unit(mission.vehicle("Launcher", AirDefence.Kub_2P25_ln))
+    session = LiveFlightSession()
+    session.register_surface(mission, Views.All, None)
+    key = session.member_keys["Site"]["Launcher"]
+    theater = cast(
+        ConflictTheater,
+        SimpleNamespace(terrain=mission.terrain, landmap=None, controlpoints=[]),
+    )
+    view = LiveFlightMap(theater, session)
+    view.resize(1200, 750)
+    view.subject.setCurrentIndex(view.subject.findData(CameraSubject.GROUND))
+    view.show()
+    app.processEvents()
+    assert view.selection.count() == 1
+    session.snapshot = FlightSnapshot.model_validate(
+        {
+            "mission_id": session.id,
+            "model_time": 1,
+            "flights": [
+                {
+                    "group": "Site",
+                    "unit_name": unit.name,
+                    "unit_id": unit.id,
+                    "position": {"x": 0, "z": i * 10, "y": 2},
+                }
+                for i, unit in enumerate(site.units)
+            ],
+        }
+    )
+    session.last_received = monotonic()
+    view.refresh()
+    assert view.selection.count() == 3
+    view.selection.setCurrentIndex(view.selection.findData(key))
+    assert view.markers[key].pos() == QPointF(10, 0)
+    assert view.markers["Site"].brush().color() == FLIGHT[False]
+    assert view._camera_target() == session.snapshot.flights[1]
+    assert AirDefence.Kub_2P25_ln.id in view.unit_labels[key].title.text()
+    assert view.unit_labels[key].plan.text() == "Site"
+    assert view.fit_group.isVisible() and not view.fit_route.isVisible()
+    view.fit_group.click()
+    for marker in view.markers.values():
+        assert view.map.viewport().rect().contains(view.map.mapFromScene(marker.pos()))
+    assert view.map.transform().m11() <= 1
+    session.snapshot = session.snapshot.model_copy(
+        update={"flights": session.snapshot.flights[1:]}
+    )
+    view.refresh()
+    assert list(view.markers) == [key] and view.selection.currentData() == key
+    assert view.selection.currentText().endswith("#2")
+    assert view._camera_target() == session.snapshot.flights[0]
+    view.hide_enemies.click()
+    assert view.selection.count() == 1 and not view.markers
+    assert not view.fit_group.isVisible() and not view.legend.isVisible()
+    assert not view.order_label.text() and view._camera_target() is None
+    view.close()
 
 
 def test_only_fresh_realistic_cas_reports_appear_in_the_ground_list(

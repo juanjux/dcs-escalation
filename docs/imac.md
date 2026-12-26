@@ -47,6 +47,8 @@ Select an aircraft to see its numbered waypoints. **Fit route** frames the aircr
 
 The selected aircraft has a white outline. Other aircraft in its flight use a lighter coalition color. Other flights in the same package use a deeper shade. At low zoom a short line connects an offset symbol to its actual position. The DCS camera follows the individual aircraft. Pause and resume still apply to its whole flight. Regenerate the mission to see individual flight members.
 
+In **Ground units**, select a vehicle to highlight its group. **Fit group** frames the visible members. Each vehicle has its own marker and camera target, including the individual components of a SAM site. Inactive and destroyed vehicles disappear from the list. Realistic CAS reports remain single contacts. Regenerate the mission to see individual vehicles.
+
 Use **Labels** to show all visible units, only the selection or no labels. **Fields** toggles the name or callsign, aircraft type, altitude, Escalation mission, package target and base names. The map remembers these choices between turns. Flight labels use the planned Escalation role, so a DEAD flight still reads **DEAD** when DCS assigns it a SEAD task.
 
 Click a label to select its marker. In crowded areas the map gives the selected label priority and hides overlapping labels. Zoom in or use the object list to select the others. Base names appear only in **All** mode.
