@@ -28,7 +28,7 @@ def map_point(x: float, z: float) -> QPointF:
 
 
 class UnitMarker(QGraphicsEllipseItem):
-    """Keep the scene position exact when nearby aircraft share a screen pixel."""
+    """Keep the scene position exact when nearby units share a screen pixel."""
 
     def __init__(self) -> None:
         super().__init__(-6, -6, 12, 12)
