@@ -44,6 +44,7 @@ from qt_ui.widgets.cards import CARD_BG, CARD_BORDER, card, make_transparent
 from qt_ui.widgets.controls import mono, style_button, styled_input
 from qt_ui.windows.intel import model as data
 from qt_ui.windows.intel.navigation import IntelListView
+from qt_ui.windows.intel.recon import ReconReports
 from qt_ui.windows.intel.rows import (
     ENEMY_ACCENT,
     HeaderLine,
@@ -431,7 +432,7 @@ class IntelWindow(QDialog):
         if planning_fog(game):
             enemy = self.side_switch.buttons[Player.RED]
             enemy.setEnabled(False)
-            enemy.setToolTip("Espionage hides enemy intelligence reports.")
+            enemy.setToolTip("See Recon for the latest reports on enemy bases.")
         self.side_name = _label("", "font-size: 15px; font-weight: 600;")
         self.side_note = _label("", f"color: {SUB_LABEL}; font-size: 12px;")
         self.filter = styled_input(QLineEdit(), width=220)
@@ -472,6 +473,9 @@ class IntelWindow(QDialog):
         )
         if self.transfers is not None:
             self.tabs.addTab(self.transfers, "Transfers")
+        self.recon = ReconReports(game, self.open_base) if planning_fog(game) else None
+        if self.recon is not None:
+            self.tabs.addTab(self.recon, "Recon")
         # All tabs fit at the window's minimum width.
         self.tabs.tabBar().setUsesScrollButtons(False)
         self.tabs.currentChanged.connect(lambda _i: self.redraw())
@@ -585,4 +589,7 @@ class IntelWindow(QDialog):
             self.match_count.setText(f"{rows} row" + ("s" if rows != 1 else ""))
         else:
             self.match_count.setText("")
-        self.filter.setVisible(current in (AIR, GROUND))
+        recon = self.recon is not None and self.tabs.currentWidget() is self.recon
+        if self.recon is not None and recon:
+            self.recon.refresh(needle)
+        self.filter.setVisible(current in (AIR, GROUND) or recon)

@@ -55,6 +55,7 @@ class AircraftDamageReport:
     landing_place: int | None = None
     landing_name: str | None = None
     landing_coalition: int | None = None
+    recon_pass: str | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +131,11 @@ def parse_reports(raw: Any) -> dict[str, AircraftDamageReport]:
                 else None
             ),
             int(coalition) if coalition in (0, 1, 2) else None,
+            (
+                entry.get("recon_pass")
+                if isinstance(entry.get("recon_pass"), str)
+                else None
+            ),
         )
     return result
 

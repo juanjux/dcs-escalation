@@ -540,6 +540,12 @@ class QFlightCreator(QDialog):
             if index != -1:
                 self.loadout_selector.setCurrentIndex(index)
                 break
+        else:
+            if task is FlightType.RECON:
+                # Without a recon or ferry preset the first store in the
+                # aircraft's catalogue can be an unrelated combat loadout.
+                self.loadout_selector.addItem("Empty", Loadout.empty_loadout())
+                self.loadout_selector.setCurrentIndex(self.loadout_selector.count() - 1)
         self.update_selection_summary()
 
     def update_selection_summary(self) -> None:
@@ -575,6 +581,26 @@ class QFlightCreator(QDialog):
             f"{squadron.location.name}\n"
             f"{squadron.untasked_aircraft} aircraft available  ·  {role_alignment}"
         )
+        if task is FlightType.RECON:
+            from game.ato.flightplans.recon import field_height
+            from game.espionage import RECON_RADIUS_NM
+            from game.utils import feet, meters
+
+            clouds = self.game.conditions.weather.clouds
+            ceiling = (
+                f"below {meters(clouds.base).feet:,.0f} ft MSL"
+                if clouds is not None
+                else "at any altitude in clear skies"
+            )
+            summary += (
+                f"\nPass within {RECON_RADIUS_NM} nm of the base {ceiling}. "
+                "Land and stop for 30 seconds to deliver the report next turn."
+            )
+            if (
+                clouds is not None
+                and clouds.base <= field_height(self.package.target) + feet(500).meters
+            ):
+                summary += "\nLow cloud at the field may prevent a successful pass."
         if task.is_afac:
             from game.dcs.afaccapabilities import capabilities_for
             from game.missiongenerator.realisticcasluadata import TARGETING_PODS

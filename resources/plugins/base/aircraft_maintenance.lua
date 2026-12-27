@@ -60,6 +60,14 @@ function M.sample(name, object)
     state.in_air = inAir
     local point = read(object, "getPoint")
     if point then state.x, state.z = point.x, point.z end
+    local area = config.recon and config.recon[name]
+    if area and not state.recon_pass and inAir == true and finite(life) and life > 0
+            and point and finite(point.x) and finite(point.z) and finite(point.y)
+            and (not area.ceiling or point.y < area.ceiling)
+            and (point.x - area.x)^2 + (point.z - area.z)^2 <= area.radius^2 then
+        state.recon_pass = area.token
+        dirty_state = true
+    end
     local velocity = read(object, "getVelocity")
     local speed
     if velocity and finite(velocity.x) and finite(velocity.y) and finite(velocity.z) then

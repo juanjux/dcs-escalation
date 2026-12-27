@@ -59,6 +59,7 @@ class FlightType(Enum):
     AIR_ASSAULT = "Air Assault"
     SEAD_SWEEP = "SEAD Sweep"  # Reintroduce legacy "engage-whatever-you-can-find" SEAD
     ARMED_RECON = "Armed Recon"
+    RECON = "Reconnaissance"
     AFAC_AREA = "AFAC — Area"
     AFAC_FRONTLINE = "AFAC — Frontline"
     RECOVERY = "Recovery"
@@ -123,6 +124,7 @@ class FlightType(Enum):
             FlightType.AEWC: AirEntity.AIRBORNE_EARLY_WARNING,
             FlightType.ANTISHIP: AirEntity.ANTISURFACE_WARFARE,
             FlightType.ARMED_RECON: AirEntity.ATTACK_STRIKE,
+            FlightType.RECON: AirEntity.RECONNAISSANCE,
             FlightType.BAI: AirEntity.ATTACK_STRIKE,
             FlightType.BARCAP: AirEntity.FIGHTER,
             FlightType.CAS: AirEntity.ATTACK_STRIKE,

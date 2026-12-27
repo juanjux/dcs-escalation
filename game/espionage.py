@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Iterator
 from uuid import UUID
 
@@ -9,7 +11,10 @@ if TYPE_CHECKING:
     from game import Game
     from game.ato import Flight
     from game.coalition import Coalition
-    from game.theater import TheaterGroundObject
+    from game.debriefing import Debriefing
+    from game.theater import ControlPoint, TheaterGroundObject
+
+RECON_RADIUS_NM = 3
 
 
 def planning_fog(game: Game | None) -> bool:
@@ -42,3 +47,126 @@ def visible_flight_by_id(game: Game, flight_id: UUID) -> Flight | None:
     except KeyError:
         return None
     return flight if flight is not None and flight_visible(game, flight) else None
+
+
+@dataclass(frozen=True)
+class InventoryReport:
+    """A dated observation, independent of the current inventory at the base."""
+
+    turn: int
+    source: str
+    rows: tuple[tuple[str, int], ...]
+
+    @property
+    def total(self) -> int:
+        return sum(count for _, count in self.rows)
+
+    def age(self, turn: int) -> int:
+        return turn - self.turn
+
+    def status(self, turn: int) -> str:
+        age = self.age(turn)
+        if not age:
+            return "Current"
+        return f"Stale · {age} turn{'s' if age != 1 else ''} old"
+
+
+@dataclass(frozen=True)
+class BaseReport:
+    squadrons: InventoryReport
+    ground: InventoryReport
+
+    @classmethod
+    def observe(cls, cp: ControlPoint, turn: int) -> BaseReport:
+        aircraft: Counter[str] = Counter()
+        ground: Counter[str] = Counter()
+        for squadron in cp.squadrons:
+            if squadron.owned_aircraft > 0:
+                aircraft[
+                    f"{squadron.name} · {squadron.aircraft.display_name}"
+                ] += squadron.owned_aircraft
+        for unit, count in cp.base.armor.items():
+            if count > 0:
+                ground[unit.display_name] += count
+        return cls(
+            InventoryReport(turn, "Reconnaissance", tuple(sorted(aircraft.items()))),
+            InventoryReport(turn, "Reconnaissance", tuple(sorted(ground.items()))),
+        )
+
+
+def report_for(game: Game | None, cp: ControlPoint) -> BaseReport | None:
+    if game is None or not planning_fog(game) or not cp.captured.is_red:
+        return None
+    if not game.base_reports:
+        return None
+    report = game.base_reports.get(cp.id)
+    if report is None or report.squadrons.turn > game.turn:
+        return None
+    captured = cp.last_capture_turn
+    if captured is not None and captured >= report.squadrons.turn:
+        return None
+    return report
+
+
+def recon_token(game: Game, flight: Flight, cp: ControlPoint) -> str:
+    return f"{game.turn}:{flight.id}:{cp.id}"
+
+
+def commit_recon(game: Game, debriefing: Debriefing) -> None:
+    """Deliver one report per base from surviving observers, after losses and captures."""
+    from game.ato import FlightType
+    from game.notifications import CampaignNotice, post
+    from game.theater import ControlPoint
+
+    if not planning_fog(game):
+        return
+    state = debriefing.state_data
+    lost = set(state.killed_aircraft)
+    outcomes: dict[ControlPoint, str] = {}
+    for name, aircraft in debriefing.unit_map.aircraft.items():
+        flight = aircraft.flight
+        if flight.flight_type is not FlightType.RECON or not flight.blue.is_blue:
+            continue
+        cp = flight.package.target
+        if not isinstance(cp, ControlPoint) or not cp.captured.is_red:
+            continue
+        outcomes.setdefault(
+            cp, "No pass recorded within the observation area below cloud."
+        )
+        recovery = state.aircraft_damage.get(name)
+        if recovery is None or recovery.recon_pass != recon_token(game, flight, cp):
+            continue
+        if (
+            not recovery.recovered
+            or recovery.crashed
+            or recovery.killed
+            or recovery.ejected
+            or name in lost
+            or recovery.landing_coalition == 1
+            or recovery.health == 0
+        ):
+            if outcomes[cp]:
+                outcomes[cp] = (
+                    "A pass was recorded, but the observer did not return safely."
+                )
+            continue
+        outcomes[cp] = ""
+
+    delivery = game.turn + 1
+    for base, reason in outcomes.items():
+        if not reason:
+            game.base_reports[base.id] = BaseReport.observe(base, delivery)
+        post(
+            game,
+            CampaignNotice(
+                f"recon:{base.id}:{delivery}",
+                "espionage",
+                f"{base.name} · "
+                + ("Reconnaissance failed" if reason else "Reconnaissance report"),
+                reason
+                or "New squadron and ground unit counts available in the base Intel tab.",
+                delivery,
+                "base",
+                str(base.id),
+            ),
+        )

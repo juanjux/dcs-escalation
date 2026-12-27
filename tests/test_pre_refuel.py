@@ -13,6 +13,7 @@ from dcs.planes import FA_18C_hornet
 from dcs.terrain import Caucasus
 
 from game.ato import prerefuel
+from game.ato.flighttype import FlightType
 from game.ato.flightplans.barcap import BarCapFlightPlan
 from game.ato.flightplans.flightplan import FlightPlan
 from game.ato.flightplans.formationattack import FormationAttackLayout
@@ -251,7 +252,9 @@ def test_pre_feature_layouts_keep_the_early_stop_disabled() -> None:
 
 
 @pytest.mark.parametrize("early", [True, False])
-@pytest.mark.parametrize("arrival_mode", ["airborne", "ground", "offmap", "player"])
+@pytest.mark.parametrize(
+    "arrival_mode", ["airborne", "ground", "offmap", "player", "recon"]
+)
 def test_generated_tanker_stops_preserve_refuel_tasks_and_arrival_policy(
     tmp_path: Path, early: bool, arrival_mode: str
 ) -> None:
@@ -276,6 +279,7 @@ def test_generated_tanker_stops_preserve_refuel_tasks_and_arrival_policy(
     flight: Any = SimpleNamespace(
         package=SimpleNamespace(),
         arrival=arrival,
+        flight_type=FlightType.RECON if arrival_mode == "recon" else FlightType.STRIKE,
         start_type=StartType.COLD if arrival_mode == "ground" else StartType.IN_FLIGHT,
         roster=SimpleNamespace(
             members=[SimpleNamespace(is_player=arrival_mode == "player")]

@@ -24,6 +24,10 @@ class QFlightTypeComboBox(QComboBox):
         for mission_type in self.target.mission_types(
             for_player=Player.BLUE if is_ownfor else Player.RED
         ):
+            if mission_type is FlightType.RECON and not (
+                is_ownfor and settings.espionage_enabled
+            ):
+                continue
             if mission_type.is_afac:
                 from game.ato.afac import enabled
 

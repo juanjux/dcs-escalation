@@ -159,22 +159,46 @@ class LuaGenerator:
         self.mission.triggerrules.triggers.append(trigger)
 
     def _inject_aircraft_maintenance(self) -> None:
+        from game.espionage import planning_fog, RECON_RADIUS_NM, recon_token
+        from game.theater import ControlPoint
+        from game.utils import nautical_miles
+
+        if self.unit_map is None:
+            return
         settings = self.game.settings
         morale_telemetry = (
             settings.live_pilots_enabled
             and settings.morale_enabled
             and settings.morale_damaged_return != 0
         )
-        if self.unit_map is None or not (
-            settings.aircraft_maintenance_enabled or morale_telemetry
-        ):
+        recon: dict[str, dict[str, Any]] = {}
+        if planning_fog(self.game):
+            for name, aircraft in self.unit_map.aircraft.items():
+                flight = aircraft.flight
+                if (
+                    flight.flight_type is not FlightType.RECON
+                    or not flight.blue.is_blue
+                ):
+                    continue
+                cp = flight.package.target
+                if not isinstance(cp, ControlPoint) or not cp.captured.is_red:
+                    continue
+                clouds = self.game.conditions.weather.clouds
+                recon[name] = {
+                    "token": recon_token(self.game, flight, cp),
+                    "x": cp.position.x,
+                    "z": cp.position.y,
+                    "radius": nautical_miles(RECON_RADIUS_NM).meters,
+                    "ceiling": clouds.base if clouds is not None else False,
+                }
+        observe_all = settings.aircraft_maintenance_enabled or morale_telemetry
+        if not observe_all and not recon:
             return
-        names = ",".join(
-            f'"{escape_string_for_lua(name)}"' for name in self.unit_map.aircraft
-        )
+        observed = self.unit_map.aircraft if observe_all else recon
+        names = ",".join(f'"{escape_string_for_lua(name)}"' for name in observed)
         preamble = (
             f'ESCALATION_AIRCRAFT_MAINTENANCE = {{mission_id="{uuid4()}",'
-            f"units={{{names}}}}}"
+            f"units={{{names}}},recon={dump_config(recon)}}}"
         )
         trigger = TriggerStart(comment="Aircraft maintenance telemetry")
         trigger.add_action(DoScript(String(preamble)))

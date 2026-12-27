@@ -50,6 +50,49 @@ def state(vm: Any) -> Any:
     return vm.globals().aircraft_damage_state[1]
 
 
+@pytest.mark.parametrize(
+    "ceiling, x, airborne, success",
+    [
+        (11, 0, True, True),
+        (10, 0, True, False),
+        (9, 0, True, False),
+        (11, -1, True, False),
+        (11, 0, False, False),
+        (None, 0, True, True),
+    ],
+)
+def test_recon_uses_horizontal_radius_and_strict_cloud_base(
+    vm: Any, ceiling: int | None, x: int, airborne: bool, success: bool
+) -> None:
+    config = vm.globals().ESCALATION_AIRCRAFT_MAINTENANCE
+    config.recon = vm.table(
+        tracked=vm.table(x=x, z=0, radius=50, ceiling=ceiling, token="pass")
+    )
+    vm.globals().plane.airborne = airborne
+    vm.execute("dirty_state=false; step(3)")
+    assert state(vm)["recon_pass"] == ("pass" if success else None)
+    if success:
+        assert vm.globals().dirty_state
+        vm.execute(
+            "plane.airborne=false; plane.velocity=0; step(10); emit('LAND'); step(41)"
+        )
+        observation = parse_reports([dict(state(vm))])["tracked"]
+        assert observation.recovered and observation.recon_pass == "pass"
+
+
+def test_recon_survives_departing_the_area_but_not_a_crash(vm: Any) -> None:
+    vm.execute("""
+        local area = {x=30,z=40,radius=10,token="pass"}
+        ESCALATION_AIRCRAFT_MAINTENANCE.recon={tracked=area}
+        step(1)
+        area.x=1000
+        step(2)
+        emit("CRASH")
+    """)
+    report = parse_reports([dict(state(vm))])["tracked"]
+    assert report.recon_pass == "pass" and report.crashed and not report.recovered
+
+
 def test_scripted_damage_updates_state_without_hit_and_marks_writer_dirty(
     vm: Any,
 ) -> None:
