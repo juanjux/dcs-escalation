@@ -74,6 +74,26 @@ def _pass(s: Any, name: str = "lead") -> dict[str, Any]:
     )
 
 
+def test_report_keeps_based_squadrons_after_their_last_loss(sortie: Any) -> None:
+    game, cp = sortie.game, sortie.cp
+    cp.squadrons[0].owned_aircraft = 0
+    cp.squadrons.append(
+        NS(name="Third", aircraft=NS(display_name="Bomber"), owned_aircraft=0)
+    )
+    _commit(sortie, _pass(sortie))
+    game.turn += 1
+    cp.squadrons[0].owned_aircraft = 2
+    cp.squadrons.pop()
+    report = report_for(game, cp)
+    assert report and report.squadrons.total == 0
+    assert report.squadrons.rows == (("Seventh · MiG", 0), ("Third · Bomber", 0))
+    _commit(sortie, _pass(sortie))
+    game.turn += 1
+    new = report_for(game, cp)
+    assert new and new.previous == report
+    assert new.squadrons.rows == (("Seventh · MiG", 2),)
+
+
 def test_new_report_is_a_snapshot_until_another_pass_returns(sortie: Any) -> None:
     game, cp = sortie.game, sortie.cp
     _commit(sortie, _pass(sortie), _pass(sortie, "wing"))
