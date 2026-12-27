@@ -99,6 +99,7 @@ def test_espionage_lists_enemy_bases_without_querying_hidden_data(
                 patch.setattr(data, builder, forbidden)
             window.side_switch.buttons[Player.RED].click()
             assert window.player is Player.RED
+            assert window.side_note.text() == f"Current turn {intel.game.turn}"
             assert len(window.enemy_views) == 5
             for index, pane in window.enemy_views.items():
                 window.tabs.setCurrentIndex(index)

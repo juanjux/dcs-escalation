@@ -575,7 +575,7 @@ class IntelWindow(QDialog):
             assert isinstance(stack, QStackedWidget)
             stack.setCurrentIndex(int(limited))
         if limited:
-            self.side_note.setText(f"Last known intelligence · Turn {self.game.turn}")
+            self.side_note.setText(f"Current turn {self.game.turn}")
             self.filter.show()
             current = self.tabs.currentIndex()
             view = self.enemy_views.get(current, self.recon)
