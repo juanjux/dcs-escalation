@@ -3843,14 +3843,14 @@
       "Blue IADS Backup Power Senaki-Kolkhi 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Senaki-Kolkhi",
+        "base": "Kobuleti",
         "old": [
           -280188.4155548,
           646482.95589121
         ],
         "new": [
-          -278437.1760937024,
-          644968.8933595112
+          -305195.249,
+          633381.794
         ],
         "positions": [
           [
@@ -6438,14 +6438,14 @@
       "Blue IADS Backup Power Batumi 02": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Batumi",
+        "base": "Kobuleti",
         "old": [
           -353893.44205234,
           621145.81897381
         ],
         "new": [
-          -353156.87227958994,
-          621707.0149911434
+          -323183.229,
+          633732.705
         ],
         "positions": [
           [
@@ -9922,14 +9922,14 @@
       "Red IADS Backup Power Senaki-Kolkhi 01": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "Senaki-Kolkhi",
+        "base": "Kobuleti",
         "old": [
           -278500.39387266,
           651803.62667851
         ],
         "new": [
-          -277196.8642333515,
-          650488.0604584191
+          -313150.66,
+          638410.969
         ],
         "positions": [
           [
@@ -15079,7 +15079,7 @@
       }
     ],
     "island_anchors": [],
-    "retained_mission_sha256": "d6535c929dffa4074c5497e871fe8d36b243c78f12ef54ec1a65a6425e97f116",
+    "retained_mission_sha256": "0b0d9b92338ac4837bd9e3c64fde495f1e2baa734743c2760ac1e65681385a16",
     "other_entries_sha256": "2da6f2975a4a27251dfab6a1a200f0527aacb6ae76b6cd344561a5a6b42223aa",
     "iads": {
       "targets": [
@@ -15435,14 +15435,14 @@
       "Red IADS Backup Power Templin 01": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "Templin",
+        "base": "Wittstock",
         "old": [
           -158291.87893209,
           -500626.3482407
         ],
         "new": [
-          -158348.3060375701,
-          -501550.6274094403
+          -135138.326,
+          -524995.537
         ],
         "positions": [
           [
@@ -15678,7 +15678,7 @@
     },
     "exceptions": [],
     "island_anchors": [],
-    "retained_mission_sha256": "4d9ef91636e4a36fa98e4e4d2ffaabbc170f19e31826d1d7eee9cbb076463118",
+    "retained_mission_sha256": "4aa8d8de3cf1fc6c129d0724eede61f525b7e93edf397e6fc71fc2463cbae19a",
     "other_entries_sha256": "e89c7831884e317e7d01e0e3b348bcef107ec64d026e1fe389b46f99e16ce36f",
     "iads": {
       "targets": [
@@ -16489,7 +16489,7 @@
       }
     ],
     "island_anchors": [],
-    "retained_mission_sha256": "80d59421f58928e1ba2683cb2de51f06434535c7011c5df1f9706b16d89a3c1a",
+    "retained_mission_sha256": "921caf92f32342c7d8b96f6358a0f0dd8fd6045b44cdcbfc1150b95081bf0c99",
     "other_entries_sha256": "1e3285f8c4044b6f92b3499bf8a663a8234252d590cc1ab1f6ce4a08f6b0174c",
     "iads": {
       "targets": [
@@ -16809,14 +16809,14 @@
       "Blue IADS Backup Power Ovda 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Ovda",
+        "base": "Ramon International Airport",
         "old": [
           -6948.952656596601,
           356729.69065127
         ],
         "new": [
-          -6249.075802143645,
-          355529.9017579221
+          -25955.793,
+          362411.862
         ],
         "positions": [
           [
@@ -17079,7 +17079,7 @@
     },
     "exceptions": [],
     "island_anchors": [],
-    "retained_mission_sha256": "a53da4e3aa2a5d2819ddb486fe448c7efa0ecb2a51a35bffd88cd6ee8341fa59",
+    "retained_mission_sha256": "77daa69e410b5acd609907eeea8a2b03c14d21db83808d6f6c10ed34b3165d91",
     "other_entries_sha256": "086beefc7459c44fcda03c13d4ce28f850bebdea743b048dc81b5a8c472f7e89",
     "iads": {
       "targets": [
@@ -21791,7 +21791,7 @@
       }
     ],
     "island_anchors": [],
-    "retained_mission_sha256": "9ee6fba77f5fb99de124bcc5b27ac5a48eec52221f9b23b32e00277bd47fd69b",
+    "retained_mission_sha256": "03fd89dc20fcc481f3ca0bb27eba588f69c8a585d3e6e13c32b88bbafaa4e4a1",
     "other_entries_sha256": "88ed22aa3714beeafed9bc75275216c52448de252bf26620cdadee0c903f0582",
     "iads": {
       "targets": [
@@ -22888,14 +22888,14 @@
       "Blue IADS Backup Power Camp Bastion 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Camp Bastion",
+        "base": "Camp Bastion Heliport",
         "old": [
           -233922.02586902,
           -181646.25233309
         ],
         "new": [
-          -234285.2329512959,
-          -179830.2169217104
+          -229130.908,
+          -184408.562
         ],
         "positions": [
           [
@@ -23435,7 +23435,7 @@
       }
     ],
     "island_anchors": [],
-    "retained_mission_sha256": "c859852a8a4456aedd524e69f22ad807291fdcf54b442064423bb15122224b6f",
+    "retained_mission_sha256": "52b33781c563561b035045b79713d45c0529b250b982503efd84499a9e5f9e6c",
     "other_entries_sha256": "2adceaa02b814c2a59b8c6b66bc2fc1508e215022d9d93ed6a9f93c216feb5c8",
     "iads": {
       "targets": [
@@ -23897,14 +23897,14 @@
       "K-POWER-1": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "Khalkhalah",
+        "base": "FOB BRAVO",
         "old": [
           -220446.39279313,
           54683.064713389
         ],
         "new": [
-          -218721.51268570824,
-          51405.19885051104
+          -254354.713,
+          44329.702
         ],
         "positions": [
           [
@@ -31666,6 +31666,34 @@
             -199869.40063078
           ]
         ]
+      },
+      "Power IADS Ramat David": {
+        "kind": "iads_power_source",
+        "side": "RED",
+        "base": "Ramat David",
+        "old": [
+          -244774.30764736,
+          -86531.905864676
+        ],
+        "new": [
+          -254309.558,
+          -77882.906
+        ],
+        "positions": [
+          [
+            -244774.30764736,
+            -86531.905864676
+          ],
+          [
+            -244774.30764736,
+            -86531.905864676
+          ],
+          [
+            -244774.30764736,
+            -86531.905864676
+          ]
+        ],
+        "original_name": "Power IADS Haifa"
       }
     },
     "exceptions": [
@@ -36130,6 +36158,34 @@
             -199869.40063078
           ]
         ]
+      },
+      "Power IADS Ramat David": {
+        "kind": "iads_power_source",
+        "side": "RED",
+        "base": "Ramat David",
+        "old": [
+          -244774.30764736,
+          -86531.905864676
+        ],
+        "new": [
+          -254309.558,
+          -77882.906
+        ],
+        "positions": [
+          [
+            -244774.30764736,
+            -86531.905864676
+          ],
+          [
+            -244774.30764736,
+            -86531.905864676
+          ],
+          [
+            -244774.30764736,
+            -86531.905864676
+          ]
+        ],
+        "original_name": "Power IADS Haifa"
       }
     },
     "exceptions": [
@@ -36885,14 +36941,14 @@
       "Blue IADS Backup Power Andersen AFB 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Andersen AFB",
+        "base": "Antonio B. Won Pat Intl",
         "old": [
           12163.658372752,
           16969.760051901
         ],
         "new": [
-          7147.424972960151,
-          14580.923833401977
+          3547.672,
+          4178.203
         ],
         "positions": [
           [
@@ -36939,14 +36995,14 @@
       "Red IADS Backup Power Saipan Intl 03": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "Saipan Intl",
+        "base": "Tinian Intl",
         "old": [
           181225.2728163109,
           103035.28975269334
         ],
         "new": [
-          179529.2559382094,
-          101459.61473886756
+          172473.436,
+          93197.625
         ],
         "positions": [
           [
@@ -39705,14 +39761,14 @@
       "Blue IADS Backup Power Naval Base Guam 02": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Naval Base Guam",
+        "base": "Apra Harbor",
         "old": [
           -7429.16721754,
           -12392.093319599
         ],
         "new": [
-          -8236.152713827601,
-          -11261.564501398661
+          -4627.94,
+          -10019.999
         ],
         "positions": [
           [
@@ -41373,14 +41429,14 @@
       "Red IADS Backup Power Antonio B. Won Pat Intl 02": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "Antonio B. Won Pat Intl",
+        "base": "Dededo",
         "old": [
           2387.11569524791,
           1472.36872162741
         ],
         "new": [
-          2823.018475399667,
-          1316.29897357876
+          3474.497,
+          1957.607
         ],
         "positions": [
           [
@@ -43868,14 +43924,14 @@
       "Blue IADS Backup Power H FRG 04 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "H FRG 04",
+        "base": "FOB Schwerin",
         "old": [
           -87244.335973242,
           -640816.36531644
         ],
         "new": [
-          -87506.7835702446,
-          -638889.5569661292
+          -82524.21,
+          -604748.96
         ],
         "positions": [
           [
@@ -49479,14 +49535,14 @@
       "Red IADS Backup Power Ercan 01": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "Ercan",
+        "base": "Larnaca",
         "old": [
           25301.40320434,
           -219344.33015689
         ],
         "new": [
-          27137.408551608365,
-          -216127.39056081395
+          5156.295,
+          -216251.625
         ],
         "positions": [
           [
@@ -49799,14 +49855,14 @@
       "Blue IADS Backup Power Ramat David 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Ramat David",
+        "base": "Haifa",
         "old": [
           -258319.56328197,
           -74768.220935915
         ],
         "new": [
-          -257830.33731395646,
-          -76554.43535535663
+          -242620.812,
+          -82148.418
         ],
         "positions": [
           [
@@ -54784,7 +54840,7 @@
     },
     "exceptions": [],
     "island_anchors": [],
-    "retained_mission_sha256": "797d34ca250d3ecfd67bec1bd3ccbefb4890c34239209fcbd88e4505336ed8cd",
+    "retained_mission_sha256": "b25f909c86a197cba1eab5e4242c7e27a34bc3f33ff93fbf025ba7c3951a1604",
     "other_entries_sha256": "887075f5f748a3b47ab020210adfaa06716b92df9eeab433329b3a358854d1fa",
     "iads": {
       "targets": [
@@ -55338,7 +55394,7 @@
     },
     "exceptions": [],
     "island_anchors": [],
-    "retained_mission_sha256": "cd6037e92617389001e0f36da2b245dd2c5093d5ee0c82f42dd72c72efde3bbb",
+    "retained_mission_sha256": "1b9325737aee56aefd0f3392a73f6cd7efea9795d41ea968d1736cb25fb6f53d",
     "other_entries_sha256": "993226583048fbef5308883428742b3f0efa30ae378ad495de1d97a693eab8d5",
     "iads": {
       "targets": [
@@ -56118,14 +56174,14 @@
       "Blue IADS Backup Power Rovaniemi 02": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Rovaniemi",
+        "base": "Vuojarvi",
         "old": [
           -151173.17435023,
           152480.73287529
         ],
         "new": [
-          -151092.03728645603,
-          153867.36107956184
+          -98626.442,
+          175121.305
         ],
         "positions": [
           [
@@ -58234,14 +58290,14 @@
       "Blue IADS Backup Power Tel Nof 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Tel Nof",
+        "base": "Hatzor",
         "old": [
           199337.4284011,
           341521.53126655
         ],
         "new": [
-          198716.44935439833,
-          342763.99093332293
+          192845.411,
+          336168.848
         ],
         "positions": [
           [
@@ -59491,7 +59547,7 @@
       }
     ],
     "island_anchors": [],
-    "retained_mission_sha256": "4081217a164cce589f1a7c613a330d71abeb8cfe50437d9b652fb75a1d1d7eef",
+    "retained_mission_sha256": "1818d0410dca063566a147f9050cf5637524db26d900916f0d72c7a2ef88c382",
     "other_entries_sha256": "6bbbe561046be0edf34c5a0818f98d7b55336414b98574147b07f5babe62f616",
     "iads": {
       "targets": [
@@ -62993,14 +63049,14 @@
       "Blue IADS Backup Power Vaziani 03": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Vaziani",
+        "base": "Tbilisi-Lochini",
         "old": [
           -313030.25818562,
           902412.41049857
         ],
         "new": [
-          -314341.1890541775,
-          903720.601714663
+          -312694.971,
+          900176.567
         ],
         "positions": [
           [
@@ -63909,14 +63965,14 @@
       "Blue IADS Backup Power Andersen AFB 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Andersen AFB",
+        "base": "Antonio B. Won Pat Intl",
         "old": [
           13248.590566384,
           6167.8083336898
         ],
         "new": [
-          12548.713711931045,
-          7367.597227037724
+          2754.344,
+          4733.697
         ],
         "positions": [
           [
@@ -64813,14 +64869,14 @@
       "Red IADS Backup Power Saipan Intl 02": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "Saipan Intl",
+        "base": "Tinian Intl",
         "old": [
           197245.36122827668,
           111973.91340068
         ],
         "new": [
-          193598.7234146438,
-          109121.03193518183
+          172473.436,
+          93197.625
         ],
         "positions": [
           [
@@ -64948,14 +65004,14 @@
       "Red IADS Backup Power Andersen AFB 03": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "Andersen AFB",
+        "base": "Antonio B. Won Pat Intl",
         "old": [
           12163.658372752,
           16969.760051901
         ],
         "new": [
-          7147.424972960151,
-          14580.923833401977
+          2952.45,
+          3468.845
         ],
         "positions": [
           [
@@ -73878,14 +73934,14 @@
       "Blue IADS Backup Power Anapa-Vityazevo 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Anapa-Vityazevo",
+        "base": "Novorossiysk",
         "old": [
           -17448.183548001,
           262103.26403996
         ],
         "new": [
-          -17710.6311450036,
-          264030.0723902708
+          -31416.216,
+          253151.401
         ],
         "positions": [
           [
@@ -74040,7 +74096,7 @@
     },
     "exceptions": [],
     "island_anchors": [],
-    "retained_mission_sha256": "3129a9e138a68318d2b8ade81b6661026271e6748ea14f087e16a6723fa0c24f",
+    "retained_mission_sha256": "51a6bdcfcc3bae81148f5fd118fccf691bb5b5cd980d973d070081186c007887",
     "other_entries_sha256": "dc666cee960731be6e8b2271b7b62ffd64fe6c722035c2f840ffa8a74acc5a7f",
     "iads": {
       "targets": [
@@ -77261,6 +77317,33 @@
           [
             87602.472516303,
             243437.19185784
+          ]
+        ]
+      },
+      "Red IADS Backup Power Damascus 01": {
+        "kind": "iads_power_source",
+        "side": "RED",
+        "base": "Rayak",
+        "old": [
+          -165970.67107944,
+          28946.66272214
+        ],
+        "new": [
+          -135353.424,
+          5953.6
+        ],
+        "positions": [
+          [
+            -165970.67107944,
+            28946.66272214
+          ],
+          [
+            -165970.67107944,
+            28946.66272214
+          ],
+          [
+            -165970.67107944,
+            28946.66272214
           ]
         ]
       }
@@ -81448,14 +81531,14 @@
       "Blue IADS Backup Power Tbilisi-Lochini 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Tbilisi-Lochini",
+        "base": "Vaziani",
         "old": [
           -308952.60171006,
           888093.62541925
         ],
         "new": [
-          -309652.4785645129,
-          889293.414312598
+          -313593.283,
+          902183.742
         ],
         "positions": [
           [
@@ -90177,14 +90260,14 @@
       "Blue IADS Backup Power FOB Tha'lah 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "FOB Tha'lah",
+        "base": "King Hussein Air College",
         "old": [
           -276416.05747479,
           32215.155054592
         ],
         "new": [
-          -277126.5765680232,
-          33925.437668124374
+          -292582.708,
+          27259.356
         ],
         "positions": [
           [
@@ -90339,14 +90422,14 @@
       "Red IADS Backup Power FOB Eadla 01": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "FOB Eadla",
+        "base": "Ruwayshid",
         "old": [
           -260086.67639838,
           242297.06432543
         ],
         "new": [
-          -260477.1127771126,
-          244107.44092552242
+          -290277.716,
+          291503.313
         ],
         "positions": [
           [
@@ -91349,14 +91432,14 @@
       "Red IADS Backup Power Aleppo 03": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "Aleppo",
+        "base": "TGT CA41",
         "old": [
           127768.27586411,
           125726.66007574
         ],
         "new": [
-          129588.17835467441,
-          124295.86312129907
+          131659.907,
+          122383.581
         ],
         "positions": [
           [
@@ -97609,14 +97692,14 @@
       "Blue IADS Backup Power Senaki-Kolkhi 01": {
         "kind": "iads_power_source",
         "side": "BLUE",
-        "base": "Senaki-Kolkhi",
+        "base": "Kutaisi",
         "old": [
           -278994.2020133,
           647607.23280499
         ],
         "new": [
-          -276307.66894878435,
-          646900.2504195912
+          -284083.384,
+          679299.059
         ],
         "positions": [
           [
@@ -97663,14 +97746,14 @@
       "Red IADS Backup Power FARP CHARLIE 01": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "FARP CHARLIE",
+        "base": "Gudauta",
         "old": [
           -202890.95519526,
           548439.27843258
         ],
         "new": [
-          -202450.50554823488,
-          546640.4154282254
+          -189302.086,
+          516451.688
         ],
         "positions": [
           [

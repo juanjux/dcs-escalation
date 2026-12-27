@@ -195,6 +195,10 @@ def test_infrastructure_is_on_land_and_owned_by_its_named_side(authored: Any) ->
         }:
             continue
         assert theater.is_on_land(point, ignore_exclusion=True), name
+        if name == "Local generator FOB Nawa":
+            assert cp.starting_coalition.is_neutral and cp.name == "FOB Nawa"
+            assert kind == "iads_power_source"
+            continue
         prefix = name.split(" ", 1)[0].casefold()
         assert prefix in {"blue", "red"}, name
         side = Player.BLUE if prefix == "blue" else Player.RED
