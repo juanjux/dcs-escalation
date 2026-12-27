@@ -1,8 +1,10 @@
-"""Planned route of the aircraft selected on the live map."""
+"""Live unit symbols, velocity vectors and the selected aircraft's route."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QPointF, QRect, Qt
+from math import sqrt
+
+from PySide6.QtCore import QLineF, QPoint, QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
@@ -14,6 +16,7 @@ from PySide6.QtWidgets import (
     QGraphicsView,
 )
 
+from game.dcscamera import CameraSubject
 from game.liveflights import MonitoredFlight
 from qt_ui.widgets.map.livelabels import LabelSpace, place_label
 
@@ -27,14 +30,68 @@ def map_point(x: float, z: float) -> QPointF:
     return QPointF(z, -x)
 
 
-class UnitMarker(QGraphicsEllipseItem):
+class VelocityVector(QGraphicsLineItem):
+    """Horizontal motion from consecutive observations in DCS simulation time."""
+
+    def __init__(self, marker: QGraphicsItem) -> None:
+        super().__init__(marker)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemStacksBehindParent)
+        self.outline = QGraphicsLineItem(self)
+        self.outline.setFlag(QGraphicsItem.GraphicsItemFlag.ItemStacksBehindParent)
+        self.outline.setPen(QPen(INK, 3.5))
+        self.previous: tuple[QPointF, float] | None = None
+        self.hide()
+
+    def reset(self) -> None:
+        self.previous = None
+        self.hide()
+
+    def observe(self, point: QPointF, model_time: float) -> None:
+        previous = self.previous
+        if previous is not None and model_time == previous[1]:
+            return
+        self.previous = point, model_time
+        self.hide()
+        if previous is None or model_time < previous[1]:
+            return
+        last_point, last_time = previous
+        line = QLineF(QPointF(), point - last_point)
+        speed = line.length() / (model_time - last_time)
+        if speed < 0.5:
+            return
+        # Leave room for the symbol. Compress the speed scale so both slow
+        # helicopters and fast missiles have readable vectors at any zoom.
+        line.setLength(8 + min(72.0, 1.4 * sqrt(speed)))
+        self.setLine(line)
+        self.outline.setLine(line)
+        self.show()
+
+    def reserve(self, anchor: QPoint, space: LabelSpace) -> None:
+        if self.isVisible():
+            end = anchor + self.line().p2().toPoint()
+            space.reserve(QRect(anchor, end).normalized().adjusted(-2, -2, 2, 2))
+
+
+class UnitMarker(QGraphicsPathItem):
     """Keep the scene position exact when nearby units share a screen pixel."""
 
-    def __init__(self) -> None:
-        super().__init__(-6, -6, 12, 12)
+    def __init__(self, subject: CameraSubject) -> None:
+        super().__init__()
+        self.symbol = QPainterPath()
+        if subject is CameraSubject.GROUND:
+            self.symbol.addRect(-6, -6, 12, 12)
+        else:
+            self.symbol.addEllipse(-6, -6, 12, 12)
+        self.setPath(self.symbol)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+        self.vector = (
+            VelocityVector(self) if subject is CameraSubject.AIRCRAFT else None
+        )
         self.stem: QGraphicsLineItem | None = None
         self.related = False
+
+    def rect(self) -> QRectF:
+        return self.path().boundingRect()
 
     def separate(self, anchor: QPoint, space: LabelSpace) -> QPoint:
         offset = QPoint()
@@ -61,12 +118,14 @@ class UnitMarker(QGraphicsEllipseItem):
             if self.stem is None:
                 self.stem = QGraphicsLineItem(self)
                 self.stem.setFlag(QGraphicsItem.GraphicsItemFlag.ItemStacksBehindParent)
-            self.stem.setPen(QPen(self.brush().color(), 1.5))
+            self.stem.setPen(QPen(self.brush().color(), 1.5, Qt.PenStyle.DashLine))
             self.stem.setLine(0, 0, offset.x(), offset.y())
             self.stem.show()
         elif self.stem is not None:
             self.stem.hide()
-        self.setRect(offset.x() - 6, offset.y() - 6, 12, 12)
+        self.setPath(self.symbol.translated(offset.x(), offset.y()))
+        if self.vector is not None:
+            self.vector.setPos(QPointF(offset))
         return anchor + offset
 
 
