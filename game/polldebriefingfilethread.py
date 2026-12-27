@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import time
 from glob import glob
 from pathlib import Path
 from threading import Event, Thread
@@ -111,6 +110,11 @@ class PollDebriefingFileThread(Thread):
     def stopped(self) -> bool:
         return self._stop_event.is_set()
 
+    def _poll_live_map(self) -> None:
+        session = self.mission_sim.live_flights
+        if session is not None and (session.flights or session.surface):
+            session.poll()
+
     def run(self) -> None:
         logging.info(
             "Watching for DCS state.json in: %s",
@@ -130,9 +134,7 @@ class PollDebriefingFileThread(Thread):
         )
 
         while not self.stopped():
-            live_flights = self.mission_sim.live_flights
-            if live_flights is not None and live_flights.flights:
-                live_flights.poll()
+            self._poll_live_map()
             try:
                 # Re-scan every tick: the stamped variant creates new files,
                 # and the Lua hook may only manage to write partway through.
@@ -156,4 +158,9 @@ class PollDebriefingFileThread(Thread):
                     POLL_INTERVAL_SECONDS,
                     exc_info=True,
                 )
-            time.sleep(POLL_INTERVAL_SECONDS)
+            # Check for short-lived munitions between debrief polls. Unchanged
+            # telemetry files only require a timestamp check.
+            if self._stop_event.wait(POLL_INTERVAL_SECONDS / 2):
+                break
+            self._poll_live_map()
+            self._stop_event.wait(POLL_INTERVAL_SECONDS / 2)

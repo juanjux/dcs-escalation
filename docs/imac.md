@@ -49,6 +49,10 @@ The selected aircraft has a white outline. Other aircraft in its flight use a li
 
 In **Ground units**, select a vehicle to highlight its group. **Fit group** frames the visible members. Each vehicle has its own marker and camera target, including the individual components of a SAM site. Inactive and destroyed vehicles disappear from the list. Realistic CAS reports remain single contacts. Regenerate the mission to see individual vehicles.
 
+**Munitions** overlays in-flight weapons on every map layer. The count includes all visible tracks. Arrows mark moving missiles, rockets and torpedoes. Diamonds mark bombs. A short tail shows the direction between observations. Hover over a symbol or its label for the type, altitude and launching group. **Labels · Selected** shows weapon labels for the selected group. **Hide enemy units** also hides enemy munitions. Groups represented only by Realistic CAS reports never export weapon tracks.
+
+Regenerate the mission to enable this layer. The map tracks up to 512 simultaneous objects reported by DCS shot events. It samples once per second while tracking weapons. Short flights can fall between samples, especially at accelerated speed. Tracks disappear when the object is gone, telemetry goes stale or the mission ends.
+
 Use **Labels** to show all visible units, only the selection or no labels. **Fields** toggles the name or callsign, aircraft type, altitude, Escalation mission, package target and base names. The map remembers these choices between turns. Flight labels use the planned Escalation role, so a DEAD flight still reads **DEAD** when DCS assigns it a SEAD task.
 
 Click a label to select its marker. In crowded areas the map gives the selected label priority and hides overlapping labels. Zoom in or use the object list to select the others. Base names appear only in **All** mode.

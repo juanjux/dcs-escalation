@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Map]** Track missiles, bombs and other in-flight munitions on the live map.
 * **[Map]** Select individual ground units and SAM components on the live map.
 * **[Map]** Show a selected aircraft's route, wingmen and package on the live map.
 * **[Map]** Customize live map labels with the Escalation mission and package target.

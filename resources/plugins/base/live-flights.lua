@@ -49,6 +49,27 @@ local function appendUnit(flights, name, unit, order, mode)
     }
 end
 
+local MAX_TRACKS = 512
+
+local function weaponKind(category)
+    if category == nil then return "Other" end
+    local kinds = Weapon.Category
+    if category == kinds.MISSILE then return "Missile" end
+    if category == kinds.BOMB then return "Bomb" end
+    if category == kinds.ROCKET then return "Rocket" end
+    if category == kinds.SHELL then return "Shell" end
+    if category == kinds.TORPEDO then return "Torpedo" end
+    return "Other"
+end
+
+local function weaponPosition(weapon)
+    if not weapon:isExist() then return end
+    local point = weapon:getPoint()
+    -- Bad coordinates must not invalidate an entire map update.
+    if point and math.abs(point.x) < math.huge and math.abs(point.y) < math.huge
+        and math.abs(point.z) < math.huge then return point end
+end
+
 function EscalationLiveFlights.start(missionId, groups, statics, scenery, contacts, formations)
     if not debriefing_file_location or not io or not json or not os then return end
     local directory = debriefing_file_location:match("^(.*[/\\])")
@@ -59,6 +80,43 @@ function EscalationLiveFlights.start(missionId, groups, statics, scenery, contac
     local started = os.time()
     -- Never carry an unconsumed request into a replay of the same .miz.
     os.remove(controlPath)
+
+    -- Only groups allowed to export live positions can contribute tracks.
+    -- A Realistic CAS report never grants access to the actual launcher.
+    local sources, tracks, serial = {}, {}, 0
+    for _, name in ipairs(groups) do sources[name] = true end
+
+    local function onShot(event)
+        local group = event.initiator:getGroup()
+        local name = group and group:getName()
+        if not sources[name] or #tracks >= MAX_TRACKS then return end
+        local weapon = event.weapon
+        local desc = weapon:getDesc() or {}
+        serial = serial + 1
+        tracks[#tracks + 1] = {
+            weapon = weapon,
+            sample = {
+                id = serial, group = name, kind = weaponKind(desc.category),
+                name = weapon:getTypeName() or desc.displayName or "",
+            },
+        }
+    end
+
+    local function sampleMunitions()
+        if #tracks == 0 then return end
+        local active, samples = {}, {}
+        for _, track in ipairs(tracks) do
+            -- A weapon can disappear between isExist and getPoint.
+            local ok, point = pcall(weaponPosition, track.weapon)
+            if ok and point then
+                track.sample.position = point
+                samples[#samples + 1] = track.sample
+                active[#active + 1] = track
+            end
+        end
+        tracks = active
+        if #samples > 0 then return samples end
+    end
 
     local function readControl(now)
         local file = io.open(controlPath, "rb")
@@ -126,6 +184,7 @@ function EscalationLiveFlights.start(missionId, groups, statics, scenery, contac
         appendContacts(flights, contacts)
         local snapshot = json:encode({
             mission_id = missionId, model_time = time, flights = flights,
+            munitions = sampleMunitions(),
             control_stamp = control and lastWrite, control_ack = acknowledgement,
         })
         local file, openError = io.open(path, "w")
@@ -139,7 +198,8 @@ function EscalationLiveFlights.start(missionId, groups, statics, scenery, contac
         if mission_ended then return nil end
         -- Mission time can run much faster than wall time at accelerated speeds.
         local now = os.time()
-        if not lastWrite or now < lastWrite or now - lastWrite >= 2 then
+        local interval = #tracks > 0 and 1 or 2
+        if not lastWrite or now < lastWrite or now - lastWrite >= interval then
             lastWrite = now
             local ok, err = pcall(writeSnapshot, time)
             if not ok and not warned then
@@ -152,7 +212,9 @@ function EscalationLiveFlights.start(missionId, groups, statics, scenery, contac
 
     local handler = {}
     function handler:onEvent(event)
-        if event.id == world.event.S_EVENT_MISSION_END then
+        if event.id == world.event.S_EVENT_SHOT and event.initiator and event.weapon then
+            pcall(onShot, event)
+        elseif event.id == world.event.S_EVENT_MISSION_END then
             os.remove(controlPath)
             os.remove(path)
             world.removeEventHandler(self)
