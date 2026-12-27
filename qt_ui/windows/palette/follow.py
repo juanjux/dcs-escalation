@@ -13,6 +13,7 @@ import logging
 from typing import Any, Optional
 from uuid import UUID
 
+from game.espionage import flight_visible, visible_coalitions
 from game.search.index import Follow
 from game.search.providers import (
     ACTION,
@@ -62,7 +63,8 @@ def _follow(window: Any, target: Follow) -> None:
         window.open_tgo_info_dialog(tgo)
     elif kind == FLIGHT:
         flight = game.db.flights.get(UUID(key))
-        window.on_select_flight(flight)
+        if flight_visible(game, flight):
+            window.on_select_flight(flight)
     elif kind == SQUADRON:
         squadron = _squadron(game, key)
         if squadron is not None:
@@ -92,7 +94,7 @@ def _control_point(game: Any, key: str) -> Optional[Any]:
 
 
 def _squadron(game: Any, key: str) -> Optional[Any]:
-    for coalition in game.coalitions:
+    for coalition in visible_coalitions(game):
         for squadron in coalition.air_wing.iter_squadrons():
             if str(squadron.id) == key:
                 return squadron
@@ -106,7 +108,7 @@ def _pilot_and_squadron(game: Any, key: str) -> tuple[Optional[Any], Optional[An
     to fly this minute found no one who was wounded, on leave or gone, so those rows
     were in the palette and did nothing when chosen.
     """
-    for coalition in game.coalitions:
+    for coalition in visible_coalitions(game):
         for squadron in coalition.air_wing.iter_squadrons():
             for group in (
                 getattr(squadron, "current_roster", ()),

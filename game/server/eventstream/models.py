@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from game.espionage import flight_visible, planning_fog, visible_flight_by_id
 from game.server.combat.models import FrozenCombatJs
 from game.server.controlpoints.models import ControlPointJs
 from game.server.flights.models import FlightJs
@@ -36,6 +37,7 @@ class GameUpdateEventsJs(BaseModel):
     ended_combats: list[UUID]
     navmesh_updates: dict[Player, NavMeshJs]
     updated_unculled_zones: list[UnculledZoneJs]
+    unculled_zones_changed: bool = False
     threat_zones_updated: dict[Player, ThreatZonesJs]
     new_flights: list[FlightJs]
     updated_flights: list[FlightJs]
@@ -121,25 +123,36 @@ class GameUpdateEventsJs(BaseModel):
                 for f in events.updated_front_lines
             ]
 
+        selected = events.selected_flight
+        if game is not None and planning_fog(game) and selected is not None:
+            if visible_flight_by_id(game, selected) is None:
+                selected = None
+
         return GameUpdateEventsJs(
             updated_flight_positions={
-                f[0].id: f[1].latlng() for f in events.updated_flight_positions
+                f.id: position.latlng()
+                for f, position in events.updated_flight_positions
+                if flight_visible(game, f)
             },
             new_combats=new_combats,
             updated_combats=updated_combats,
             ended_combats=[c.id for c in events.ended_combats],
             navmesh_updates=updated_navmeshes,
             updated_unculled_zones=updated_unculled_zones,
+            unculled_zones_changed=bool(events.unculled_zones_updated),
             threat_zones_updated=updated_threat_zones,
             new_flights=[
-                FlightJs.for_flight(f, with_waypoints=True) for f in events.new_flights
+                FlightJs.for_flight(f, with_waypoints=True)
+                for f in events.new_flights
+                if flight_visible(game, f)
             ],
             updated_flights=[
                 FlightJs.for_flight(f, with_waypoints=True)
                 for f in events.updated_flights
+                if flight_visible(game, f)
             ],
             deleted_flights=events.deleted_flights,
-            selected_flight=events.selected_flight,
+            selected_flight=selected,
             deselected_flight=events.deselected_flight,
             saved_points_updated=events.saved_points_updated,
             updated_front_lines=updated_front_lines,

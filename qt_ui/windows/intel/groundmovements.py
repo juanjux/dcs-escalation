@@ -14,6 +14,7 @@ from PySide6.QtCore import (
     QObject,
 )
 
+from game.espionage import planning_fog
 from game.groundmovement.orders import GroundMovementOrders
 from game.groundmovement.report import destination_label, movement_reports
 from game.theater import Player
@@ -49,7 +50,7 @@ class GroundMovementsModel(QAbstractListModel):
         store = getattr(game, "ground_movements", None)
         if game is not None and isinstance(store, GroundMovementOrders):
             owners = [Player.BLUE]
-            if game.settings.enable_enemy_buy_sell:
+            if game.settings.enable_enemy_buy_sell and not planning_fog(game):
                 owners.append(Player.RED)
             sources = {cp.id: cp.name for cp in game.theater.controlpoints}
             sources.update({t.id: t.name for t in game.db.tgos.objects.values()})

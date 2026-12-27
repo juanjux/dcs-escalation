@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 from weakref import ReferenceType, ref
 
+from game.espionage import planning_fog
 from game.search.matcher import (
     SCORE_SUBSEQUENCE,
     is_subsequence,
@@ -199,16 +200,24 @@ class GameIndex:
         # reference would keep a whole dead campaign alive to avoid that.
         self._built_from: Optional[ReferenceType[Any]] = None
         self._built_on_turn: Optional[int] = None
+        self._fog = False
 
     def of(self, game: Optional[Any]) -> Index:
         built_from = self._built_from() if self._built_from is not None else None
         turn = getattr(game, "turn", None)
-        if self._index is None or built_from is not game or turn != self._built_on_turn:
+        fog = planning_fog(game)
+        if (
+            self._index is None
+            or built_from is not game
+            or turn != self._built_on_turn
+            or fog != self._fog
+        ):
             from game.search.providers import entries_for
 
             self._index = Index(entries_for(game))
             self._built_from = ref(game) if game is not None else None
             self._built_on_turn = turn
+            self._fog = fog
         return self._index
 
     def forget(self) -> None:

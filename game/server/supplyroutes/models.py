@@ -5,6 +5,7 @@ from typing import Any, TYPE_CHECKING
 from dcs import Point
 from pydantic import BaseModel
 
+from game.espionage import visible_coalitions
 from game.server.leaflet import LeafletPoint
 
 if TYPE_CHECKING:
@@ -40,13 +41,11 @@ class TransportFinder:
         ]
 
     def find_transports(self, sea_route: bool) -> list[MultiGroupTransport]:
-        if sea_route:
-            return self.find_in_transport_map(
-                self.game.blue.transfers.cargo_ships
-            ) + self.find_in_transport_map(self.game.red.transfers.cargo_ships)
-        return self.find_in_transport_map(
-            self.game.blue.transfers.convoys
-        ) + self.find_in_transport_map(self.game.red.transfers.convoys)
+        transports = []
+        for side in visible_coalitions(self.game):
+            routes = side.transfers.cargo_ships if sea_route else side.transfers.convoys
+            transports.extend(self.find_in_transport_map(routes))
+        return transports
 
     def describe_active_transports(self, sea_route: bool) -> list[str]:
         transports = self.find_transports(sea_route)

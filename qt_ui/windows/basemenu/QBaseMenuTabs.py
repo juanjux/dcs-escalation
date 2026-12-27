@@ -12,6 +12,7 @@ from typing import Optional
 
 from PySide6.QtWidgets import QTabWidget, QVBoxLayout, QWidget
 
+from game.espionage import planning_fog
 from game.theater import ControlPoint, ParkingType
 from qt_ui.models import GameModel
 from qt_ui.widgets.cards import make_transparent
@@ -40,6 +41,8 @@ class QBaseMenuTabs(QTabWidget):
         if cp.captured.is_red:
             self.intel = QIntelInfo(cp, game_model)
             self._add(self.intel, "Intel")
+            if planning_fog(game):
+                return
 
             self.departing_convoys = DepartingConvoysMenu(cp, game_model)
             self._add(self.departing_convoys, "Convoys", count=self._convoy_count())

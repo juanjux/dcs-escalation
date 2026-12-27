@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from game.espionage import planning_fog
 from game.game import Game
 from game.theater import ControlPoint, Player
 from game.server import EventStream
@@ -427,6 +428,10 @@ class IntelWindow(QDialog):
         self.folded: dict[tuple[bool, int], set[str]] = {}
 
         self.side_switch = SideSwitch(self.show_side)
+        if planning_fog(game):
+            enemy = self.side_switch.buttons[Player.RED]
+            enemy.setEnabled(False)
+            enemy.setToolTip("Espionage hides enemy intelligence reports.")
         self.side_name = _label("", "font-size: 15px; font-weight: 600;")
         self.side_note = _label("", f"color: {SUB_LABEL}; font-size: 12px;")
         self.filter = styled_input(QLineEdit(), width=220)
@@ -502,6 +507,8 @@ class IntelWindow(QDialog):
         return OWN_ACCENT if self.player.is_blue else ENEMY_ACCENT
 
     def show_side(self, player: Player) -> None:
+        if player.is_red and planning_fog(self.game):
+            return
         self.player = player
         # The filter belongs to the question, not to the side, so it survives the
         # switch: "where are the Smerch" is usually asked of both.

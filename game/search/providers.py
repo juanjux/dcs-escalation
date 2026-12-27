@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Iterator, Optional
 
+from game.espionage import hidden_inventory, visible_coalitions
 from game.squadrons.pilotnameformat import format_pilot_name
 from game.search.index import Entry, Follow
 
@@ -153,13 +154,12 @@ def objective_entries(game: Any) -> Iterator[Entry]:
             seen.add(id(tgo))
             owner = "blue" if tgo.control_point.captured.is_blue else "red"
             state = "destroyed" if tgo.is_dead else ""
+            units = () if hidden_inventory(game, tgo) else _units_in(tgo)
             yield Entry(
                 label=tgo.obj_name,
                 detail=f"{str(tgo)} · {tgo.control_point.name} · {owner}",
                 follow=Follow(OBJECTIVE, str(tgo.id)),
-                keywords=" ".join(
-                    [tgo.category, owner, state, *_units_in(tgo)],
-                ),
+                keywords=" ".join([tgo.category, owner, state, *units]),
             )
 
 
@@ -178,7 +178,7 @@ def _units_in(tgo: Any) -> Iterator[str]:
 
 
 def squadron_entries(game: Any) -> Iterator[Entry]:
-    for coalition in game.coalitions:
+    for coalition in visible_coalitions(game):
         owner = "blue" if coalition.player else "red"
         for squadron in coalition.air_wing.iter_squadrons():
             yield Entry(
@@ -207,7 +207,7 @@ def pilot_entries(game: Any) -> Iterator[Entry]:
     The dead are worth finding: half of what a player wants a pilot's name for is to
     read what happened to him.
     """
-    for coalition in game.coalitions:
+    for coalition in visible_coalitions(game):
         owner = "blue" if coalition.player else "red"
         for squadron in coalition.air_wing.iter_squadrons():
             for pilot in _pilots_of(squadron):
@@ -253,7 +253,7 @@ def _pilots_of(squadron: Any) -> Iterator[Any]:
 
 def flight_entries(game: Any) -> Iterator[Entry]:
     """What is fragged this turn. Gone next turn, which is why the index is rebuilt."""
-    for coalition in game.coalitions:
+    for coalition in visible_coalitions(game):
         owner = "blue" if coalition.player else "red"
         for package in coalition.ato.packages:
             for flight in package.flights:

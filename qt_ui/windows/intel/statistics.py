@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from game.espionage import planning_fog
 from game.game import Game
 from game.theater import Player
 from qt_ui.widgets.cards import CARD_BG, card
@@ -109,7 +110,11 @@ class StatisticsPane(QWidget):
             (Player.BLUE, "BLUFOR", "#8FC3F0"),
             (Player.RED, "OPFOR", "#E8B79E"),
         ):
-            toggle = _toggle(title, True, accent)
+            hidden = side.is_red and planning_fog(game)
+            toggle = _toggle(title, not hidden, accent)
+            if hidden:
+                toggle.setEnabled(False)
+                toggle.setToolTip("Espionage hides enemy statistics.")
             toggle.setAccessibleName(f"Show {title} in all charts")
             toggle.toggled.connect(self.redraw)
             self.sides[side] = toggle
@@ -149,12 +154,20 @@ class StatisticsPane(QWidget):
                 widget.hide()
                 widget.deleteLater()
         chosen = [metric for metric in METRICS if self.checks[metric[0]].isChecked()]
-        sides = [side for side, toggle in self.sides.items() if toggle.isChecked()]
+        sides = [
+            side
+            for side, toggle in self.sides.items()
+            if toggle.isEnabled() and toggle.isChecked()
+        ]
         if not chosen:
             self.charts.addWidget(QLabel("Select a metric above to show its history."))
         elif not sides:
             self.charts.addWidget(
-                QLabel("Select BLUFOR or OPFOR above to show its history.")
+                QLabel(
+                    "Select BLUFOR above to show its history."
+                    if planning_fog(self.game)
+                    else "Select BLUFOR or OPFOR above to show its history."
+                )
             )
             chosen = []
         for metric, title, units in chosen:

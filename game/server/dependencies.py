@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from typing import Callable, TYPE_CHECKING
+from uuid import UUID
 
+from fastapi import HTTPException, status
+
+from game.espionage import visible_flight_by_id
 from game.theater import ControlPoint, MissionTarget, TheaterGroundObject
 
 if TYPE_CHECKING:
@@ -30,6 +34,16 @@ class GameContext:
     @classmethod
     def get_model(cls) -> GameModel:
         return cls._game_model
+
+
+def require_flight(game: Game, flight_id: UUID) -> Flight:
+    flight = visible_flight_by_id(game, flight_id)
+    if flight is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            detail=f"Game has no flight with ID {flight_id}",
+        )
+    return flight
 
 
 class QtCallbacks:

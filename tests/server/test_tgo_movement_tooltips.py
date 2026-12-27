@@ -100,6 +100,27 @@ def test_enemy_movement_does_not_reveal_its_planned_destination(
     assert model.movement_destination_label is None
 
 
+def test_espionage_keeps_the_objective_and_hides_only_enemy_vehicles(
+    world: Any,
+) -> None:
+    w = setup(world, Player.RED)
+    destination = MovementDestination(DestinationKind.POSITION, GroundPosition(90, 10))
+    _, moving = moving_group(w, "armor", destination)
+    visible = TgoJs.for_tgo(moving)
+    assert visible.units and visible.in_transit and not visible.inventory_hidden
+    w.game.settings.espionage_enabled = True
+    hidden = TgoJs.for_tgo(moving)
+    assert (hidden.id, hidden.name, hidden.position) == (
+        visible.id,
+        visible.name,
+        visible.position,
+    )
+    assert hidden.inventory_hidden
+    assert not hidden.units and not hidden.in_transit and hidden.health is None
+    w.game.settings.espionage_enabled = False
+    assert TgoJs.for_tgo(moving) == visible
+
+
 def test_missing_legacy_order_does_not_break_the_map(world: Any) -> None:
     w = setup(world)
     destination = MovementDestination(DestinationKind.POSITION, GroundPosition(90, 10))

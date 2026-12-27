@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import lzma
 import re
 from dataclasses import dataclass
 from datetime import timedelta
@@ -37,6 +39,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from shapely import from_wkb
+from shapely.errors import GEOSException
 from shapely.geometry import MultiPolygon, Polygon
 
 from game import airportdata
@@ -113,6 +117,31 @@ class PendingImacRequest:
     token: str
     group: str
     sent: float
+
+
+def coastline_land(theater: ConflictTheater) -> Polygon | MultiPolygon | None:
+    """Keep geographic water separate from placement and movement restrictions."""
+    path = getattr(theater, "landmap_path", None)
+    if path is not None:
+        coastlines = path.with_name("coastlines.wkb.xz")
+        try:
+            land = from_wkb(lzma.decompress(coastlines.read_bytes()))
+            if isinstance(land, (Polygon, MultiPolygon)) and not land.is_empty:
+                return land
+        except FileNotFoundError:
+            pass
+        except (OSError, EOFError, lzma.LZMAError, GEOSException):
+            logging.warning(
+                "Could not load coastlines from %s", coastlines, exc_info=True
+            )
+
+    # Older or custom theaters may only have placement data. Exclusion
+    # polygons can cover entire mountain ranges, so only subtract known sea.
+    landmap = theater.landmap
+    if landmap is None:
+        return None
+    land = landmap.inclusion_zones - landmap.sea_zones
+    return land.simplify(650, preserve_topology=True)
 
 
 def coastline_path(land: Polygon | MultiPolygon) -> QPainterPath:
@@ -378,13 +407,11 @@ class LiveFlightMap(QWidget):
 
     def _draw_basemap(self) -> QRectF:
         scene = self.map.scene()
-        landmap = self.theater.landmap
-        if landmap is not None:
-            land = landmap.inclusion_zone_only.simplify(650, preserve_topology=True)
-            if isinstance(land, (Polygon, MultiPolygon)):
-                coast_pen = QPen(COAST)
-                coast_pen.setCosmetic(True)
-                scene.addPath(coastline_path(land), coast_pen, LAND).setZValue(-2)
+        land = coastline_land(self.theater)
+        if land is not None:
+            coast_pen = QPen(COAST)
+            coast_pen.setCosmetic(True)
+            scene.addPath(coastline_path(land), coast_pen, LAND).setZValue(-2)
         bounds = QRectF()
         for base in self.theater.controlpoints:
             if base.cptype is ControlPointType.OFF_MAP:
