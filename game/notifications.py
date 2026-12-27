@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 import math
 from typing import TYPE_CHECKING
 
+from game.espionage import report_for
 from game.ground_forces.ai_ground_planner import deployable_armor
 from game.squadrons.morale import morale_state
 from game.squadrons.pilotnameformat import format_pilot_name
@@ -152,6 +153,21 @@ def _active(game: Game) -> list[CampaignNotice]:
     seen_sources: set[str] = set()
     for cp in game.theater.controlpoints:
         if not cp.is_friendly(Player.BLUE):
+            report = report_for(game, cp)
+            if report is not None and report.squadrons.age(game.turn) >= 2:
+                alerts.append(
+                    CampaignNotice(
+                        f"stale-intel:{cp.id}:{game.turn}",
+                        "stale_intel",
+                        f"{cp.name} · Intelligence is {report.squadrons.age(game.turn)} turns old",
+                        f"Last report received on turn {report.squadrons.turn}. "
+                        "Send a reconnaissance flight to update it.",
+                        game.turn,
+                        "base",
+                        str(cp.id),
+                        True,
+                    )
+                )
             continue
         fronts = [other for other in cp.front_lines if other.captured is Player.RED]
         if fronts:

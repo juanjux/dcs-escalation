@@ -90,18 +90,25 @@ def _group(name: str, total: str, lines: list[QWidget]) -> QWidget:
     return holder
 
 
-def _observations(title: str, report: InventoryReport, turn: int) -> QWidget:
+def _observations(
+    title: str, report: InventoryReport, turn: int, previous: InventoryReport | None
+) -> QWidget:
     age = report.age(turn)
     date = QLabel(f"{report.source} · Turn {report.turn} · {report.status(turn)}")
     date.setStyleSheet(
         f"color: {PENDING if age else '#80E1BD'}; font-weight: 600;"
         " background: transparent; border: none;"
     )
-    return _group(
-        title,
-        f"{report.total} observed",
-        [date, *(_line(name, str(count)) for name, count in report.rows)],
-    )
+    lines: list[QWidget] = [
+        date,
+        *(_line(name, str(count)) for name, count in report.rows),
+    ]
+    if previous is not None:
+        changes = report.changes_from(previous)
+        summary = "Changes" if changes else "No changes"
+        lines.append(QLabel(f"{summary} since turn {previous.turn}"))
+        lines.extend(_line(name, f"{count:+d}") for name, count in changes)
+    return _group(title, f"{report.total} observed", lines)
 
 
 class QIntelInfo(QWidget):
@@ -148,13 +155,23 @@ class QIntelInfo(QWidget):
             if report is not None:
                 cards.extend(
                     [
-                        _observations("Squadrons", report.squadrons, game.turn),
-                        _observations("Ground units", report.ground, game.turn),
+                        _observations(
+                            "Squadrons",
+                            report.squadrons,
+                            game.turn,
+                            report.previous.squadrons if report.previous else None,
+                        ),
+                        _observations(
+                            "Ground units",
+                            report.ground,
+                            game.turn,
+                            report.previous.ground if report.previous else None,
+                        ),
                     ]
                 )
             else:
                 message = QLabel(
-                    "No reconnaissance report. Plan a Reconnaissance flight "
+                    "Espionage is enabled. No information yet. Plan a Reconnaissance flight "
                     f"within {RECON_RADIUS_NM} nm of this base below the lowest cloud layer. "
                     "The observer must land and stop for 30 seconds."
                 )
@@ -166,7 +183,7 @@ class QIntelInfo(QWidget):
                 _group("Aircraft", f"{sum(aircraft.values())} here", _lines(aircraft))
             )
 
-        defences = self.air_defence_lines()
+        defences = {} if fog else self.air_defence_lines()
         if defences:
             sites = sum(defences.values())
             cards.append(

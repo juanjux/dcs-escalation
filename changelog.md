@@ -4,6 +4,7 @@
 * **[Map]** Show forward speed vectors for aircraft and munitions and squares for ground units.
 * **[Campaign]** Enable espionage to hide enemy air plans, base inventories and intelligence reports during planning.
 * **[Campaign]** Reconnaissance flights bring back dated reports on enemy squadrons and ground units.
+* **[Intelligence]** Compare the last two reports for each base and get grouped alerts when intelligence is two turns old.
 * **[Map]** Track missiles, bombs and other in-flight munitions on the live map.
 * **[Map]** Select individual ground units and SAM components on the live map.
 * **[Map]** Show a selected aircraft's route, wingmen and package on the live map.

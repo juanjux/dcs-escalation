@@ -367,3 +367,46 @@ def test_mark_all_as_read_includes_collapsed_morale_notices(morale_popup: Any) -
     assert any(
         label.text() == "No campaign alerts." for label in p.popup.findChildren(QLabel)
     )
+
+
+def test_stale_intelligence_is_grouped_and_recurs_until_renewed(
+    morale_popup: Any,
+) -> None:
+    from game.espionage import BaseReport, InventoryReport
+
+    popup = morale_popup.popup
+    game, base = morale_popup.world.game, morale_popup.world.enemy
+    game.settings.espionage_enabled = True
+    game.turn = 10
+
+    def observe() -> None:
+        section = InventoryReport(game.turn, "Reconnaissance", ())
+        game.base_reports = {base.id: BaseReport(section, section)}
+
+    def alerts() -> list[n.CampaignNotice]:
+        morale_popup.bell.refresh()
+        return [
+            item for item in morale_popup.bell.notices if item.category == "stale_intel"
+        ]
+
+    observe()
+    game.turn += 1
+    assert not alerts()
+    game.turn += 1
+    (notice,) = alerts()
+    assert notice.recurring and notice.target_id == str(base.id)
+    assert "2 turns" in notice.title
+    popup.update_notices()
+    toggle = popup.findChild(QToolButton, "stale-intel-toggle")
+    assert toggle is not None and not toggle.isChecked()
+    toggle.click()
+    assert not popup.findChild(QToolButton, "low-morale-toggle").isChecked()
+    popup.dismiss([notice])
+    assert not alerts()
+    game.turn += 1
+    assert "3 turns" in alerts()[0].title
+    observe()
+    assert not alerts()
+    game.turn += 2
+    game.settings.espionage_enabled = False
+    assert not alerts()

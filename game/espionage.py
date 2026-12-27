@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Iterator
 from uuid import UUID
 
@@ -61,6 +61,15 @@ class InventoryReport:
     def total(self) -> int:
         return sum(count for _, count in self.rows)
 
+    def changes_from(self, previous: InventoryReport) -> list[tuple[str, int]]:
+        before = Counter(dict(previous.rows))
+        after = Counter(dict(self.rows))
+        return [
+            (name, after[name] - before[name])
+            for name in sorted(before.keys() | after.keys())
+            if before[name] != after[name]
+        ]
+
     def age(self, turn: int) -> int:
         return turn - self.turn
 
@@ -75,6 +84,7 @@ class InventoryReport:
 class BaseReport:
     squadrons: InventoryReport
     ground: InventoryReport
+    previous: BaseReport | None = None
 
     @classmethod
     def observe(cls, cp: ControlPoint, turn: int) -> BaseReport:
@@ -155,7 +165,12 @@ def commit_recon(game: Game, debriefing: Debriefing) -> None:
     delivery = game.turn + 1
     for base, reason in outcomes.items():
         if not reason:
-            game.base_reports[base.id] = BaseReport.observe(base, delivery)
+            previous = report_for(game, base)
+            report = BaseReport.observe(base, delivery)
+            if previous is not None:
+                # Keep two observations. Never compare a report with live inventory.
+                report = replace(report, previous=replace(previous, previous=None))
+            game.base_reports[base.id] = report
         post(
             game,
             CampaignNotice(
