@@ -75,6 +75,22 @@ def intel(monkeypatch: pytest.MonkeyPatch) -> Any:
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
+def test_espionage_hides_enemy_reports_and_the_independent_statistics_switch(
+    intel: Any,
+) -> None:
+    intel.game.settings = NS(espionage_enabled=True)
+    window = IntelWindow(intel.game, intel.model)
+    try:
+        assert not window.side_switch.buttons[Player.RED].isEnabled()
+        window.show_side(Player.RED)
+        assert window.player is Player.BLUE
+        assert not window.statistics.sides[Player.RED].isEnabled()
+        assert not window.statistics.sides[Player.RED].isChecked()
+        assert window.statistics.sides[Player.BLUE].isChecked()
+    finally:
+        window.close()
+
+
 def link(view: Any, row: int) -> QPoint:
     index = view.model().index(row, 0)
     return (

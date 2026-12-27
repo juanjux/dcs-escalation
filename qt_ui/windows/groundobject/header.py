@@ -43,8 +43,11 @@ class LocationHeader(QWidget):
         ground_object: TheaterGroundObject,
         cp: ControlPoint,
         iads: Optional[IadsPicture] = None,
+        *,
+        hide_economy: bool = False,
     ) -> None:
         super().__init__()
+        self.hide_economy = hide_economy
         self.setObjectName(f"locationHeader{id(self)}")
         self.setStyleSheet(
             f"#{self.objectName()} {{ background: {PANEL}; border: none; }}"
@@ -53,8 +56,10 @@ class LocationHeader(QWidget):
         row.setContentsMargins(16, 12, 16, 12)
         row.setSpacing(12)
         row.addWidget(self._identity(ground_object, cp, iads), 1)
-        if isinstance(ground_object, BuildingGroundObject) and reward_for(
-            ground_object
+        if (
+            not hide_economy
+            and isinstance(ground_object, BuildingGroundObject)
+            and reward_for(ground_object)
         ):
             row.addWidget(self._income(ground_object))
         else:
@@ -87,11 +92,16 @@ class LocationHeader(QWidget):
         )
         name.addStretch()
         column.addLayout(name)
-        column.addWidget(label(self._figures(ground_object, cp), 12.5, TEXT_LABEL))
+        figures = (
+            cp.name
+            if self.hide_economy and isinstance(ground_object, BuildingGroundObject)
+            else self._figures(ground_object, cp)
+        )
+        column.addWidget(label(figures, 12.5, TEXT_LABEL))
 
         status = QHBoxLayout()
         status.setSpacing(8)
-        warning = self._warning(ground_object, cp)
+        warning = "" if self.hide_economy else self._warning(ground_object, cp)
         if warning:
             status.addWidget(label(f"▲  {warning}", 12, AMBER))
         damage = self._damage(ground_object)

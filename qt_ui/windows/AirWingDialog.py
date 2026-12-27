@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from game.armedforces.armedforces import ArmedForces
 from game.ato.flight import Flight
+from game.espionage import planning_fog
 from game.factions import Faction
 from game.server import EventStream
 from game.sim import GameUpdateEvents
@@ -179,6 +180,11 @@ class AirInventoryView(QWidget):
         checkbox_row.addWidget(self.only_unallocated_cb)
 
         self.enemy_info_cb = QCheckBox("Show enemy info")
+        if planning_fog(game_model.game):
+            self.enemy_info_cb.setEnabled(False)
+            self.enemy_info_cb.setToolTip(
+                "Espionage hides the enemy aircraft inventory."
+            )
         self.enemy_info_cb.toggled.connect(self.set_enemy_info)
         checkbox_row.addWidget(self.enemy_info_cb)
 
@@ -196,7 +202,7 @@ class AirInventoryView(QWidget):
         self.update_table()
 
     def set_enemy_info(self, value: bool) -> None:
-        self.enemy_info = value
+        self.enemy_info = value and not planning_fog(self.game_model.game)
         self.update_table()
 
     def update_table(self) -> None:
@@ -246,6 +252,7 @@ class AirWingTabs(QTabWidget):
         self.game_model = game_model
         self.squadron_lists: list[SquadronList] = []
         assert game_model.game is not None
+        fog = planning_fog(game_model.game)
 
         for air_wing_model, ato_model, label in (
             (game_model.blue_air_wing_model, game_model.ato_model, "Squadrons OWNFOR"),
@@ -255,6 +262,8 @@ class AirWingTabs(QTabWidget):
                 "Squadrons OPFOR",
             ),
         ):
+            if fog and ato_model is game_model.red_ato_model:
+                continue
             squadrons = SquadronList(
                 ato_model,
                 air_wing_model,
@@ -267,7 +276,7 @@ class AirWingTabs(QTabWidget):
             )
         self.addTab(AirInventoryView(game_model), "Inventory")
 
-        if game_model.game.settings.enable_air_wing_adjustments:
+        if not fog and game_model.game.settings.enable_air_wing_adjustments:
             pb = style_button(QPushButton("Open Air Wing Config Dialog"), "primary")
             pb.clicked.connect(self.open_awcd)
             pb.setMaximumWidth(300)
@@ -288,6 +297,8 @@ class AirWingTabs(QTabWidget):
             qfu_ownfor,
             "Faction OWNFOR",
         )
+        if fog:
+            return
         qfu_opfor = FactionEditor(
             game_model.game.coalition_for(Player.RED).faction,
             self,
@@ -373,3 +384,9 @@ class AirWingDialog(QDialog):
 
         self.tabs = AirWingTabs(game_model)
         layout.addWidget(self.tabs)
+        self._fog = planning_fog(game_model.game)
+        game_model.red_ato_model.modelReset.connect(self._check_visibility)
+
+    def _check_visibility(self) -> None:
+        if self._fog != planning_fog(self.game_model.game):
+            self.close()

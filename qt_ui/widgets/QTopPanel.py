@@ -29,6 +29,7 @@ from game.ato.flightstate import Uninitialized
 from game.ato.package import Package
 from game.ato.starttype import StartType
 from game.ato.traveltime import TotEstimator
+from game.espionage import planning_fog
 from game.profiling import logged_duration
 from game.server import EventStream
 from game.weather.atmosxliveweather import (
@@ -280,7 +281,8 @@ class QTopPanel(QFrame):
         )
         self.budget_cell.set_enabled(True)
         self.intel_cell.set_intel(
-            commandbar.intel_ratios(game), gathering=game.turn == 0
+            commandbar.intel_ratios(game),
+            gathering=game.turn == 0 or planning_fog(game),
         )
         self.intel_cell.set_enabled(True)
         self.refresh_high_command_cell(game)
@@ -487,13 +489,19 @@ class QTopPanel(QFrame):
 
     def confirm_prerequisite_times(self) -> bool:
         repairs: dict[Player, dict[Package, datetime]] = {}
+        fog = planning_fog(self.game)
         for coalition in self.game.coalitions:
             try:
                 prerequisites.validate(coalition.ato.packages)
             except prerequisites.TimingConflict as conflict:
                 repairs[coalition.player] = conflict.adjustments
             except ValueError as error:
-                QMessageBox.warning(self, "Invalid mission prerequisites", str(error))
+                message = (
+                    "The OPFOR commander must resolve an invalid prerequisite."
+                    if fog and coalition.player.is_red
+                    else str(error)
+                )
+                QMessageBox.warning(self, "Invalid mission prerequisites", message)
                 return False
         if not repairs:
             return True
@@ -507,8 +515,15 @@ class QTopPanel(QFrame):
             f"{prerequisites.package_name(package)}  "
             f"{package.time_over_target.isoformat(sep=' ', timespec='seconds')} → "
             f"{when.isoformat(sep=' ', timespec='seconds')}"
-            for package, when in changes.items()
+            for player, group in repairs.items()
+            if not (fog and player.is_red)
+            for package, when in group.items()
         )
+        if fog and Player.RED in repairs:
+            schedule = (
+                schedule
+                + "\nOPFOR timing needs adjustment. Espionage hides the details."
+            ).strip()
         if any(not package.all_flights_waiting_for_start() for package in changes):
             QMessageBox.warning(
                 self,

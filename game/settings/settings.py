@@ -90,6 +90,7 @@ REPAIR_TIMES_BOX = "Destroyed units, buildings and runways"
 DEFAULT_RUNWAY_REPAIR_TURNS = 4
 DEFAULT_PERSISTENT_DAMAGE_REPAIR_PERCENT = 34
 OPFOR_AI_SECTION = "OPFOR AI commander"
+ESPIONAGE_SECTION = "Espionage"
 HIGH_COMMAND_SECTION = "High Command"
 FLIGHT_PLANNER_AUTOMATION = "Flight Planner Automation"
 GROUND_OBJECT_REPAIR_TUNING_SECTION = "Ground Object Repairs"
@@ -442,6 +443,18 @@ class Settings:
             "Claude, et cetera) plans the enemy turns instead of the scripted "
             "commander. Check the toolbar OPFOR AI button for more info when enabling "
             "this."
+        ),
+    )
+    espionage_enabled: bool = boolean_option(
+        "Enable espionage",
+        page=CAMPAIGN_MANAGEMENT_PAGE,
+        section=ESPIONAGE_SECTION,
+        default=False,
+        causes_expensive_game_update=True,
+        detail=(
+            "Hide the enemy ATO, routes, Air Wing, base inventories and intelligence "
+            "reports during campaign planning. Map objectives and visibility in DCS "
+            "missions are unchanged."
         ),
     )
     high_command_enabled: bool = boolean_option(

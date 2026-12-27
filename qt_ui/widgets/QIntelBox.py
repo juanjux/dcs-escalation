@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from game import Game
+from game.espionage import planning_fog
 from game.income import Income
 from game.theater import Player
 from qt_ui.windows.intel import IntelWindow
@@ -95,7 +96,7 @@ class QIntelBox(QGroupBox):
         return "strong advantage"
 
     def update_summary(self) -> None:
-        if self.game is None:
+        if self.game is None or planning_fog(self.game):
             self.air_strength.setText("no data")
             self.ground_strength.setText("no data")
             self.economic_strength.setText("no data")

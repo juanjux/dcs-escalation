@@ -560,6 +560,7 @@ export type Tgo = {
   position: LatLng;
   units: string[];
   reserve_units?: string[];
+  inventory_hidden?: boolean;
   expected_inventory?: AggregateGroundUnitEntry[];
   unrendered_reserve?: AggregateGroundUnitEntry[];
   in_transit_units?: AggregateGroundUnitEntry[];

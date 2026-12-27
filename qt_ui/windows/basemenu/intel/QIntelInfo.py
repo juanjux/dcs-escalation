@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from game.espionage import planning_fog
 from game.theater import ControlPoint, ParkingType
 from game.transfers import MultiGroupTransport
 from qt_ui.models import GameModel
@@ -102,8 +103,9 @@ class QIntelInfo(QWidget):
             column.addWidget(group)
         # A convoy is here this turn and gone the next, so it is repeated here rather
         # than left in its own tab where it would be found the turn after.
-        for convoy in departing_from(cp, game_model):
-            column.addWidget(_leaving(convoy))
+        if not planning_fog(game_model.game):
+            for convoy in departing_from(cp, game_model):
+                column.addWidget(_leaving(convoy))
         column.addStretch()
 
         content = QWidget()
@@ -124,7 +126,12 @@ class QIntelInfo(QWidget):
 
     def groups(self) -> list[QWidget]:
         cards = []
-        aircraft = self.aircraft_lines()
+        fog = planning_fog(self.game_model.game)
+        if fog:
+            cards.append(
+                QLabel("Espionage hides this base's inventory and outgoing convoys.")
+            )
+        aircraft = {} if fog else self.aircraft_lines()
         if aircraft:
             cards.append(
                 _group("Aircraft", f"{sum(aircraft.values())} here", _lines(aircraft))
@@ -141,7 +148,7 @@ class QIntelInfo(QWidget):
                 )
             )
 
-        ground = self.ground_lines()
+        ground = {} if fog else self.ground_lines()
         if ground:
             cards.append(
                 _group("Ground units", f"{sum(ground.values())} here", _lines(ground))

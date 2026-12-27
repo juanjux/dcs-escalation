@@ -18,6 +18,9 @@ from typing import Any, cast
 
 import pytest
 
+from game.settings import Settings
+from game.theater import Player
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
@@ -43,7 +46,7 @@ def _cp(
         name="Creech",
         runway_status=runway,
         runway_is_destroyable=has_runway,
-        captured=SimpleNamespace(is_blue=True),
+        captured=Player.BLUE,
         # The control point publishes these; the header does not re-derive them,
         # because the game counts warehouses rather than objectives and the two
         # disagree.
@@ -56,11 +59,14 @@ def _cp(
     )
 
 
-def _pills(cp: Any) -> list[Any]:
+def _pills(cp: Any, *, espionage: bool = False) -> list[Any]:
     from qt_ui.windows.basemenu.header import BaseHeader
 
     header = cast(Any, BaseHeader.__new__(BaseHeader))
     header.cp = cp
+    header.game_model = SimpleNamespace(
+        game=SimpleNamespace(settings=Settings(espionage_enabled=espionage))
+    )
     return BaseHeader.status_pills(header)
 
 
@@ -129,6 +135,17 @@ def test_the_ammo_depots_are_a_figure(qt_app: Any) -> None:
         "Ammo depots 3/3",
         "Factory producing",
     ]
+
+
+def test_espionage_hides_only_enemy_industry_and_ammunition(qt_app: Any) -> None:
+    cp = _cp(runway=_working(), depots=(3, 3), factory=True)
+    full = _texts(cp)
+    assert [pill.text() for pill in _pills(cp, espionage=True)] == full
+    cp.captured = Player.RED
+    assert [pill.text() for pill in _pills(cp, espionage=True)] == [
+        "Runway operational"
+    ]
+    assert _texts(cp) == full
 
 
 def test_a_base_with_no_depots_says_so_rather_than_going_quiet(qt_app: Any) -> None:

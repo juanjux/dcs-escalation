@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 
 from game import Game
 from game.server import GameContext
+from game.server.dependencies import require_flight
 from .models import HoldZonesJs, JoinZonesJs
 
 router: APIRouter = APIRouter(prefix="/debug/waypoint-geometries")
@@ -15,7 +16,7 @@ router: APIRouter = APIRouter(prefix="/debug/waypoint-geometries")
 def hold_zones(
     flight_id: UUID, game: Game = Depends(GameContext.require)
 ) -> HoldZonesJs:
-    return HoldZonesJs.for_flight(game.db.flights.get(flight_id), game)
+    return HoldZonesJs.for_flight(require_flight(game, flight_id), game)
 
 
 @router.get(
@@ -24,4 +25,4 @@ def hold_zones(
 def join_zones(
     flight_id: UUID, game: Game = Depends(GameContext.require)
 ) -> JoinZonesJs:
-    return JoinZonesJs.for_flight(game.db.flights.get(flight_id), game)
+    return JoinZonesJs.for_flight(require_flight(game, flight_id), game)

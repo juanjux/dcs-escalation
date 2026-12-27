@@ -1,4 +1,5 @@
 import { handleStreamedEvents } from "./eventstream";
+import { unculledZonesUpdated } from "./unculledZonesSlice";
 import tgosReducer, { deleteTgo, updateTgo } from "./tgosSlice";
 import { Tgo } from "./liberationApi";
 
@@ -46,6 +47,12 @@ it.each([
     reset: "new_turn" in changes,
   });
   window.removeEventListener("saved-points-changed", listener);
+});
+
+it("clears cached target circles when the planning overlay becomes hidden", () => {
+  const dispatch = jest.fn();
+  handleStreamedEvents(dispatch, { ...emptyEvents, unculled_zones_changed: true });
+  expect(dispatch).toHaveBeenCalledWith(unculledZonesUpdated([]));
 });
 
 it("does not refresh pins on unrelated simulation updates", () => {

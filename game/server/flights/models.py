@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from game.ato.flightstate import InFlight
 from game.ato.flightstate.killed import Killed
+from game.espionage import visible_coalitions
 from game.server.leaflet import LeafletPoint
 from game.server.waypoints.models import FlightWaypointJs
 from game.server.waypoints.routes import waypoints_for_flight
@@ -73,7 +74,7 @@ class FlightJs(BaseModel):
     @staticmethod
     def all_in_game(game: Game, with_waypoints: bool) -> list[FlightJs]:
         flights = []
-        for coalition in game.coalitions:
+        for coalition in visible_coalitions(game):
             for package in coalition.ato.packages:
                 for flight in package.flights:
                     flights.append(FlightJs.for_flight(flight, with_waypoints))
