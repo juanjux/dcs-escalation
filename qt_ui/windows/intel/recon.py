@@ -91,9 +91,10 @@ class ReconReports(QWidget):
             hint = "The two most recent reports per base. Double-click to review changes in the latest report."
         else:
             hint = (
-                "No reports yet. Plan a Reconnaissance flight over an enemy base. "
-                f"Pass within {RECON_RADIUS_NM} nm below the lowest cloud layer, then land "
-                "and stop for 30 seconds. The report arrives next turn."
+                "No reports yet. Plan a Reconnaissance flight or infiltrate a spy. "
+                f"For aerial reconnaissance, fly within {RECON_RADIUS_NM} nm of an enemy "
+                "base below the lowest cloud layer. Then return to a friendly or neutral "
+                "base, land and remain stopped for 30 seconds. The report arrives next turn."
             )
         self.hint.setText(hint)
 

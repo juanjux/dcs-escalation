@@ -195,9 +195,11 @@ class QIntelInfo(QWidget):
                     )
             else:
                 message = QLabel(
-                    "Espionage is enabled. No information yet. Plan a Reconnaissance flight "
-                    f"within {RECON_RADIUS_NM} nm of this base below the lowest cloud layer. "
-                    "The observer must land and stop for 30 seconds."
+                    "Espionage is enabled. No information yet. Plan a Reconnaissance "
+                    "flight or infiltrate a spy. For aerial reconnaissance, fly within "
+                    f"{RECON_RADIUS_NM} nm of this base below the lowest cloud layer. "
+                    "The observer must then return to a friendly or neutral base, "
+                    "land and remain stopped for 30 seconds."
                 )
                 message.setWordWrap(True)
                 cards.append(message)
