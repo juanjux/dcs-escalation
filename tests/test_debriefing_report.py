@@ -88,6 +88,15 @@ def test_it_carries_the_turn_the_mission_was_flown_in() -> None:
     assert _report().turn == 11
 
 
+def test_recon_reports_survive_reopening_and_default_to_empty_in_old_saves() -> None:
+    delivered = [("Harbour", 0, 3)]
+    report = _report(recon_reports=delivered)
+    delivered.clear()
+    assert pickle.loads(pickle.dumps(report)).recon_reports == [("Harbour", 0, 3)]
+    del report.__dict__["recon_reports"]
+    assert not pickle.loads(pickle.dumps(report)).recon_reports
+
+
 def test_old_saved_reports_have_no_damage_rows() -> None:
     report = _report()
     del report.__dict__["damaged_aircraft"]

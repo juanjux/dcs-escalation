@@ -330,6 +330,7 @@ class Debriefing:
         #: What became of the aircrew, filled in by the results processor as it
         #: commits losses and experience, and read by the debriefing window.
         self.pilot_outcomes = PilotOutcomes()
+        self.recon_reports: list[tuple[str, int, int]] = []
         self.aircraft_writeoffs: list[AircraftWriteoff] = []
         self.air_losses: AirLosses = self.dead_aircraft()
         self.ground_losses = self.dead_ground_units()

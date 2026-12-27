@@ -56,12 +56,22 @@ def sortie() -> Any:
     return NS(game=game, cp=base, flight=flight, mapping=mapping)
 
 
-def _commit(sortie: Any, *rows: dict[str, Any], lost: bool = False) -> None:
+def _commit(
+    sortie: Any, *rows: dict[str, Any], lost: bool = False
+) -> list[tuple[str, int, int]]:
     raw = {"aircraft_damage_state": list(rows), "dead_events": ["lead"] if lost else []}
     debrief: Any = NS(
         unit_map=sortie.mapping, state_data=StateData.from_json(raw, sortie.mapping)
     )
     commit_recon(sortie.game, debrief)
+    return list(getattr(debrief, "recon_reports", ()))
+
+
+def test_debrief_counts_only_new_deliveries_once_per_base(sortie: Any) -> None:
+    assert _commit(sortie, _pass(sortie), _pass(sortie, "wing")) == [("Harbour", 4, 5)]
+    sortie.game.turn += 1
+    assert _commit(sortie, dict(_pass(sortie), recovered=False)) == []
+    assert _commit(sortie, _pass(sortie), lost=True) == []
 
 
 def _pass(s: Any, name: str = "lead") -> dict[str, Any]:

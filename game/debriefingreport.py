@@ -174,6 +174,8 @@ class DebriefingReport(SaveCompatible):
     #: (group, fired, remaining) for the cruise missiles, worked out while the turn
     #: boundary was fresh -- "remaining" means what sailed into the next turn.
     missile_rows: list[tuple[str, int, Optional[int]]] = field(default_factory=list)
+    #: Delivered reports (base, aircraft, ground units) from this mission only.
+    recon_reports: list[tuple[str, int, int]] = field(default_factory=list)
     #: The High Command requests the mission achieved. Filled when the turn is passed,
     #: after the report was kept, because that is when they are counted.
     high_command: list[RequestAchieved] = field(default_factory=list)
@@ -234,6 +236,7 @@ class DebriefingReport(SaveCompatible):
             enemy_country=debriefing.enemy_country,
             state_data=MissionState(bool(debriefing.state_data.mission_ended)),
             pilot_outcomes=debriefing.pilot_outcomes,
+            recon_reports=sorted(getattr(debriefing, "recon_reports", ())),
             base_captures=[
                 BaseCapture(
                     capture.control_point.name, capture.captured_by_player.is_blue
