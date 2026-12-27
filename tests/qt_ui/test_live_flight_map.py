@@ -9,7 +9,7 @@ import pytest
 from dcs import Mission
 from dcs.terrain import Kola
 from dcs.vehicles import AirDefence
-from PySide6.QtCore import QPointF, QSettings, Qt
+from PySide6.QtCore import QPoint, QPointF, QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -108,6 +108,7 @@ def test_selecting_a_wingman_shows_the_native_route_and_its_own_package(
     view.selection.setCurrentIndex(view.selection.findData("Pair"))
     assert view.markers[wing].stem is not None
     marker = view.markers[wing]
+    assert marker.vector is not None and marker.vector.pos() == marker.rect().center()
     QTest.mouseClick(
         view.map.viewport(),
         Qt.MouseButton.LeftButton,
@@ -318,6 +319,72 @@ def test_fog_hides_enemies_and_releases_the_camera(
     restricted.close()
 
 
+def test_aircraft_vectors_follow_horizontal_motion_in_simulation_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr("game.liveflights._candidate_state_dirs", lambda: [tmp_path])
+    monkeypatch.setattr("qt_ui.widgets.map.LiveFlightMap.monotonic", lambda: 100)
+    theater = cast(
+        ConflictTheater, SimpleNamespace(terrain=Kola(), landmap=None, controlpoints=[])
+    )
+    session = LiveFlightSession()
+    session.flights = {"Pair": MonitoredFlight("Ford", True)}
+    session.last_received = 100
+    view = LiveFlightMap(theater, session)
+    view.show()
+    app.processEvents()
+
+    def observe(t: int, x: int, z: int) -> None:
+        session.snapshot = FlightSnapshot.model_validate(
+            {
+                "mission_id": session.id,
+                "model_time": t,
+                "flights": [
+                    {"group": "Pair", "position": {"x": x, "y": t * 100, "z": z}}
+                ],
+            }
+        )
+        view.refresh()
+
+    observe(1, 0, 0)
+    marker = view.markers["Pair"]
+    assert not marker.path().contains(QPointF(5, 5))
+    vector = marker.vector
+    assert vector is not None and not vector.isVisible()
+    observe(2, 0, 100)
+    assert vector.isVisible() and vector.line().x2() > 0
+    slow = vector.line().length()
+    view.map.scale(2, 2)
+    observe(6, 400, 100)
+    assert vector.line().y2() == -slow and vector.line().x2() == 0
+    observe(7, 400, -300)
+    assert vector.line().x2() < -slow
+    observe(7, 400, -300)
+    assert vector.isVisible() and vector.line().x2() < -slow
+    observe(8, 400, -300)
+    assert not vector.isVisible()  # Vertical movement only.
+    observe(9, 400, -500)
+    assert vector.isVisible()
+    session.last_received = 90
+    view.refresh()
+    assert marker.isVisible() and not vector.isVisible()
+    session.last_received = 100
+    observe(12, 400, -1100)
+    assert not vector.isVisible()
+    observe(13, 400, -1300)
+    assert vector.isVisible()
+    observe(1, 0, 0)
+    assert not vector.isVisible()
+    observe(2, 0, 10000)
+    assert vector.line().length() == 80
+    view.complete = True
+    view.refresh()
+    assert not vector.isVisible()
+    view.close()
+
+
 def test_munitions_overlay_respects_selection_layers_visibility_and_expiry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -373,7 +440,7 @@ def test_munitions_overlay_respects_selection_layers_visibility_and_expiry(
     assert bomb.brush().color() == BLUE and missile.brush().color() == RED
     assert bomb.pos() == QPointF(2000, -5000)
     assert "10,000 ft" in bomb.toolTip() and "Test-1" in bomb.toolTip()
-    assert not missile.tail.isVisible()
+    assert not missile.vector.isVisible()
     view.selection.setCurrentIndex(view.selection.findData("Pair"))
     view.label_controls.mode.setCurrentIndex(1)
     assert bomb.badge.isVisible() and not missile.badge.isVisible()
@@ -383,9 +450,12 @@ def test_munitions_overlay_respects_selection_layers_visibility_and_expiry(
     assert view.munitions == {1: bomb, 2: missile}
     session.snapshot = session.snapshot.model_copy(deep=True)
     session.snapshot.model_time = 12
+    session.snapshot.munitions[0].position.x += 200
     session.snapshot.munitions[1].position.z = 5000
     view.refresh()
-    assert missile.tail.isVisible() and missile.tail.line().x2() < 0
+    assert missile.vector.isVisible() and missile.vector.line().x2() > 0
+    assert bomb.vector.isVisible() and bomb.vector.line().y2() < 0
+    assert missile.vector.line().length() > bomb.vector.line().length()
     view.hide_enemies.click()
     assert set(view.munitions) == {1} and missile.scene() is None
     assert view.show_munitions.text() == "Munitions · 1"
@@ -462,6 +532,18 @@ def test_ground_components_keep_their_own_position_camera_and_identity(
     assert AirDefence.Kub_2P25_ln.id in view.unit_labels[key].title.text()
     assert view.unit_labels[key].plan.text() == "Site"
     assert view.fit_group.isVisible() and not view.fit_route.isVisible()
+    radar = view.markers["Site"]
+    assert radar.vector is None
+    assert radar.path().contains(radar.rect().center() + QPointF(5, 5))
+    QTest.mouseClick(
+        view.map.viewport(),
+        Qt.MouseButton.LeftButton,
+        pos=view.map.mapFromScene(radar.pos())
+        + radar.rect().center().toPoint()
+        + QPoint(5, 5),
+    )
+    assert view.selection.currentData() == "Site"
+    view.selection.setCurrentIndex(view.selection.findData(key))
     view.fit_group.click()
     for marker in view.markers.values():
         assert view.map.viewport().rect().contains(view.map.mapFromScene(marker.pos()))
@@ -522,6 +604,7 @@ def test_only_fresh_realistic_cas_reports_appear_in_the_ground_list(
     assert "Last reported" in view.position_label.text()
     assert not view.camera_button.isEnabled()
     assert view.markers["Secret"].toolTip() == view.selection.currentText()
+    assert view.markers["Secret"].path().contains(QPointF(5, 5))
     assert view.unit_labels["Secret"].title.text() == "Contact 42 · Truck"
     session.last_received = 90
     view.refresh()
