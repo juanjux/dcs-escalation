@@ -1,4 +1,4 @@
-# Ground movement maps
+# Ground movement maps and live map coastlines
 
 Each theater's `ground.wkb.xz` contains an LZMA-compressed WKB MultiPolygon
 in DCS coordinates (northing, easting). Ground routes, stock access, reserve
@@ -25,6 +25,15 @@ old handoff lies on a runway. GPS orders on runways are rejected. Routes can cro
 a runway, but a turn whose distance budget would end inside its clearance stops
 before the crossing. Mission routes and campaign advancement use the same stop.
 
+## Live map coastlines
+
+The **Coastlines** background uses a separate `coastlines.wkb.xz` file for each
+theater. It uses the data sources below, retaining ice as land and preserving
+lake and island outlines. Placement restrictions do not affect the display.
+The map uses a 500 m simplification tolerance where possible. If that would
+put an airfield in the water, the generator tries 250 m and then keeps the
+original outline. The separate layer has no effect on unit placement or routes.
+
 ## Regenerating the masks
 
 Install rasterio in a development environment with the project's dependencies.
@@ -33,6 +42,9 @@ theaters, or pass one theater directory name, e.g.
 `python -m resources.tools.ground_masks "persian gulf"`. Only regeneration
 requires network access. The importer validates the geometry and all airport
 centers before writing each file.
+
+Use `python -m resources.tools.ground_masks --coastlines` to rebuild only the
+live map files. The same optional theater argument works with this flag.
 
 ## Data sources
 

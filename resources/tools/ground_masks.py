@@ -1,4 +1,4 @@
-"""Generate the offline ground movement masks described in resources/ground-movement.md."""
+"""Generate offline ground movement masks or live map coastlines."""
 
 import argparse
 import json
@@ -32,7 +32,9 @@ def tile_index() -> dict[str, Polygon]:
         }
 
 
-def worldcover(theater: ConflictTheater, crs: str) -> MultiPolygon:
+def worldcover(
+    theater: ConflictTheater, crs: str, *, coastlines: bool = False
+) -> MultiPolygon:
     # DCS positions are northing first. Raster coordinates are easting first.
     # Older placement maps can stop short of newer airfields.
     assert theater.landmap is not None
@@ -70,8 +72,9 @@ def worldcover(theater: ConflictTheater, crs: str) -> MultiPolygon:
                 dst_crs=crs,
                 init_dest_nodata=False,
             )
-    # No data, permanent ice and open water are impassable.
-    dry = (~np.isin(grid, [0, 70, 80])).astype("uint8")
+    # Permanent ice (70) blocks ground movement but is land on the map.
+    excluded = [0, 80] if coastlines else [0, 70, 80]
+    dry = (~np.isin(grid, excluded)).astype("uint8")
     # Keep small islands in the Gulf, including those with airstrips.
     minimum_area = 400000 if name == "persian gulf" else 2000000
     tolerance = 50 if name == "caucasus" else cell
@@ -119,17 +122,35 @@ def polygonize(
     return result
 
 
-def build(name: str) -> None:
+def build(name: str, *, coastlines: bool = False) -> None:
     theater = TheaterLoader(name).load()
     crs = str(theater.terrain.projection_parameters.to_crs()).replace(
         "+axis=neu", "+axis=enu"
     )
-    mask = marianas(crs) if name == "marianaislands" else worldcover(theater, crs)
+    mask = (
+        marianas(crs)
+        if name == "marianaislands"
+        else worldcover(theater, crs, coastlines=coastlines)
+    )
+    if coastlines:
+        # Keep small islands and avoid moving coastal airfields into the sea.
+        centers = [
+            shapely.Point(a.position.x, a.position.y)
+            for a in theater.terrain.airport_list()
+        ]
+        for tolerance in (500, 250):
+            simplified = mask.simplify(tolerance, preserve_topology=True)
+            shapely.prepare(simplified)
+            if all(simplified.covers(p) for p in centers):
+                mask = simplified
+                break
     shapely.prepare(mask)
     for airport in theater.terrain.airport_list():
         if not mask.covers(shapely.Point(airport.position.x, airport.position.y)):
             raise ValueError(f"{name}: {airport.name} is outside the movement mask")
-    output = theater.landmap_path.with_name("ground.wkb.xz")
+    output = theater.landmap_path.with_name(
+        "coastlines.wkb.xz" if coastlines else "ground.wkb.xz"
+    )
     output.write_bytes(lzma.compress(mask.wkb))
     print(f"{output}: {output.stat().st_size} bytes")
 
@@ -137,8 +158,11 @@ def build(name: str) -> None:
 if __name__ == "__main__":
     names = sorted(p.name for p in THEATER_RESOURCE_DIR.iterdir() if p.is_dir())
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--coastlines", action="store_true", help="Write the live map layer only"
+    )
     parser.add_argument("theater", nargs="?", choices=names, help="Defaults to all")
     args = parser.parse_args()
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_MAX_RETRY=3):
         for name in [args.theater] if args.theater else names:
-            build(name)
+            build(name, coastlines=args.coastlines)
