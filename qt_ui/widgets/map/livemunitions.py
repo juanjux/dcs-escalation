@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-from math import atan2, degrees
-
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF
 from PySide6.QtGui import QColor, QPainterPath, QPen, QTransform
-from PySide6.QtWidgets import QGraphicsItem, QGraphicsLineItem, QGraphicsPathItem
+from PySide6.QtWidgets import QGraphicsItem, QGraphicsPathItem
 
 from game.liveflights import Munition
 from game.utils import meters
 from qt_ui.widgets.map.livelabels import UnitLabel
-from qt_ui.widgets.map.liveroute import INK, map_point
+from qt_ui.widgets.map.liveroute import INK, VelocityVector, map_point
 
 
 def _symbol(kind: str) -> QPainterPath:
@@ -44,35 +42,21 @@ class MunitionMarker(QGraphicsPathItem):
         self.kind = item.kind
         self.title = item.name.rsplit(".", 1)[-1].replace("_", "-") or item.kind
         self.symbol = _symbol(item.kind)
-        self.tail = QGraphicsLineItem(self)
-        self.tail.setFlag(QGraphicsItem.GraphicsItemFlag.ItemStacksBehindParent)
-        self.tail.setPen(QPen(color, 2))
+        self.vector = VelocityVector(self)
+        self.vector.setPen(QPen(color, 2))
         self.badge = UnitLabel(self, color)
         self.badge.update_text(self.title, "", False)
-        self.previous_time: float | None = None
 
     def update_sample(self, item: Munition, model_time: float, source: str) -> None:
         pos = item.position
         point = map_point(pos.x, pos.z)
-        if self.previous_time != model_time:
-            # Direction comes from measured motion, including when a missile turns.
-            previous = self.previous_time
-            self.previous_time = model_time
-            delta = point - self.pos()
-            if (
-                previous is not None
-                and previous < model_time
-                and delta.manhattanLength() > 0.1
-            ):
-                transform = QTransform().rotate(degrees(atan2(delta.x(), -delta.y())))
-                self.setPath(transform.map(self.symbol))
-                end = transform.map(QPointF(0, 20))
-                self.tail.setLine(0, 0, end.x(), end.y())
-                self.tail.show()
-            else:
-                # Do not suggest a heading before the second observation.
-                self.setPath(self.symbol if self.kind == "Bomb" else _symbol("Other"))
-                self.tail.hide()
+        self.vector.observe(point, model_time)
+        if self.vector.isVisible():
+            transform = QTransform().rotate(90 - self.vector.line().angle())
+            self.setPath(transform.map(self.symbol))
+        else:
+            # Do not suggest a heading before the second observation.
+            self.setPath(self.symbol if self.kind == "Bomb" else _symbol("Other"))
         self.setPos(point)
         self.setToolTip(
             f"{self.kind} · {self.title}\n{meters(pos.y).feet:,.0f} ft MSL\n{source}"

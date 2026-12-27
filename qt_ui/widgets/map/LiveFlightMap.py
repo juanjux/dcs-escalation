@@ -608,7 +608,8 @@ class LiveFlightMap(QWidget):
     def refresh(self) -> None:
         snapshot = self.session.snapshot
         stale = (
-            self.session.last_received is None
+            self.complete
+            or self.session.last_received is None
             or monotonic() - self.session.last_received >= STALE_AFTER_SECONDS
         )
         if snapshot is not None and (
@@ -620,9 +621,6 @@ class LiveFlightMap(QWidget):
             self._sync_visibility()
 
         if self.complete:
-            if self.munitions:
-                self._refresh_munitions()
-                self._layout_labels()
             self.status.setText("Mission ended")
         elif self.session.last_received is None:
             self.status.setText("Waiting for DCS telemetry")
@@ -677,6 +675,10 @@ class LiveFlightMap(QWidget):
                 and sample is not None
                 and sample.position is not None
             )
+            if marker.vector is not None and (
+                not marker.isVisible() or self._contacts_stale
+            ):
+                marker.vector.reset()
         for group, sample in self.samples.items():
             if (
                 group in self._labels
@@ -690,14 +692,23 @@ class LiveFlightMap(QWidget):
         assert position is not None
         if group not in self.markers:
             flight = self.entries[group]
-            marker = UnitMarker()
+            marker = UnitMarker(flight.subject)
             self.map.scene().addItem(marker)
             marker.setData(0, group)
+            if marker.vector is not None:
+                marker.vector.setData(0, group)
             self.markers[group] = marker
             self.unit_labels[group] = UnitLabel(marker, BLUE if flight.blue else RED)
-        self.markers[group].setToolTip(self._labels[group])
+        marker = self.markers[group]
+        marker.setToolTip(self._labels[group])
         point = map_point(position.x, position.z)
-        self.markers[group].setPos(point)
+        if (
+            marker.vector is not None
+            and self._displayed is not None
+            and not self._contacts_stale
+        ):
+            marker.vector.observe(point, self._displayed.model_time)
+        marker.setPos(point)
         self._extend_map(point)
 
     def _extend_map(self, point: QPointF) -> None:
@@ -722,6 +733,11 @@ class LiveFlightMap(QWidget):
         for track in self.munitions.values():
             point = self.map.mapFromScene(track.pos())
             occupied.reserve(QRect(point, point).adjusted(-7, -7, 7, 7))
+            track.vector.reserve(point, occupied)
+        for group, anchor in anchors.items():
+            vector = self.markers[group].vector
+            if vector is not None:
+                vector.reserve(anchor, occupied)
         self.route.layout(occupied)
         # Reserve space for the selected object first, then units, then bases.
         for group in anchors:
@@ -782,7 +798,7 @@ class LiveFlightMap(QWidget):
             )
         elif flight and ground_group in self.session.member_keys:
             self.legend.setText(
-                f'<font color="{FLIGHT[flight.blue].name()}">●</font> Same ground group'
+                f'<font color="{FLIGHT[flight.blue].name()}">■</font> Same ground group'
             )
         for name, marker in self.markers.items():
             selected = name == group
@@ -802,6 +818,8 @@ class LiveFlightMap(QWidget):
                 color = (FLIGHT if entry.group == flight.group else PACKAGE)[entry.blue]
             marker.related = related
             marker.setBrush(color)
+            if marker.vector is not None:
+                marker.vector.setPen(QPen(color, 2))
             self.unit_labels[name].title.setBrush(
                 color.lighter(145) if color == PACKAGE[entry.blue] else color
             )
