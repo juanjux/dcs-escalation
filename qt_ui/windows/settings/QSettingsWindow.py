@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 import qt_ui.uiconstants as CONST
+from game.espionage import planning_fog
 from game.game import Game
 from game.theater import Player
 from game.persistency import settings_dir
@@ -1350,6 +1351,7 @@ class QSettingsWidget(QtWidgets.QWizardPage, SettingsContainer):
 
         self.settings = game.settings if game else settings
         self.game = game
+        self._planning_fog = planning_fog(game)
 
         #: Only the pages the player has actually looked at. See _ensure_page.
         self.pages: dict[str, AutoSettingsPage] = {}
@@ -1609,6 +1611,22 @@ class QSettingsWidget(QtWidgets.QWizardPage, SettingsContainer):
         if self.game is None:
             return
         events = GameUpdateEvents()
+        fog = planning_fog(self.game)
+        if fog != self._planning_fog:
+            # Only change the map's copy. The mission still needs both ATOs.
+            events.update_supply_routes()
+            for cp in self.game.theater.controlpoints:
+                if cp.captured.is_red:
+                    for tgo in cp.connected_objectives:
+                        if tgo.category == "armor":
+                            events.update_tgo(tgo)
+            for package in self.game.red.ato.packages:
+                if fog:
+                    events.delete_flights_in_package(package)
+                else:
+                    for flight in package.flights:
+                        events.new_flight(flight)
+            self._planning_fog = fog
         self.game.compute_unculled_zones(events)
         events.update_motorpools_at(*self.game.theater.controlpoints)
         EventStream.put_nowait(events)

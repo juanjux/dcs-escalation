@@ -1,0 +1,110 @@
+from types import SimpleNamespace as NS
+from typing import Any
+from unittest.mock import Mock
+from uuid import uuid4
+
+import pytest
+from PySide6.QtWidgets import QApplication, QCheckBox
+
+from game.ato.airtaaskingorder import AirTaskingOrder
+from game.server import EventStream
+from game.settings import Settings
+from game.settings.settings import CAMPAIGN_MANAGEMENT_PAGE, ESPIONAGE_SECTION
+from game.theater import Player
+from qt_ui.models import GameModel
+from qt_ui.simcontroller import SimController
+from qt_ui.widgets.ato import QAirTaskingOrderPanel
+from qt_ui.windows.AirWingDialog import AirInventoryView
+from qt_ui.windows.GameUpdateSignal import GameUpdateSignal
+from qt_ui.windows.settings.QSettingsWindow import AutoSettingsGroup, QSettingsWidget
+
+
+@pytest.fixture
+def app(monkeypatch: pytest.MonkeyPatch) -> QApplication:
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    instance = QApplication.instance() or QApplication([])
+    assert isinstance(instance, QApplication)
+    return instance
+
+
+def test_toggle_while_planning_opfor_returns_to_own_ato(
+    app: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[Any] = []
+    monkeypatch.setattr(EventStream, "put_nowait", sent.append)
+    game: Any = NS(
+        settings=Settings(),
+        blue=NS(ato=AirTaskingOrder()),
+        red=NS(ato=AirTaskingOrder()),
+    )
+    model = GameModel(None, SimController(None))
+    panel = QAirTaskingOrderPanel(model)
+    model.set(game)
+    panel.red_ato_checkbox.click()
+    assert panel.ato_model is model.red_ato_model
+    assert panel.red_ato_checkbox.isChecked()
+
+    def apply() -> None:
+        model.set(game)
+
+    group = AutoSettingsGroup(CAMPAIGN_MANAGEMENT_PAGE, ESPIONAGE_SECTION, game, apply)
+    checkbox = group.findChild(QCheckBox)
+    assert isinstance(checkbox, QCheckBox)
+    checkbox.click()
+    assert game.settings.espionage_enabled and model.is_ownfor
+    assert panel.ato_model is model.ato_model
+    assert not panel.red_ato_checkbox.isEnabled()
+    assert sent[-1].deselected_flight
+    red_flight: Any = NS(blue=Player.RED)
+    panel.select_flight_on_map(red_flight)
+    assert panel.ato_model is model.ato_model
+    assert model.red_ato_model.ato is game.red.ato
+    checkbox.click()
+    assert panel.red_ato_checkbox.isEnabled()
+    assert model.is_ownfor
+    panel.close()
+    group.close()
+
+
+def test_map_refresh_is_reversible_and_only_sent_on_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[Any] = []
+    monkeypatch.setattr(EventStream, "put_nowait", sent.append)
+    monkeypatch.setattr(GameUpdateSignal, "get_instance", lambda: Mock())
+    flight = Mock(id=uuid4())
+    package = NS(flights=[flight])
+    game = NS(
+        settings=Settings(),
+        red=NS(ato=NS(packages=[package])),
+        theater=NS(controlpoints=[]),
+        compute_unculled_zones=Mock(),
+    )
+    widget: Any = NS(game=game, _planning_fog=False)
+    game.settings.espionage_enabled = True
+    QSettingsWidget._publish_settings_update(widget)
+    assert sent[-1].deleted_flights == {flight.id}
+    assert sent[-1].updated_supply_routes
+    assert not sent[-1].new_flights
+    QSettingsWidget._publish_settings_update(widget)
+    assert not sent[-1].deleted_flights
+    game.settings.espionage_enabled = False
+    QSettingsWidget._publish_settings_update(widget)
+    assert sent[-1].new_flights == {flight}
+    assert not sent[-1].deleted_flights
+    assert game.red.ato.packages[0].flights == [flight]
+
+
+def test_inventory_does_not_query_the_red_wing(app: QApplication) -> None:
+    def coalition(player: Player) -> Any:
+        assert player.is_blue
+        return NS(ato=NS(packages=[]), air_wing=NS(iter_squadrons=lambda: []))
+
+    model: Any = NS(
+        game=NS(settings=Settings(espionage_enabled=True), coalition_for=coalition)
+    )
+    inventory = AirInventoryView(model)
+    assert not inventory.enemy_info_cb.isEnabled()
+    inventory.set_enemy_info(True)
+    assert not inventory.enemy_info
+    inventory.close()

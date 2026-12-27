@@ -214,6 +214,15 @@ function InventorySection(props: { label: string; inventory: string }) {
 }
 
 export function TgoTooltipContent(props: { tgo: TgoModel }) {
+  if (props.tgo.inventory_hidden) {
+    return (
+      <>
+        {`${props.tgo.name} (${props.tgo.control_point_name})`}
+        <br />
+        Inventory unknown
+      </>
+    );
+  }
   const reserve = formatInventory(props.tgo.reserve_units ?? []);
   const expected = formatAggregateInventory(props.tgo.expected_inventory ?? []);
   const unrendered = formatAggregateInventory(

@@ -9,6 +9,7 @@ from dcs import Point
 
 from game.coordinates import format_dd
 from game.dcs.groundunittype import GroundUnitType
+from game.espionage import hidden_inventory
 from game.health import HealthStatus
 from game.persistentdamage import report_for_tgo
 from game.ground_forces.ai_ground_planner import reserve_armor_for
@@ -52,6 +53,7 @@ class TgoJs(BaseModel):
     blue: bool
     position: LeafletPoint
     units: list[str]  # TODO: Event stream
+    inventory_hidden: bool = False
     reserve_units: list[str]
     expected_inventory: list[AggregateGroundUnitEntry]
     unrendered_reserve: list[AggregateGroundUnitEntry]
@@ -234,7 +236,9 @@ class TgoJs(BaseModel):
         expected_inventory: list[AggregateGroundUnitEntry] = []
         unrendered_reserve: list[AggregateGroundUnitEntry] = []
         in_transit_units: list[AggregateGroundUnitEntry] = []
-        if isinstance(tgo, MotorpoolGroundObject):
+        game = getattr(getattr(tgo.control_point, "coalition", None), "game", None)
+        hidden = hidden_inventory(game, tgo)
+        if isinstance(tgo, MotorpoolGroundObject) and not hidden:
             MotorpoolPopulator(
                 tgo.control_point.coalition.game
             ).populate_control_points([tgo.control_point])
@@ -276,14 +280,15 @@ class TgoJs(BaseModel):
                             transit[unit_type] += count
                 in_transit_units = TgoJs._aggregate_entries(dict(transit))
         return TgoJs(
-            health=HealthStatus(**report_for_tgo(tgo)),
+            health=None if hidden else HealthStatus(**report_for_tgo(tgo)),
             id=tgo.id,
             name=tgo.name,
             control_point_name=tgo.control_point.name,
             category=category,
             blue=blue,
             position=tgo.position.latlng(),
-            units=[unit.display_name for unit in tgo.units],
+            units=[] if hidden else [unit.display_name for unit in tgo.units],
+            inventory_hidden=hidden,
             reserve_units=reserve_units,
             expected_inventory=expected_inventory,
             unrendered_reserve=unrendered_reserve,
@@ -304,8 +309,10 @@ class TgoJs(BaseModel):
                 else None
             ),
             mobile=mobile,
-            in_transit=getattr(tgo, "in_transit", False),
-            movement_destination_label=TgoJs._movement_destination_label(tgo),
+            in_transit=not hidden and getattr(tgo, "in_transit", False),
+            movement_destination_label=(
+                None if hidden else TgoJs._movement_destination_label(tgo)
+            ),
             destination=destination,
             iads_state=iads.state.value if iads is not None else None,
             iads_reason=(

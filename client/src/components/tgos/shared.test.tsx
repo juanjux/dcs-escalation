@@ -134,6 +134,15 @@ describe("TgoTooltip", () => {
     expect(document.body.textContent).not.toContain("Moving to");
   });
 
+  it("distinguishes hidden inventories from empty ones", () => {
+    const { container } = render(
+      <TgoTooltip tgo={tgo({ inventory_hidden: true })} />,
+    );
+    expect(container.textContent).toContain("Inventory unknown");
+    expect(container.textContent).not.toContain("Motorpool reserve");
+    expect(container.textContent).not.toContain("Abrams");
+  });
+
   it("renders count-only motorpool aggregates without fabricated ids", () => {
     const { container } = render(
       <TgoTooltip

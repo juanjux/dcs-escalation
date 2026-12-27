@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from game import Game
-from ..dependencies import GameContext, QtCallbacks, QtContext
+from ..dependencies import GameContext, QtCallbacks, QtContext, require_flight
 
 router: APIRouter = APIRouter(prefix="/qt")
 
@@ -76,13 +76,7 @@ def select_flight(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    flight = game.db.flights.get(flight_id)
-    if flight is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail=f"Game has no flight with ID {flight_id}",
-        )
-    qt.select_flight(flight)
+    qt.select_flight(require_flight(game, flight_id))
 
 
 @router.post(

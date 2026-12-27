@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from game.config import REWARDS
 from game.buildingrepair import repair_refunds
+from game.espionage import planning_fog
 from game.theater import TheaterGroundObject
 from game.theater.theatergroundobject import BuildingGroundObject
 from game.theater.theatergroup import TheaterUnit
@@ -210,6 +211,8 @@ class BuildingCard(QWidget):
         return "DESTROYED", DESTROYED_INK
 
     def _pay_line(self, building: TheaterUnit) -> Optional[QWidget]:
+        if planning_fog(self.game) and self.ground_object.control_point.captured.is_red:
+            return None
         reward = reward_for(self.ground_object)
         if not reward:
             # Comms, power and command centres pay nothing; what they are worth is

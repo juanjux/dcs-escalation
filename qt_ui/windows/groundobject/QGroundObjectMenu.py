@@ -47,6 +47,7 @@ from game.buildingrepair import (
 )
 from game.cruise_raids import tgo_magazines
 from game.data.building_data import FORTIFICATION_BUILDINGS
+from game.espionage import hidden_inventory, planning_fog
 from game.groundmovement.planning import armor_movement_options
 from game.groundmovement.dispatch import active_transit
 from game.groundmovement.presentation import departed_detachments
@@ -201,10 +202,34 @@ class QGroundObjectMenu(QDialog):
         )
 
     def _build(self) -> None:
+        if hidden_inventory(self.game, self.ground_object):
+            header = QVBoxLayout()
+            header.setContentsMargins(16, 14, 16, 14)
+            header.setSpacing(6)
+            header.addWidget(
+                label(self.ground_object.obj_name, 24, TEXT_BASE, bold=True)
+            )
+            header.addWidget(
+                label(f"{self.cp.name}  ·  Inventory unknown", 13, TEXT_BASE)
+            )
+            holder = QWidget()
+            make_transparent(holder)
+            holder.setLayout(header)
+            self.column.addWidget(holder)
+            self.column.addWidget(self._footer())
+            self.adjustSize()
+            return
         self._update_total_value()
         self.cruise_missile_rows = self._magazines()
         iads = self._iads()
-        self.column.addWidget(LocationHeader(self.ground_object, self.cp, iads))
+        self.column.addWidget(
+            LocationHeader(
+                self.ground_object,
+                self.cp,
+                iads,
+                hide_economy=planning_fog(self.game) and self.cp.captured.is_red,
+            )
+        )
 
         body = QVBoxLayout()
         body.setContentsMargins(16, 14, 16, 14)
@@ -752,9 +777,12 @@ class QGroundObjectMenu(QDialog):
                 )
             )
         row.addStretch()
-        row.addWidget(
-            label(f"Budget ${self.game.blue.budget:.1f}M", 12, TEXT_LABEL, bold=True)
-        )
+        if not hidden_inventory(self.game, self.ground_object):
+            row.addWidget(
+                label(
+                    f"Budget ${self.game.blue.budget:.1f}M", 12, TEXT_LABEL, bold=True
+                )
+            )
         if self._can_trade:
             row.addWidget(button("Buy / replace…", handler=self._buy_group))
         show = button("Show on map  ↗", handler=self._show_on_map)
@@ -766,7 +794,9 @@ class QGroundObjectMenu(QDialog):
 
     def _cheat_block(self) -> Optional[QWidget]:
         """Destroy or revive everything here, when the cheat is on."""
-        if not self.game.settings.enable_location_cheat:
+        if not self.game.settings.enable_location_cheat or hidden_inventory(
+            self.game, self.ground_object
+        ):
             return None
         units = list(self.ground_object.units)
         if not units:
@@ -836,6 +866,8 @@ class QGroundObjectMenu(QDialog):
 
     def _awacs_on_station(self) -> list[str]:
         """The AEW&C flights the owning side has up, which Skynet counts as radars."""
+        if planning_fog(self.game) and not self._friendly:
+            return []
         names = []
         for package in self.game.ato_for(player=self.cp.captured).packages:
             for flight in package.flights:
@@ -860,13 +892,17 @@ class QGroundObjectMenu(QDialog):
         """Whether this side may buy or replace units at this site."""
         if not self.ground_object.purchasable or self.cp.captured.is_neutral:
             return False
-        return self.cp.captured.is_blue or self.game.settings.enable_enemy_buy_sell
+        return self.cp.captured.is_blue or (
+            self.game.settings.enable_enemy_buy_sell and not planning_fog(self.game)
+        )
 
     @property
     def _can_sell(self) -> bool:
         if not self.ground_object.sellable or self.cp.captured.is_neutral:
             return False
-        return self.cp.captured.is_blue or self.game.settings.enable_enemy_buy_sell
+        return self.cp.captured.is_blue or (
+            self.game.settings.enable_enemy_buy_sell and not planning_fog(self.game)
+        )
 
     def _update_total_value(self) -> None:
         from game.resale import ground_object_sale_value

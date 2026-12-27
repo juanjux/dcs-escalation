@@ -11,6 +11,7 @@ from game.ato import Flight
 from game.ato.flightwaypoint import FlightWaypoint
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.server import GameContext
+from game.server.dependencies import require_flight
 from game.server.leaflet import LeafletPoint
 from game.server.waypoints.models import FlightWaypointJs
 from game.sim import GameUpdateEvents
@@ -45,7 +46,7 @@ def waypoints_for_flight(flight: Flight) -> list[FlightWaypointJs]:
 def all_waypoints_for_flight(
     flight_id: UUID, game: Game = Depends(GameContext.require)
 ) -> list[FlightWaypointJs]:
-    return waypoints_for_flight(game.db.flights.get(flight_id))
+    return waypoints_for_flight(require_flight(game, flight_id))
 
 
 class WaypointEdit(BaseModel):
@@ -130,7 +131,7 @@ def set_position(
     position: LeafletPoint,
     game: Game = Depends(GameContext.require),
 ) -> None:
-    flight = game.db.flights.get(flight_id)
+    flight = require_flight(game, flight_id)
     waypoint = _waypoint_of(flight, waypoint_idx)
     waypoint.position = Point.from_latlng(
         LatLng(position.lat, position.lng), game.theater.terrain
@@ -156,7 +157,7 @@ def edit_waypoint(
     The rename is the one the flight editor's list already does, so it reaches the
     aircraft's own waypoint list on a player flight by the same path.
     """
-    flight = game.db.flights.get(flight_id)
+    flight = require_flight(game, flight_id)
     waypoint = _waypoint_of(flight, waypoint_idx)
     if edit.altitude_reference is not None and edit.altitude_reference not in (
         "BARO",
@@ -200,7 +201,7 @@ def delete_waypoint(
     around it: the flight editor has a path that degrades the plan to a custom one,
     and that is too much to hang off a key on the map.
     """
-    flight = game.db.flights.get(flight_id)
+    flight = require_flight(game, flight_id)
     waypoint = _waypoint_of(flight, waypoint_idx)
     plan = flight.flight_plan
     if not plan.can_delete_waypoint(waypoint) or not plan.delete_waypoint(waypoint):
@@ -233,7 +234,7 @@ def insert_waypoint(
     way home, and not every waypoint sits on one of them -- so a refusal here is the
     plan saying there is no room rather than something unimplemented.
     """
-    flight = game.db.flights.get(flight_id)
+    flight = require_flight(game, flight_id)
     _waypoint_of(flight, waypoint_idx)
     waypoints = flight.flight_plan.waypoints
     # add_waypoint inserts AFTER its anchor, so inserting before a waypoint is

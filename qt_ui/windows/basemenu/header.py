@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from game.dcs.aircrafttype import AircraftType
+from game.espionage import planning_fog
 from game.theater import (
     AMMO_DEPOT_FRONTLINE_UNIT_CONTRIBUTION,
     FREE_FRONTLINE_UNIT_SUPPLY,
@@ -392,13 +393,10 @@ class BaseHeader(QWidget):
         return column
 
     def status_pills(self) -> list[QLabel]:
-        """Where it flies from, its ammunition and its industry.
-
-        Every pill is always here, including the ones that say no: a base with no
-        depots looked exactly like a base whose depots the window had forgotten to
-        mention, and the three of them are what a player checks before fragging.
-        """
-        pills = [self._surface_pill(), self._depots_pill(), self._factory_pill()]
+        """Show the runway and, when known, the depot and factory status."""
+        pills = [self._surface_pill()]
+        if not (self.cp.captured.is_red and planning_fog(self.game_model.game)):
+            pills.extend([self._depots_pill(), self._factory_pill()])
         return [pill for pill in pills if pill is not None]
 
     def _surface_pill(self) -> Optional[QLabel]:
@@ -615,6 +613,12 @@ class FiguresStrip(QWidget):
     def cells(self) -> list[QWidget]:
         if self.cp.captured.is_blue:
             return [self._aircraft(), self._ground(), self._budget()]
+        if self.cp.captured.is_red and planning_fog(self.game_model.game):
+            return [
+                figure("Unknown", "Aircraft"),
+                figure("Unknown", "Ground units"),
+                self._air_defence(),
+            ]
         # An enemy base's third figure is not money you cannot spend: it is what a
         # strike on this base would have to get through.
         return [self._aircraft(), self._ground(), self._air_defence()]

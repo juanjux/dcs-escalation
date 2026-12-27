@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
+from game.espionage import planning_fog
 from game.server.leaflet import LeafletPoint, LeafletPoly, ShapelyUtil
 from game.theater import ConflictTheater, Player
 from game.threatzones import ThreatZones
@@ -46,6 +47,9 @@ class UnculledZoneJs(BaseModel):
 
     @staticmethod
     def from_game(game: Game) -> list[UnculledZoneJs]:
+        # The debug overlay includes a circle around each side's package targets.
+        if planning_fog(game):
+            return []
         return [
             UnculledZoneJs(
                 position=zone.latlng(),

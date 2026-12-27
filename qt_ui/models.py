@@ -20,6 +20,7 @@ from game.ato.package import Package
 from game.ato.prerequisites import depends_on_text, package_dependencies
 from game.ato.traveltime import TotEstimator
 from game.dcs.beacons import Beacons
+from game.espionage import planning_fog
 from game.game import Game
 from game.radio.RadioFrequencyContainer import RadioFrequencyContainer
 from game.radio.TacanContainer import TacanContainer
@@ -482,7 +483,9 @@ class TransferModel(QAbstractListModel):
         game = self.game_model.game
         if game is None:
             return False
-        return bool(getattr(game.settings, "enable_enemy_buy_sell", False))
+        return not planning_fog(game) and bool(
+            getattr(game.settings, "enable_enemy_buy_sell", False)
+        )
 
     @staticmethod
     def owner_of(transfer: TransferOrder) -> Player:

@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 
 from game.ato.flight import Flight
 from game.ato.package import Package
+from game.espionage import flight_visible, planning_fog
 from game.server import EventStream
 from game.sim import GameUpdateEvents
 from .QLabeledWidget import QLabeledWidget
@@ -552,6 +553,17 @@ class QAirTaskingOrderPanel(QSplitter):
 
         self.flight_panel = QFlightPanel(game_model)
         self.addWidget(self.flight_panel)
+        game_model.red_ato_model.modelReset.connect(self.sync_visibility)
+        self.sync_visibility()
+
+    def sync_visibility(self) -> None:
+        hidden = planning_fog(self.game_model.game)
+        if hidden:
+            self.red_ato_checkbox.setChecked(False)
+        self.red_ato_checkbox.setEnabled(not hidden)
+        self.red_ato_checkbox.setToolTip(
+            "Espionage hides the enemy ATO during planning." if hidden else ""
+        )
 
     def select_flight_on_map(self, flight: Flight) -> None:
         """Selects the package and flight owning the given flight.
@@ -559,6 +571,8 @@ class QAirTaskingOrderPanel(QSplitter):
         Triggered when the player clicks a flight's route line on the web map.
         """
         # Make sure the panel is showing the ATO that owns this flight.
+        if not flight_visible(self.game_model.game, flight):
+            return
         show_opfor = not flight.blue.is_blue
         if self.red_ato_checkbox.isChecked() != show_opfor:
             self.red_ato_checkbox.setChecked(show_opfor)
@@ -598,6 +612,9 @@ class QAirTaskingOrderPanel(QSplitter):
 
     def on_ato_changed(self) -> None:
         opfor = self.red_ato_checkbox.isChecked()
+        if opfor and planning_fog(self.game_model.game):
+            self.red_ato_checkbox.setChecked(False)
+            return
         ato_model = (
             self.game_model.red_ato_model if opfor else self.game_model.ato_model
         )
@@ -606,7 +623,7 @@ class QAirTaskingOrderPanel(QSplitter):
         self.package_panel.package_list.ato_model = ato_model
         self.package_panel.package_list.sorted_packages.setSourceModel(ato_model)
         self.package_panel.enable_buttons(False)
-        self.flight_panel.flight_list.set_package(None)
+        self.flight_panel.set_package(None)
         events = GameUpdateEvents().deselect_flight()
         EventStream.put_nowait(events)
         self.game_model.is_ownfor = not opfor

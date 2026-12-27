@@ -6,6 +6,7 @@ from shapely.geometry import LineString, Point as ShapelyPoint
 from game import Game
 from game.ato.flightplans.uizonedisplay import UiZoneDisplay
 from game.server import GameContext
+from game.server.dependencies import require_flight
 from game.server.flights.models import FlightJs
 from game.server.leaflet import LeafletPoly, ShapelyUtil
 
@@ -25,7 +26,7 @@ def get_flight(
     with_waypoints: bool = False,
     game: Game = Depends(GameContext.require),
 ) -> FlightJs:
-    flight = game.db.flights.get(flight_id)
+    flight = require_flight(game, flight_id)
     return FlightJs.for_flight(flight, with_waypoints)
 
 
@@ -37,7 +38,7 @@ def get_flight(
 def commit_boundary(
     flight_id: UUID, game: Game = Depends(GameContext.require)
 ) -> LeafletPoly:
-    flight = game.db.flights.get(flight_id)
+    flight = require_flight(game, flight_id)
     if not isinstance(flight.flight_plan, UiZoneDisplay):
         return []
     zone = flight.flight_plan.ui_zone()
