@@ -128,6 +128,7 @@ def test_recon_is_opt_in_and_displays_the_cloud_limit(
     qt_app: Any, monkeypatch: Any
 ) -> None:
     from game.ato import FlightType
+    from game.ato.reconloadout import equipment
 
     def enable(game: Any, squadron: Any) -> None:
         game.settings.espionage_enabled = True
@@ -143,7 +144,8 @@ def test_recon_is_opt_in_and_displays_the_cloud_limit(
     assert index >= 0
     dialog.task_selector.setCurrentIndex(index)
     assert "10,000 ft MSL" in dialog.selection_summary.text()
-    assert dialog.current_loadout().name == "Empty"
+    recon = dialog.current_loadout()
+    assert equipment(w for w in recon.pylons.values() if w) == (2, True, False)
     dialog.reject()
 
 

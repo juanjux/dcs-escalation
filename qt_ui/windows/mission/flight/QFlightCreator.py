@@ -514,16 +514,17 @@ class QFlightCreator(QDialog):
     def _init_loadout_selector(self):
         self.loadout_selector.clear()
         ac_type = self.aircraft_selector.currentData()
-        if ac_type is None or not any(list(Loadout.iter_for_aircraft(ac_type))):
+        task = self.task_selector.currentData()
+        loadouts = list(Loadout.iter_for_task(ac_type, task)) if ac_type else []
+        if not loadouts:
             self.loadout_selector.addItem("No loadouts available", None)
             self.loadout_selector.setDisabled(True)
             self.update_selection_summary()
             return
         else:
             self.loadout_selector.setDisabled(False)
-        for loadout in Loadout.iter_for_aircraft(ac_type):
+        for loadout in loadouts:
             self.loadout_selector.addItem(loadout.name, loadout)
-        task = self.task_selector.currentData()
         # A user-set default (per aircraft + task, set with the payload editor's
         # "Set as default" button) wins over the "Escalation <task>" name
         # conventions, mirroring Loadout.default_for_task_and_aircraft.
@@ -532,20 +533,16 @@ class QFlightCreator(QDialog):
             if self.is_ownfor
             else None
         )
-        candidates = ([override] if override else []) + list(
-            Loadout.default_loadout_names_for(task)
-        )
+        candidates = [override] if override else []
+        if task is FlightType.RECON:
+            candidates.append(loadouts[0].name)
+        else:
+            candidates.extend(Loadout.default_loadout_names_for(task))
         for name in candidates:
             index = self.loadout_selector.findText(name)
             if index != -1:
                 self.loadout_selector.setCurrentIndex(index)
                 break
-        else:
-            if task is FlightType.RECON:
-                # Without a recon or ferry preset the first store in the
-                # aircraft's catalogue can be an unrelated combat loadout.
-                self.loadout_selector.addItem("Empty", Loadout.empty_loadout())
-                self.loadout_selector.setCurrentIndex(self.loadout_selector.count() - 1)
         self.update_selection_summary()
 
     def update_selection_summary(self) -> None:
