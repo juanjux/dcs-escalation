@@ -101,6 +101,10 @@ def test_recon_confirmation_is_private_for_players_and_logged_for_ai(
     if player:
         vm.globals().plane.player = "Observer"
     if logging:
+        # Keep the observer callbacks in this fixture's single handler/timer slots.
+        vm.execute(
+            "world.addEventHandler=function() end; timer.scheduleFunction=function() end"
+        )
         vm.execute(
             Path("resources/plugins/missionlog/missionlog.lua").read_text("utf8")
         )
@@ -122,6 +126,40 @@ def test_recon_confirmation_is_private_for_players_and_logged_for_ai(
         message = vm.globals().allied[1]
         assert message[1] == 2 and "RECON RECORDED: Harbour" in message[2]
         assert vm.globals().mission_log_events[1].kind == "recon"
+
+    vm.execute(
+        "plane.airborne=false; plane.velocity=0; step(10); emit('LAND'); step(39)"
+    )
+    assert len(vm.globals().private) == int(player)
+    vm.execute("step(40); step(41); step(60)")
+    assert state(vm)["recovered"]
+    assert len(vm.globals().private) == 2 * int(player)
+    if player:
+        message = vm.globals().private[2]
+        assert message[1] == 7 and "RECON DATA DOWNLOADED: Harbour" in message[2]
+
+
+@pytest.mark.parametrize("reason", ["no_pass", "hostile", "crash", "no_landing"])
+def test_no_download_confirmation_without_a_valid_return(vm: Any, reason: str) -> None:
+    vm.execute("""
+        private = {}
+        trigger = {action={outTextForUnit=function(id, text) private[#private+1]=text end}}
+        function plane:getID() return 7 end
+        function plane:getPlayerName() return "Pilot" end
+        area={x=30,z=40,radius=50,token="pass",base="Harbour"}
+        ESCALATION_AIRCRAFT_MAINTENANCE.recon={tracked=area}
+    """)
+    if reason == "no_pass":
+        vm.execute("area.x=500")
+    vm.execute("step(1); private={}; plane.airborne=false; plane.velocity=0; step(2)")
+    if reason != "no_landing":
+        vm.execute("emit('LAND')")
+    if reason == "hostile":
+        state(vm)["landing_coalition"] = 1
+    if reason == "crash":
+        vm.execute("emit('CRASH')")
+    vm.execute("step(35)")
+    assert not len(vm.globals().private)
 
 
 def test_recon_survives_departing_the_area_but_not_a_crash(vm: Any) -> None:

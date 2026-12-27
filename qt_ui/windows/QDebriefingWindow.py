@@ -1100,6 +1100,7 @@ class QDebriefingWindow(QDialog):
 
         for section in (
             self._pilots_section(debriefing),
+            self._recon_section(debriefing),
             self._high_command_section(debriefing),
             self._losses_section(debriefing),
             self._damage_section(debriefing),
@@ -1204,6 +1205,25 @@ class QDebriefingWindow(QDialog):
             # does not report their aircrew.
             return None
         return self._section("Pilots", "only groups with entries are drawn", card)
+
+    def _recon_section(self, debriefing: DebriefingReport) -> Optional[QVBoxLayout]:
+        if not debriefing.recon_reports:
+            return None
+        card = QWidget()
+        card.setStyleSheet(
+            f"background: {CARD}; border: 1px solid {LINE}; border-radius: 3px;"
+        )
+        body = QVBoxLayout(card)
+        body.setContentsMargins(0, 6, 0, 6)
+        body.setSpacing(0)
+        for base, aircraft, ground in debriefing.recon_reports:
+            counts = f"{aircraft} aircraft · {ground} ground units"
+            body.addWidget(FactionLosses._row(base, "Delivered", ACCENT, counts))
+        return self._section(
+            "Reconnaissance",
+            "Reports delivered this mission · see Intelligence for details",
+            card,
+        )
 
     def _high_command_section(
         self, debriefing: DebriefingReport

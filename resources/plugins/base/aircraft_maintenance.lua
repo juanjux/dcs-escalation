@@ -32,6 +32,15 @@ local function confirmRecon(object, area)
     end
 end
 
+local function confirmDownload(object, area)
+    local player = read(object, "getPlayerName")
+    if type(player) == "string" and player ~= "" then
+        local text = "RECON DATA DOWNLOADED: " .. area.base
+            .. "\nTransfer complete. You can leave the aircraft."
+        trigger.action.outTextForUnit(object:getID(), text, 20, false)
+    end
+end
+
 function M.sample(name, object)
     local state = M.states[name]
     object = object or Unit.getByName(name)
@@ -114,6 +123,11 @@ function M.sample(name, object)
             and finite(life) and life > 0 and not state.crash_time
             and not state.ejected and not state.killed then
         state.recovered = true
+        if not oldRecovered and area and state.recon_pass == area.token
+                and state.landing_coalition ~= 1 then
+            local ok, err = pcall(confirmDownload, object, area)
+            if not ok and env then env.warning("Recon download: " .. tostring(err)) end
+        end
     end
     if oldHealth ~= state.health or oldAir ~= state.in_air or oldRecovered ~= state.recovered
             or oldCoalition ~= state.landing_coalition then

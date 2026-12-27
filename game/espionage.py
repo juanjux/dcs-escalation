@@ -163,6 +163,7 @@ def commit_recon(game: Game, debriefing: Debriefing) -> None:
         outcomes[cp] = ""
 
     delivery = game.turn + 1
+    debriefing.recon_reports = []
     for base, reason in outcomes.items():
         if not reason:
             previous = report_for(game, base)
@@ -171,6 +172,9 @@ def commit_recon(game: Game, debriefing: Debriefing) -> None:
                 # Keep two observations. Never compare a report with live inventory.
                 report = replace(report, previous=replace(previous, previous=None))
             game.base_reports[base.id] = report
+            debriefing.recon_reports.append(
+                (base.name, report.squadrons.total, report.ground.total)
+            )
         post(
             game,
             CampaignNotice(
