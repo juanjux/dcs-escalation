@@ -153,6 +153,17 @@ class QIntelInfo(QWidget):
             assert game is not None
             report = report_for(game, self.cp)
             if report is not None:
+                if report.airfield is not None:
+                    cards.append(
+                        _group(
+                            "Airfield",
+                            f"Turn {report.squadrons.turn}",
+                            [
+                                QLabel(report.airfield.runway),
+                                QLabel(report.airfield.parking),
+                            ],
+                        )
+                    )
                 cards.extend(
                     [
                         _observations(
@@ -169,6 +180,19 @@ class QIntelInfo(QWidget):
                         ),
                     ]
                 )
+                if report.transfers is not None:
+                    entries = []
+                    for order in report.transfers:
+                        label = QLabel(f"{order.title}\n{order.description}")
+                        label.setWordWrap(True)
+                        entries.append(label)
+                    cards.append(
+                        _group(
+                            "Transfers",
+                            f"Turn {report.ground.turn}",
+                            entries or [QLabel("No transfers observed.")],
+                        )
+                    )
             else:
                 message = QLabel(
                     "Espionage is enabled. No information yet. Plan a Reconnaissance flight "

@@ -18,10 +18,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from game.espionage import planning_fog
+from game.espionage import planning_fog, report_for
 from game.game import Game
 from game.theater import Player
 from qt_ui.widgets.cards import CARD_BG, card
+from .model import enemy_bases
 from qt_ui.widgets.controls import (
     BORDER,
     CONTROL_HEIGHT,
@@ -61,6 +62,19 @@ def history(
     game: Game, player: Player, metric: str
 ) -> list[tuple[int, Optional[float]]]:
     """Missing fields in old saves remain gaps, never invented zeroes."""
+    if player.is_red and planning_fog(game):
+        if metric not in ("aircraft_count", "vehicles_count"):
+            return []
+        totals: dict[int, float] = {}
+        for cp in enemy_bases(game):
+            report = report_for(game, cp)
+            while report is not None:
+                counts = (
+                    report.squadrons if metric == "aircraft_count" else report.ground
+                )
+                totals[counts.turn] = totals.get(counts.turn, 0) + counts.total
+                report = report.previous
+        return [(turn, totals.get(turn)) for turn in range(game.turn + 1)]
     return [
         (
             turn,
@@ -129,12 +143,10 @@ class StatisticsPane(QWidget):
         self.charts = QVBoxLayout(content)
         scroll.setWidget(content)
         layout.addWidget(scroll, 1)
-        note = QLabel(
-            "Money, income, pilots and bases are recorded from the next turn update. Older saves may have gaps."
-        )
-        note.setWordWrap(True)
-        note.setStyleSheet("color: #B7C6D2; font-size: 11px;")
-        layout.addWidget(note)
+        self.note = QLabel()
+        self.note.setWordWrap(True)
+        self.note.setStyleSheet("color: #B7C6D2; font-size: 11px;")
+        layout.addWidget(self.note)
         self.redraw()
 
     def _selection_changed(self) -> None:
@@ -144,10 +156,28 @@ class StatisticsPane(QWidget):
         self.redraw()
 
     def show_side(self, player: Player) -> None:
-        # Comparison controls are independent of the other Intel tabs' selected side.
+        if self.player == player:
+            return
         self.player = player
+        if planning_fog(self.game):
+            for side, button in self.sides.items():
+                button.blockSignals(True)
+                button.setEnabled(side == player)
+                button.setChecked(side == player)
+                button.setToolTip(
+                    "Only reported OPFOR figures are available." if side.is_red else ""
+                )
+                button.blockSignals(False)
+            self.redraw()
 
     def redraw(self) -> None:
+        limited = self.player.is_red and planning_fog(self.game)
+        self.note.setText(
+            "Each point counts only bases surveyed that turn. Gaps mean no report. "
+            "Income requires a spy in a command center."
+            if limited
+            else "Money, income, pilots and bases are recorded from the next turn update. Older saves may have gaps."
+        )
         while self.charts.count():
             item = self.charts.takeAt(0)
             if item is not None and (widget := item.widget()) is not None:
@@ -164,7 +194,7 @@ class StatisticsPane(QWidget):
         elif not sides:
             self.charts.addWidget(
                 QLabel(
-                    "Select BLUFOR above to show its history."
+                    "Select the active faction above to show its history."
                     if planning_fog(self.game)
                     else "Select BLUFOR or OPFOR above to show its history."
                 )
@@ -201,7 +231,13 @@ class StatisticsPane(QWidget):
                     series.append(turn, value)
                     values.append(value)
             if not values:
-                chart.setTitle(f"{title} · no recorded data yet")
+                chart.setTitle(
+                    f"{title} · No info"
+                    if limited
+                    else f"{title} · no recorded data yet"
+                )
+            elif limited:
+                chart.setTitle(f"{title} · surveyed bases only")
             x = QValueAxis()
             x.setTitleText("Turn")
             x.setLabelFormat("%.0f")
@@ -212,12 +248,19 @@ class StatisticsPane(QWidget):
             y = QValueAxis()
             y.setTitleText(units)
             low, high = min([0.0] + values), max([1.0] + values)
-            y.setRange(low * 1.1, high * 1.1)
+            if limited:
+                # Integer counts must not produce repeated fractional tick labels.
+                interval = max(1, math.ceil(high / 4))
+                y.setRange(0, interval * 4)
+            else:
+                y.setRange(low * 1.1, high * 1.1)
             y.setLabelFormat("%.0f")
             for axis, alignment in (
                 (x, Qt.AlignmentFlag.AlignBottom),
                 (y, Qt.AlignmentFlag.AlignLeft),
             ):
+                if limited and not values:
+                    axis.setVisible(False)
                 axis.setLabelsColor(QColor("#B7C6D2"))
                 axis.setTitleBrush(QColor("#B7C6D2"))
                 axis.setGridLineColor(QColor("#33414F"))

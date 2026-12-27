@@ -20,16 +20,6 @@ from game.game import Game
 from game.theater import ControlPoint
 from qt_ui.windows.basemenu.header import PENDING
 
-NO_INFO = "No info"
-COLUMNS = {
-    "Economy": ["Income", "Buildings", "Balance"],
-    "Air forces": ["Report", "Squadrons", "Aircraft"],
-    "Ground forces": ["Report", "Ground units"],
-    "Statistics": ["Aircraft losses", "Ground losses"],
-    "Transfers": ["Origin", "Destination", "Units"],
-    "Recon": ["Received", "Status", "Squadrons", "Aircraft", "Ground units"],
-}
-
 
 class ReconReports(QWidget):
     """Only public base names and dated observations may enter this view."""
@@ -38,15 +28,15 @@ class ReconReports(QWidget):
         self,
         game: Game,
         open_base: Callable[[ControlPoint, str], None],
-        section: str = "Recon",
     ) -> None:
         super().__init__()
-        self.section = section
         self.game = game
         self.open_base = open_base
         self.rows = QTreeWidget()
         self.rows.setRootIsDecorated(False)
-        self.rows.setHeaderLabels(["Base", *COLUMNS[section]])
+        self.rows.setHeaderLabels(
+            ["Base", "Received", "Status", "Squadrons", "Aircraft", "Ground units"]
+        )
         self.rows.header().setStretchLastSection(False)
         self.rows.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.rows.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -60,51 +50,34 @@ class ReconReports(QWidget):
         layout.addWidget(self.hint)
         layout.addWidget(self.rows)
 
-    def _columns(self, report: BaseReport | None) -> list[str]:
-        if report is not None:
-            air, ground = report.squadrons, report.ground
-            if self.section == "Air forces":
-                return [air.status(self.game.turn), str(len(air.rows)), str(air.total)]
-            if self.section == "Ground forces":
-                return [ground.status(self.game.turn), str(ground.total)]
-            if self.section == "Recon":
-                return [
-                    f"Turn {air.turn}",
-                    air.status(self.game.turn),
-                    str(len(air.rows)),
-                    str(air.total),
-                    str(ground.total),
-                ]
-        return [NO_INFO] * len(COLUMNS[self.section])
-
     def refresh(self, text: str) -> None:
         self.rows.clear()
         needle = text.casefold().strip()
-        log = self.section == "Recon"
-        entries: list[tuple[ControlPoint, BaseReport | None]] = []
+        entries: list[tuple[ControlPoint, BaseReport]] = []
         for cp in self.game.theater.controlpoints:
-            if (
-                not cp.captured.is_red
-                or (not log and cp.is_fleet)
-                or needle not in cp.name.casefold()
-            ):
+            if needle not in cp.name.casefold():
                 continue
             report = report_for(self.game, cp)
-            if not log or report is not None:
+            if report is not None:
                 entries.append((cp, report))
-            if log and report is not None and report.previous:
-                entries.append((cp, report.previous))
-        entries.sort(key=lambda pair: pair[0].name.casefold())
-        if log:
-            entries.sort(key=lambda pair: -pair[1].squadrons.turn if pair[1] else 0)
+                if report.previous is not None:
+                    entries.append((cp, report.previous))
+        entries.sort(
+            key=lambda pair: (-pair[1].squadrons.turn, pair[0].name.casefold())
+        )
         for cp, report in entries:
-            values = self._columns(report)
+            air = report.squadrons
+            values = [
+                f"Turn {air.turn}",
+                air.status(self.game.turn),
+                str(len(air.rows)),
+                str(air.total),
+                str(report.ground.total),
+            ]
             row = QTreeWidgetItem([cp.name, *values])
             row.setData(0, Qt.ItemDataRole.UserRole, cp.id)
             for column, value in enumerate(values, 1):
-                if value == NO_INFO:
-                    row.setForeground(column, QColor("#A6B8C6"))
-                elif value == "Current" or value.startswith("Stale"):
+                if value == "Current" or value.startswith("Stale"):
                     row.setForeground(
                         column, QColor(PENDING if value != "Current" else "#80E1BD")
                     )
@@ -113,18 +86,7 @@ class ReconReports(QWidget):
             self.rows.addTopLevelItem(row)
 
         if not entries and needle:
-            hint = (
-                "No reports match this filter."
-                if log
-                else "No bases match this filter."
-            )
-        elif not log:
-            hint = (
-                "Espionage is enabled. Send a reconnaissance flight to identify "
-                "squadrons and ground units. Double-click a base for details."
-            )
-            if self.section not in ("Air forces", "Ground forces"):
-                hint += " These figures require other sources. Spy deployment is not available yet."
+            hint = "No reports match this filter."
         elif entries:
             hint = "The two most recent reports per base. Double-click to review changes in the latest report."
         else:

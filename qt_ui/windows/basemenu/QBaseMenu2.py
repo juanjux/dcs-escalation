@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from game.ato.flighttype import FlightType
 from game.config import RUNWAY_REPAIR_COST
+from game.espionage import planning_fog
 from game.radio.ICLSContainer import ICLSContainer
 from game.radio.RadioFrequencyContainer import RadioFrequencyContainer
 from game.radio.TacanContainer import TacanContainer
@@ -177,7 +178,11 @@ class QBaseMenu2(QDialog):
             row.addWidget(cheats)
         row.addStretch()
 
-        if self.cp.runway_is_destroyable and self.cp.runway_status is not None:
+        if (
+            not self._hide_runway
+            and self.cp.runway_is_destroyable
+            and self.cp.runway_status is not None
+        ):
             if self.cp.runway_status.damaged:
                 self.repair_button = button("", "normal", self.begin_runway_repair)
                 self.update_repair_button()
@@ -194,10 +199,15 @@ class QBaseMenu2(QDialog):
         row.addWidget(button("Close", "primary", self.close))
         return row
 
+    @property
+    def _hide_runway(self) -> bool:
+        return self.cp.captured.is_red and planning_fog(self.game_model.game)
+
     def _cheat_block(self) -> Optional[QWidget]:
         buttons = []
         if (
-            self.cp.runway_is_destroyable
+            not self._hide_runway
+            and self.cp.runway_is_destroyable
             and self.game_model.game.settings.enable_runway_state_cheat
         ):
             self.cheat_runway_state = button("", "normal", self.on_cheat_runway_state)

@@ -401,9 +401,18 @@ class BaseHeader(QWidget):
 
     def status_pills(self) -> list[QLabel]:
         """Show the runway and, when known, the depot and factory status."""
-        pills = [self._surface_pill()]
-        if not (self.cp.captured.is_red and planning_fog(self.game_model.game)):
-            pills.extend([self._depots_pill(), self._factory_pill()])
+        game = self.game_model.game
+        if self.cp.captured.is_red and planning_fog(game):
+            report = report_for(game, self.cp)
+            if report is None or report.airfield is None:
+                return [chip("Runway and parking unknown", QUIET)]
+            field = report.airfield
+            return [
+                chip(field.runway, PENDING if field.damaged else GOOD),
+                chip(field.parking, QUIET),
+                chip(f"Reported turn {report.squadrons.turn}", QUIET),
+            ]
+        pills = [self._surface_pill(), self._depots_pill(), self._factory_pill()]
         return [pill for pill in pills if pill is not None]
 
     def _surface_pill(self) -> Optional[QLabel]:

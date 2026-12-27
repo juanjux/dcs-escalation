@@ -9,7 +9,7 @@ from dcs import Point
 
 from game.coordinates import format_dd
 from game.dcs.groundunittype import GroundUnitType
-from game.espionage import hidden_inventory
+from game.espionage import hidden_inventory, reported_base_name
 from game.health import HealthStatus
 from game.persistentdamage import report_for_tgo
 from game.ground_forces.ai_ground_planner import reserve_armor_for
@@ -283,7 +283,7 @@ class TgoJs(BaseModel):
             health=None if hidden else HealthStatus(**report_for_tgo(tgo)),
             id=tgo.id,
             name=tgo.name,
-            control_point_name=tgo.control_point.name,
+            control_point_name=reported_base_name(game, tgo),
             category=category,
             blue=blue,
             position=tgo.position.latlng(),

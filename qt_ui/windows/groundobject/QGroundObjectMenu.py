@@ -47,7 +47,7 @@ from game.buildingrepair import (
 )
 from game.cruise_raids import tgo_magazines
 from game.data.building_data import FORTIFICATION_BUILDINGS
-from game.espionage import hidden_inventory, planning_fog
+from game.espionage import hidden_inventory, planning_fog, reported_base_name
 from game.groundmovement.planning import armor_movement_options
 from game.groundmovement.dispatch import active_transit
 from game.groundmovement.presentation import departed_detachments
@@ -197,9 +197,8 @@ class QGroundObjectMenu(QDialog):
         if len(detachments) == 1:
             self.ground_object = detachments[0]
             self.cp = self.ground_object.control_point
-        self.setWindowTitle(
-            f"Location — {self.ground_object.obj_name} ({self.cp.name})"
-        )
+        base_name = reported_base_name(self.game, self.ground_object)
+        self.setWindowTitle(f"Location — {self.ground_object.obj_name} ({base_name})")
 
     def _build(self) -> None:
         if hidden_inventory(self.game, self.ground_object):
@@ -210,7 +209,11 @@ class QGroundObjectMenu(QDialog):
                 label(self.ground_object.obj_name, 24, TEXT_BASE, bold=True)
             )
             header.addWidget(
-                label(f"{self.cp.name}  ·  Inventory unknown", 13, TEXT_BASE)
+                label(
+                    f"{reported_base_name(self.game, self.ground_object)}  ·  Inventory unknown",
+                    13,
+                    TEXT_BASE,
+                )
             )
             holder = QWidget()
             make_transparent(holder)

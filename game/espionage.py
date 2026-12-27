@@ -37,6 +37,17 @@ def hidden_inventory(game: Game | None, tgo: TheaterGroundObject) -> bool:
     )
 
 
+def reported_base_name(game: Game | None, tgo: TheaterGroundObject) -> str:
+    """Reconnaissance does not establish which base a facility supports."""
+    if (
+        planning_fog(game)
+        and tgo.category in ("factory", "ammo", "motorpool", "ware")
+        and tgo.control_point.captured.is_red
+    ):
+        return "Base unknown"
+    return tgo.control_point.name
+
+
 def flight_visible(game: Game | None, flight: Flight) -> bool:
     return not planning_fog(game) or flight.blue.is_blue
 
@@ -81,13 +92,93 @@ class InventoryReport:
 
 
 @dataclass(frozen=True)
+class AirfieldReport:
+    damaged: bool | None
+    repair_turns: int | None
+    occupied: int
+    free: int
+
+    @property
+    def runway(self) -> str:
+        if self.damaged is None:
+            return "No runway"
+        if not self.damaged:
+            return "Runway operational"
+        if self.repair_turns is None:
+            return "Runway damaged · repairs not started"
+        unit = "turn" if self.repair_turns == 1 else "turns"
+        return f"Runway damaged · {self.repair_turns} {unit} to repair"
+
+    @property
+    def parking(self) -> str:
+        return f"Parking {self.occupied} occupied · {self.free} free"
+
+
+@dataclass(frozen=True)
+class TransferObservation:
+    title: str
+    description: str
+
+
+def _transfers(game: Game, cp: ControlPoint) -> Iterator[TransferObservation]:
+    """Keep only the orders touching this base. Never retain a live order."""
+    from game.groundmovement.report import destination_label, movement_reports
+    from game.theater import Player
+
+    for order in game.red.transfers:
+        if order.completed or not order.player.is_red:
+            continue
+        if cp not in (order.origin, order.destination, order.position) and (
+            order.transport is None or order.next_stop != cp
+        ):
+            continue
+        units = ", ".join(
+            f"{count} × {unit.display_name}"
+            for unit, count in order.units.items()
+            if count
+        )
+        yield TransferObservation(str(order), f"{units} · {order.description}")
+    for squadron in game.red.air_wing.iter_squadrons():
+        if squadron.destination is not None and cp in (
+            squadron.location,
+            squadron.destination,
+        ):
+            yield TransferObservation(
+                f"{squadron.name} · {squadron.owned_aircraft} × {squadron.aircraft.display_name}",
+                f"{squadron.location.name} → {squadron.destination.name}",
+            )
+    sources = {obj.id: obj.name for obj in cp.ground_objects}
+    sources[cp.id] = cp.name
+    for movement in movement_reports(game, None, Player.RED, active_only=True):
+        if (
+            movement.source_id not in sources
+            and movement.destination.target_id != cp.id
+        ):
+            continue
+        detachment = game.db.tgos.get(movement.detachment_id)
+        remaining = movement.surviving_units
+        count = movement.original_units if remaining is None else remaining
+        yield TransferObservation(
+            f"{count} units · {detachment.name}",
+            f"{sources.get(movement.source_id, 'Inbound')} → "
+            f"{destination_label(game, movement.destination)} · {movement.status}",
+        )
+
+
+@dataclass(frozen=True)
 class BaseReport:
     squadrons: InventoryReport
     ground: InventoryReport
     previous: BaseReport | None = None
+    # Older reports did not record these fields. An empty tuple means a
+    # confirmed absence of transfers, whereas None means no observation.
+    airfield: AirfieldReport | None = None
+    transfers: tuple[TransferObservation, ...] | None = None
 
     @classmethod
-    def observe(cls, cp: ControlPoint, turn: int) -> BaseReport:
+    def observe(cls, game: Game, cp: ControlPoint, turn: int) -> BaseReport:
+        from game.theater import ParkingType
+
         aircraft: Counter[str] = Counter()
         ground: Counter[str] = Counter()
         for squadron in cp.squadrons:
@@ -97,9 +188,21 @@ class BaseReport:
         for unit, count in cp.base.armor.items():
             if count > 0:
                 ground[unit.display_name] += count
+        status = cp.runway_status if cp.runway_is_destroyable else None
+        capacity = cp.total_aircraft_parking(
+            ParkingType(fixed_wing=True, fixed_wing_stol=True, rotary_wing=True)
+        )
+        occupied = min(capacity, sum(aircraft.values()))
         return cls(
             InventoryReport(turn, "Reconnaissance", tuple(sorted(aircraft.items()))),
             InventoryReport(turn, "Reconnaissance", tuple(sorted(ground.items()))),
+            airfield=AirfieldReport(
+                status.damaged if status else None,
+                status.repair_turns_remaining if status else None,
+                occupied,
+                capacity - occupied,
+            ),
+            transfers=tuple(_transfers(game, cp)),
         )
 
 
@@ -166,7 +269,7 @@ def commit_recon(game: Game, debriefing: Debriefing) -> None:
     for base, reason in outcomes.items():
         if not reason:
             previous = report_for(game, base)
-            report = BaseReport.observe(base, delivery)
+            report = BaseReport.observe(game, base, delivery)
             if previous is not None:
                 # Keep two observations. Never compare a report with live inventory.
                 report = replace(report, previous=replace(previous, previous=None))

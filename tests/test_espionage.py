@@ -163,3 +163,18 @@ def test_supply_routes_keep_friendly_transfers() -> None:
     assert len(finder.find_transports(False)) == 2
     game.settings.espionage_enabled = True
     assert finder.find_transports(False) == game.blue.transfers.convoys
+
+
+@pytest.mark.parametrize("category", ["factory", "ammo", "ware", "motorpool"])
+def test_facility_links_require_more_than_recon(category: str) -> None:
+    from game.espionage import reported_base_name
+
+    cp = NS(name="Harbour", captured=Player.RED, id=uuid4())
+    game: Any = _Game()
+    tgo: Any = NS(category=category, control_point=cp)
+    assert reported_base_name(game, tgo) == "Harbour"
+    game.settings.espionage_enabled = True
+    game.base_reports = {cp.id: object()}
+    assert reported_base_name(game, tgo) == "Base unknown"
+    cp.captured = Player.BLUE
+    assert reported_base_name(game, tgo) == "Harbour"

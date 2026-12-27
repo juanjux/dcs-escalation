@@ -100,23 +100,56 @@ def test_espionage_lists_enemy_bases_without_querying_hidden_data(
             window.side_switch.buttons[Player.RED].click()
             assert window.player is Player.RED
             assert window.side_note.text() == f"Current turn {intel.game.turn}"
-            assert len(window.enemy_views) == 5
-            for index, pane in window.enemy_views.items():
-                window.tabs.setCurrentIndex(index)
-                assert pane.rows.topLevelItemCount() == 1
-                row = pane.rows.topLevelItem(0)
-                assert row is not None
-                assert row.data(0, Qt.ItemDataRole.UserRole) == intel.red.id
-                assert row.text(1) == "No info"
+            from game.espionage import AirfieldReport, TransferObservation
+            from qt_ui.windows.intel.statistics import history
 
+            assert window.tabs.widget(AIR) is window.air
+            assert window.tabs.widget(GROUND) is window.ground
+            assert window.tabs.widget(0) is window.economy
+            assert window.tabs.widget(3) is window.statistics
+            assert window.tabs.widget(4) is window.transfers
+            assert window.transfers is not None
+            assert window.transfers.cancel.isHidden()
+            for pane in (window.air, window.ground):
+                line = pane.lines.line(pane.lines.index(0))
+                assert isinstance(line, HeaderLine)
+                assert line.group.control_point is intel.red
+                assert line.group.unknown and "No info" in line.group.intelligence
+                assert pane.total_value.text() == "No info"
+            assert window.economy.figures.values[0].text() == "No info"
+            assert history(intel.game, Player.RED, "money") == []
+            order = TransferObservation("2 trucks", "Harbour to Port")
             intel.game.base_reports[intel.red.id] = BaseReport(
-                InventoryReport(11, "Reconnaissance", (("Seven · F-5", 3),)),
+                InventoryReport(
+                    11, "Reconnaissance", (("Seven · F-5", 3), ("Eight · F-4", 0))
+                ),
                 InventoryReport(11, "Reconnaissance", ()),
+                airfield=AirfieldReport(True, 2, 3, 5),
+                transfers=(order,),
             )
-            for index, expected in ((AIR, "3"), (GROUND, "0"), (0, "No info")):
-                window.tabs.setCurrentIndex(index)
-                row = window.enemy_views[index].rows.topLevelItem(0)
-                assert row is not None and row.text(row.columnCount() - 1) == expected
+            window.tabs.setCurrentIndex(AIR)
+            group = window._forces(AIR).groups[0]
+            assert [r.name for r in group.rows] == ["F-5", "F-4"]
+            assert "3 turns old" in group.intelligence
+            assert "2 turns to repair" in group.intelligence
+            assert "3 occupied" in group.intelligence and "5 free" in group.intelligence
+            assert window.air.total_value.text() == "3"
+            assert window.ground.total_value.text() == "0"
+            assert history(intel.game, Player.RED, "aircraft_count")[11:13] == [
+                (11, 3),
+                (12, None),
+            ]
+            assert window.transfers.proxy.index(0, 0).data() == "2 trucks"
+            from PySide6.QtWidgets import QLineEdit
+
+            assert isinstance(window.filter, QLineEdit)
+            window.filter.setText("Seven")
+            assert len(window._forces(AIR).groups[0].rows) == 1
+            window.filter.clear()
+            window.toggle_all(AIR)
+            assert window.air.lines.rowCount() == 1
+            window.toggle_all(AIR)
+            assert window.air.lines.rowCount() == 3
         window.show_side(Player.BLUE)
         assert window.side_switch.buttons[Player.BLUE].isChecked()
         assert not window.statistics.sides[Player.RED].isEnabled()
