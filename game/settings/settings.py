@@ -90,7 +90,6 @@ REPAIR_TIMES_BOX = "Destroyed units, buildings and runways"
 DEFAULT_RUNWAY_REPAIR_TURNS = 4
 DEFAULT_PERSISTENT_DAMAGE_REPAIR_PERCENT = 34
 OPFOR_AI_SECTION = "OPFOR AI commander"
-ESPIONAGE_SECTION = "Espionage"
 HIGH_COMMAND_SECTION = "High Command"
 FLIGHT_PLANNER_AUTOMATION = "Flight Planner Automation"
 GROUND_OBJECT_REPAIR_TUNING_SECTION = "Ground Object Repairs"
@@ -109,6 +108,9 @@ MFD_INTEL_CHOICES = {
     "Shown where it is now": MfdIntel.CURRENT,
     "Shown where it was last turn": MfdIntel.LAST_TURN,
 }
+
+ESPIONAGE_PAGE = "Espionage"
+ESPIONAGE_SECTION = "Intelligence gathering"
 
 LIVE_PILOTS_PAGE = "Live Pilots"
 LIVE_PILOTS_RANKS_SECTION = "Ranks"
@@ -447,14 +449,14 @@ class Settings:
     )
     espionage_enabled: bool = boolean_option(
         "Enable espionage",
-        page=CAMPAIGN_MANAGEMENT_PAGE,
+        page=ESPIONAGE_PAGE,
         section=ESPIONAGE_SECTION,
         default=False,
         causes_expensive_game_update=True,
         detail=(
-            "Hide the enemy ATO, routes, Air Wing, base inventories and intelligence "
-            "reports during campaign planning. Map objectives and visibility in DCS "
-            "missions are unchanged."
+            "Hide enemy flight plans and inventories during planning. Send a "
+            "reconnaissance flight to learn which aircraft and ground units are "
+            "stationed at an enemy base. Visibility in DCS is unchanged."
         ),
     )
     high_command_enabled: bool = boolean_option(
@@ -3618,6 +3620,11 @@ class Settings:
         section=GAMEPLAY_SECTION,
         default=False,
         tooltip="Show in-mission commentary and record events for the campaign debrief.",
+        detail=(
+            "Show updates in DCS about flights, combat and base captures. "
+            "Choose which events to display below. The campaign debrief also "
+            "includes the mission log."
+        ),
         subsection="Mission Log",
     )
 

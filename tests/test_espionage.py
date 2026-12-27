@@ -20,13 +20,14 @@ from game.server.leaflet import LeafletPoint
 from game.server.supplyroutes.models import TransportFinder
 from game.server.waypoints.routes import all_waypoints_for_flight, set_position
 from game.settings import Settings
-from game.settings.settings import CAMPAIGN_MANAGEMENT_PAGE, ESPIONAGE_SECTION
+from game.settings.settings import ESPIONAGE_PAGE, ESPIONAGE_SECTION
 from game.sim import GameUpdateEvents
 from game.theater import Player
 
 
 def test_espionage_is_opt_in_for_new_and_existing_games() -> None:
-    assert ESPIONAGE_SECTION in Settings.sections(CAMPAIGN_MANAGEMENT_PAGE)
+    assert ESPIONAGE_PAGE in Settings.pages()
+    assert ESPIONAGE_SECTION in Settings.sections(ESPIONAGE_PAGE)
     settings = Settings()
     assert not settings.espionage_enabled
     del settings.__dict__["espionage_enabled"]
