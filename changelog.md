@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Map]** Show forward speed vectors for aircraft and munitions and squares for ground units.
 * **[Map]** Track missiles, bombs and other in-flight munitions on the live map.
 * **[Map]** Select individual ground units and SAM components on the live map.
 * **[Map]** Show a selected aircraft's route, wingmen and package on the live map.
