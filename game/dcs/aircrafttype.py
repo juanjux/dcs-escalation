@@ -495,9 +495,25 @@ class AircraftType(UnitType[Type[FlyingType]]):
         return prop_id not in self.laser_code_prop_ids
 
     def capable_of(self, task: FlightType) -> bool:
+        # A visual pass is a manual campaign assignment. It needs no new
+        # payload or automatic mission assignment in the aircraft catalogue.
+        if task is FlightType.RECON:
+            return any(
+                role in self.task_priorities
+                for role in (
+                    FlightType.RECON,
+                    FlightType.AFAC_AREA,
+                    FlightType.ARMED_RECON,
+                    FlightType.STRIKE,
+                    FlightType.TARCAP,
+                    FlightType.BARCAP,
+                )
+            )
         return task in self.task_priorities
 
     def task_priority(self, task: FlightType) -> int:
+        if task is FlightType.RECON:
+            return self.task_priorities.get(task, 10)
         return self.task_priorities[task]
 
     @staticmethod

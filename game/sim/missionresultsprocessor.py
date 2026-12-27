@@ -469,6 +469,9 @@ class MissionResultsProcessor:
                 self.commit_air_assault_remain(debriefing)
             with logged_duration("commit_aircraft_damage"):
                 self.commit_aircraft_damage(debriefing)
+            from game.espionage import commit_recon
+
+            commit_recon(self.game, debriefing)
             with logged_duration("record_carcasses"):
                 self.record_carcasses(debriefing)
             self.game.record_debrief(debriefing)

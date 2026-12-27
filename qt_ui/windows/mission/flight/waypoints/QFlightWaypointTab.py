@@ -176,6 +176,8 @@ class QFlightWaypointTab(QFrame):
         self.recreate_buttons.clear()
         self.recreate_selector = QComboBox()
         for task in self.package.target.mission_types(for_player=Player.BLUE):
+            if task is FlightType.RECON and not self.game.settings.espionage_enabled:
+                continue
             if task.is_afac:
                 from game.ato.afac import enabled
 

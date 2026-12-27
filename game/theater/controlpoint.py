@@ -1540,6 +1540,8 @@ class Airfield(ControlPoint, CTLD, TacanContainer):
                 FlightType.OCA_RUNWAY,
                 FlightType.AIR_ASSAULT,
             ]
+            if self.is_friendly(for_player.opponent):
+                yield FlightType.RECON
 
         yield from super().mission_types(for_player)
 
@@ -2065,6 +2067,8 @@ class Fob(ControlPoint, RadioFrequencyContainer, CTLD):
             yield FlightType.AIR_ASSAULT
             if self.total_aircraft_parking(ParkingType(True, True, True)):
                 yield FlightType.OCA_AIRCRAFT
+            if self.is_friendly(for_player.opponent):
+                yield FlightType.RECON
         else:
             yield from [
                 FlightType.AEWC,

@@ -9,7 +9,7 @@ from dcs.point import MovingPoint, PointAction
 from dcs.task import RunScript
 from dcs.unitgroup import FlyingGroup
 
-from game.ato import Flight, FlightWaypoint
+from game.ato import Flight, FlightType, FlightWaypoint
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.ato.starttype import StartType
 from game.ato.traveltime import GroundSpeed
@@ -96,7 +96,10 @@ class PydcsWaypointBuilder:
             # It seems we need to leave waypoint.type exactly as it is even
             # though it's set to "Turning Point". If I set this to "Fly Over
             # Point" and then save the mission in the ME DCS resets it.
-            if self.flight.client_count > 0:
+            if (
+                self.flight.client_count > 0
+                and self.flight.flight_type is not FlightType.RECON
+            ):
                 # Set Altitute to 0 AGL for player flights so that they can slave target pods or weapons to the waypoint
                 waypoint.alt = 0
                 waypoint.alt_type = "RADIO"
@@ -125,6 +128,8 @@ class PydcsWaypointBuilder:
         offmap = isinstance(arrival, OffMapSpawn)
         ai_despawn = self.flight.coalition.game.settings.perf_ai_despawn_airstarted
         ai_despawn &= self.flight.start_type == StartType.IN_FLIGHT
+        # A recon report needs an actual landing, even for an airborne start.
+        ai_despawn &= self.flight.flight_type is not FlightType.RECON
         is_landing_wpt = arrival.position == waypoint.position
         return (offmap or ai_despawn) and (is_landing_wpt or ignore_landing_wpt)
 

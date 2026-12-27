@@ -59,6 +59,7 @@ from .weather.conditions import Conditions
 if TYPE_CHECKING:
     from .ato.airtaaskingorder import AirTaskingOrder
     from .debriefingreport import DebriefingReport
+    from .espionage import BaseReport
     from .factions.faction import Faction
     from .navmesh import NavMesh
     from .sim import GameUpdateEvents
@@ -145,6 +146,7 @@ class Game:
         self.campaign_name = campaign_name
         self.turn = 0
         self.ground_movements = GroundMovementOrders()
+        self.base_reports: dict[UUID, BaseReport] = {}
         self.campaign_notifications = CampaignNotifications()
         self._aircraft_repair_sequence = 0
         self._aircraft_workshop_turn = -1
@@ -232,6 +234,7 @@ class Game:
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         self.__dict__.update(state)
+        self.base_reports = state.get("base_reports", {})
         if not hasattr(self, "ground_movements"):
             self.ground_movements = GroundMovementOrders()
         # Heal carcass lists bloated by old saves. Guarded like laser_code_registry

@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from game.dcs.aircrafttype import AircraftType
-from game.espionage import planning_fog
+from game.espionage import planning_fog, report_for
 from game.theater import (
     AMMO_DEPOT_FRONTLINE_UNIT_CONTRIBUTION,
     FREE_FRONTLINE_UNIT_SUPPLY,
@@ -77,7 +77,14 @@ def chip(text: str, colour: str, filled: bool = False) -> QLabel:
     return label
 
 
-def figure(value: str, label: str, note: str = "", warn: bool = False) -> QWidget:
+def figure(
+    value: str,
+    label: str,
+    note: str = "",
+    warn: bool = False,
+    *,
+    keep_note: bool = False,
+) -> QWidget:
     """One cell of the figures strip: a number to read, and the breakdown under it."""
     column = QVBoxLayout()
     column.setContentsMargins(0, 0, 0, 0)
@@ -104,7 +111,7 @@ def figure(value: str, label: str, note: str = "", warn: bool = False) -> QWidge
         )
         # "M48 Chaparral x4 · M6 Linebacker x4 · M163 Vulcan Air Defense System x3"
         # is a sentence, and a sentence must not decide how wide a window opens.
-        column.addWidget(shrinkable(detail))
+        column.addWidget(detail if keep_note else shrinkable(detail))
 
     holder = QWidget()
     make_transparent(holder)
@@ -614,6 +621,22 @@ class FiguresStrip(QWidget):
         if self.cp.captured.is_blue:
             return [self._aircraft(), self._ground(), self._budget()]
         if self.cp.captured.is_red and planning_fog(self.game_model.game):
+            game = self.game_model.game
+            report = report_for(game, self.cp)
+            if report is not None:
+                return [
+                    figure(
+                        str(section.total),
+                        title,
+                        section.status(game.turn),
+                        warn=section.age(game.turn) > 0,
+                        keep_note=True,
+                    )
+                    for title, section in (
+                        ("Aircraft", report.squadrons),
+                        ("Ground units", report.ground),
+                    )
+                ] + [self._air_defence()]
             return [
                 figure("Unknown", "Aircraft"),
                 figure("Unknown", "Ground units"),

@@ -389,6 +389,7 @@ class Loadout:
         # OCA/Aircraft falls back to BAI, which falls back to CAS.
         loadout_names[FlightType.BAI].extend(loadout_names[FlightType.CAS])
         loadout_names[FlightType.ARMED_RECON].extend(loadout_names[FlightType.CAS])
+        loadout_names[FlightType.RECON].extend(loadout_names[FlightType.FERRY])
         loadout_names[FlightType.OCA_AIRCRAFT].extend(loadout_names[FlightType.BAI])
         # DEAD also falls back to BAI.
         loadout_names[FlightType.DEAD].extend(loadout_names[FlightType.BAI])
@@ -456,7 +457,7 @@ class Loadout:
         if dcs_unit_type is syntax_typhoon.SYN_TyphoonFGR4:
             if task.is_air_to_air:
                 prefix = "QRA:"
-            elif task is FlightType.FERRY:
+            elif task in (FlightType.FERRY, FlightType.RECON):
                 prefix = "Range / ferry:"
             elif task in (FlightType.CAS, FlightType.BAI):
                 prefix = "CAS:"

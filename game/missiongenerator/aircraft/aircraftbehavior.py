@@ -122,6 +122,14 @@ class AircraftBehavior:
             FlightType.AIR_ASSAULT,
         ]:
             self.configure_transport(group, flight)
+        elif self.task == FlightType.RECON:
+            group.task = Nothing.name
+            self.configure_behavior(
+                flight,
+                group,
+                react_on_threat=OptReactOnThreat.Values.EvadeFire,
+                roe=OptROE.Values.ReturnFire,
+            )
         elif self.task == FlightType.FERRY:
             self.configure_ferry(group, flight)
         else:

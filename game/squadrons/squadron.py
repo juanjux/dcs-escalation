@@ -1008,6 +1008,12 @@ class Squadron:
         A squadron may be capable of performing a task even if it will not be
         automatically assigned to it.
         """
+        if task is FlightType.RECON and (
+            not self.settings.espionage_enabled
+            or self.location.is_offmap
+            or not self.player.is_blue
+        ):
+            return False
         if task.is_afac:
             from game.ato.afac import enabled
 
@@ -1017,7 +1023,7 @@ class Squadron:
 
     def can_auto_assign(self, task: FlightType) -> bool:
         return task in self.auto_assignable_mission_types and (
-            not task.is_afac or self.capable_of(task)
+            not (task.is_afac or task is FlightType.RECON) or self.capable_of(task)
         )
 
     def can_auto_assign_mission(

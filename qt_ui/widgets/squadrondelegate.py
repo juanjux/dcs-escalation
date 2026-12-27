@@ -98,6 +98,7 @@ AIR_TO_GROUND = {
     FlightType.OCA_RUNWAY,
     FlightType.OCA_AIRCRAFT,
     FlightType.ARMED_RECON,
+    FlightType.RECON,
 }
 SUPPORT = {
     FlightType.AFAC_AREA,
@@ -130,6 +131,7 @@ CHIP_TASKS: dict[FlightType, tuple[QColor, QColor]] = {
     FlightType.TRANSPORT: (QColor("#25381E"), QColor("#8CE170")),
     FlightType.AEWC: (QColor("#1E3824"), QColor("#70E186")),
     FlightType.AFAC_AREA: (QColor("#1E3830"), QColor("#80E1BD")),
+    FlightType.RECON: (QColor("#183C43"), QColor("#6EE1DB")),
     FlightType.AFAC_FRONTLINE: (QColor("#1E352E"), QColor("#A0E1CC")),
     FlightType.FERRY: (QColor("#1E382C"), QColor("#70E1AC")),
     FlightType.REFUELING: (QColor("#1E3832"), QColor("#70E1C6")),

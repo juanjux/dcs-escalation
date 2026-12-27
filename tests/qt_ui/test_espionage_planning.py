@@ -108,3 +108,45 @@ def test_inventory_does_not_query_the_red_wing(app: QApplication) -> None:
     inventory.set_enemy_info(True)
     assert not inventory.enemy_info
     inventory.close()
+
+
+def test_recon_index_filters_and_opens_snapshot_without_reading_live_units(
+    app: QApplication,
+) -> None:
+    from qt_ui.windows.intel.recon import ReconReports
+    from game.espionage import BaseReport, InventoryReport
+
+    cp = NS(id=uuid4(), captured=Player.RED, last_capture_turn=None, name="Harbour")
+    unknown = NS(id=uuid4(), captured=Player.RED, name="Unknown")
+    report = BaseReport(
+        InventoryReport(8, "Reconnaissance", (("Seven · F-5", 3),)),
+        InventoryReport(8, "Reconnaissance", (("Truck", 4),)),
+    )
+    game: Any = NS(
+        turn=10,
+        settings=Settings(espionage_enabled=True),
+        theater=NS(controlpoints=[unknown, cp]),
+        base_reports={cp.id: report},
+    )
+    open_base = Mock()
+    pane = ReconReports(game, open_base)
+    pane.refresh("other")
+    assert not pane.rows.topLevelItemCount()
+    pane.refresh("HAR")
+    assert pane.rows.topLevelItemCount() == 1
+    row = pane.rows.topLevelItem(0)
+    assert row is not None
+    assert [row.text(i) for i in range(6)] == [
+        "Harbour",
+        "Turn 8",
+        "Stale · 2 turns old",
+        "1",
+        "3",
+        "4",
+    ]
+    pane.rows.itemActivated.emit(row, 0)
+    open_base.assert_called_once_with(cp, "Intel")
+    game.settings.espionage_enabled = False
+    pane.refresh("")
+    assert not pane.rows.topLevelItemCount()
+    pane.close()

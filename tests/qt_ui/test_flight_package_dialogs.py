@@ -104,7 +104,11 @@ def make_creator(
         primary_flight=None,
         target=Named(
             name="Training target",
-            mission_types=lambda **_: [FlightType.STRIKE, FlightType.ANTISHIP],
+            mission_types=lambda **_: [
+                FlightType.STRIKE,
+                FlightType.ANTISHIP,
+                FlightType.RECON,
+            ],
         ),
     )
     first = Loadout.empty_loadout()
@@ -118,6 +122,29 @@ def make_creator(
     if configure is not None:
         configure(game, squadron)
     return QFlightCreator(game, package, is_ownfor)
+
+
+def test_recon_is_opt_in_and_displays_the_cloud_limit(
+    qt_app: Any, monkeypatch: Any
+) -> None:
+    from game.ato import FlightType
+
+    def enable(game: Any, squadron: Any) -> None:
+        game.settings.espionage_enabled = True
+        game.conditions = SimpleNamespace(
+            weather=SimpleNamespace(clouds=SimpleNamespace(base=3048))
+        )
+
+    disabled = make_creator(monkeypatch)
+    assert disabled.task_selector.findData(FlightType.RECON) == -1
+    disabled.reject()
+    dialog = make_creator(monkeypatch, configure=enable)
+    index = dialog.task_selector.findData(FlightType.RECON)
+    assert index >= 0
+    dialog.task_selector.setCurrentIndex(index)
+    assert "10,000 ft MSL" in dialog.selection_summary.text()
+    assert dialog.current_loadout().name == "Empty"
+    dialog.reject()
 
 
 @pytest.fixture

@@ -1,0 +1,220 @@
+"""End-to-end boundaries for the planning report, from exported unit names to turn age."""
+
+from __future__ import annotations
+
+import pickle
+from types import SimpleNamespace as NS
+from typing import Any
+from unittest.mock import Mock
+from uuid import uuid4
+
+import pytest
+from dcs import Mission
+from dcs.action import DoScript
+from dcs.terrain import Caucasus
+
+from game.ato import FlightType
+from game.debriefing import StateData
+from game.espionage import commit_recon, recon_token, report_for
+from game.missiongenerator.luagenerator import LuaGenerator
+from game.settings import Settings
+from game.theater import Player
+from game.theater.controlpoint import Airfield
+
+
+@pytest.fixture
+def sortie() -> Any:
+    base = Mock(spec=Airfield)
+    base.id = uuid4()
+    base.name = "Harbour"
+    base.position = NS(x=100, y=-80)
+    base.captured = Player.RED
+    base.last_capture_turn = None
+    base.squadrons = [
+        NS(name="Seventh", aircraft=NS(display_name="MiG"), owned_aircraft=4)
+    ]
+    base.base = NS(armor={Mock(display_name="Truck"): 5})
+    settings = Settings(
+        espionage_enabled=True, aircraft_maintenance_enabled=False, morale_enabled=False
+    )
+    game = NS(
+        settings=settings,
+        turn=8,
+        base_reports={},
+        conditions=NS(weather=NS(clouds=NS(base=1111))),
+    )
+    flight = NS(
+        id=uuid4(),
+        flight_type=FlightType.RECON,
+        blue=Player.BLUE,
+        package=NS(target=base),
+    )
+    member = NS(flight=flight)
+    escort = NS(flight=NS(flight_type=FlightType.ESCORT))
+    units = {"lead": member, "wing": member, "escort": escort}
+    mapping = NS(aircraft=units, flight=units.get)
+    return NS(game=game, cp=base, flight=flight, mapping=mapping)
+
+
+def _commit(sortie: Any, *rows: dict[str, Any], lost: bool = False) -> None:
+    raw = {"aircraft_damage_state": list(rows), "dead_events": ["lead"] if lost else []}
+    debrief: Any = NS(
+        unit_map=sortie.mapping, state_data=StateData.from_json(raw, sortie.mapping)
+    )
+    commit_recon(sortie.game, debrief)
+
+
+def _pass(s: Any, name: str = "lead") -> dict[str, Any]:
+    return dict(
+        unit=name,
+        recovered=True,
+        health=1,
+        landing_coalition=2,
+        recon_pass=recon_token(s.game, s.flight, s.cp),
+    )
+
+
+def test_new_report_is_a_snapshot_until_another_pass_returns(sortie: Any) -> None:
+    game, cp = sortie.game, sortie.cp
+    _commit(sortie, _pass(sortie), _pass(sortie, "wing"))
+    assert report_for(game, cp) is None
+    assert len(game.campaign_notifications.events) == 1
+    game.turn += 1
+    first = report_for(game, cp)
+    assert first and first.squadrons.status(game.turn) == "Current"
+    assert first.squadrons.rows == (("Seventh · MiG", 4),)
+    assert first.ground.rows == (("Truck", 5),)
+    assert (
+        report_for(game, Mock(spec=Airfield, id=uuid4(), captured=Player.RED)) is None
+    )
+    game.base_reports = pickle.loads(pickle.dumps(game.base_reports))
+    cp.squadrons[0].owned_aircraft = 1
+    cp.base.armor.clear()
+    _commit(sortie, dict(_pass(sortie), recovered=False))
+    game.turn += 1
+    assert report_for(game, cp) == first
+    assert first.ground.status(game.turn) == "Stale · 1 turn old"
+    game.turn += 2
+    assert first.squadrons.status(game.turn) == "Stale · 3 turns old"
+    assert report_for(game, cp) == first
+    _commit(sortie, _pass(sortie))
+    game.turn += 1
+    new = report_for(game, cp)
+    assert new and new.squadrons.total == 1 and new.ground.total == 0
+    assert new.squadrons.age(game.turn) == new.ground.age(game.turn) == 0
+    game.settings.espionage_enabled = False
+    assert report_for(game, cp) is None
+    game.settings.espionage_enabled = True
+    cp.captured = Player.BLUE
+    assert report_for(game, cp) is None
+    cp.captured = Player.RED
+    cp.last_capture_turn = game.turn
+    assert report_for(game, cp) is None
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"recovered": False},
+        {"crash_time": 12},
+        {"ejected": True},
+        {"killed": True},
+        {"health": 0},
+        {"landing_coalition": 1},
+        {"recon_pass": True},
+        {"recon_pass": "different"},
+    ],
+)
+def test_pass_and_return_must_belong_to_same_surviving_aircraft(
+    sortie: Any, changes: dict[str, Any]
+) -> None:
+    _commit(sortie, dict(_pass(sortie), **changes), dict(unit="wing", recovered=True))
+    assert not sortie.game.base_reports
+    assert "failed" in sortie.game.campaign_notifications.events[0].title
+
+
+def test_loss_list_overrides_return_but_wingman_can_succeed(sortie: Any) -> None:
+    _commit(sortie, _pass(sortie), lost=True)
+    assert not sortie.game.base_reports
+    sortie.game.turn += 1
+    _commit(sortie, _pass(sortie), _pass(sortie, "wing"), lost=True)
+    assert sortie.cp.id in sortie.game.base_reports
+
+
+@pytest.mark.parametrize("change", ["disabled", "captured", "armed", "opfor"])
+def test_only_eligible_flights_deliver_reports(sortie: Any, change: str) -> None:
+    if change == "disabled":
+        sortie.game.settings.espionage_enabled = False
+    if change == "captured":
+        sortie.cp.captured = Player.BLUE
+    if change == "armed":
+        sortie.flight.flight_type = FlightType.ARMED_RECON
+    if change == "opfor":
+        sortie.flight.blue = Player.RED
+    _commit(sortie, _pass(sortie))
+    assert not sortie.game.base_reports
+    assert not hasattr(sortie.game, "campaign_notifications")
+
+
+@pytest.mark.parametrize("clear", [False, True])
+def test_generated_telemetry_only_watches_observers_without_workshops(
+    sortie: Any, clear: bool
+) -> None:
+    lua = pytest.importorskip("lupa.lua51").LuaRuntime()
+    if clear:
+        sortie.game.conditions.weather.clouds = None
+    mission = Mission(Caucasus())
+    generator = LuaGenerator(sortie.game, mission, Mock(), sortie.mapping)
+    generator._inject_aircraft_maintenance()
+    (trigger,) = mission.triggerrules.triggers
+    action = trigger.actions[0]
+    assert isinstance(action, DoScript)
+    lua.execute(action.text.id)
+    config = lua.globals().ESCALATION_AIRCRAFT_MAINTENANCE
+    assert set(config.units.values()) == {"lead", "wing"}
+    area = config.recon.lead
+    assert area.x == 100 and area.z == -80 and area.radius == 5556
+    assert area.ceiling == (False if clear else 1111)
+    assert area.token == _pass(sortie)["recon_pass"]
+
+
+@pytest.mark.parametrize(
+    "clouds,field,expected", [(None, 0, 6000), (1111, 0, 958.6), (800, 900, 1052.4)]
+)
+def test_recon_route_has_one_flyover_then_a_return(
+    sortie: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    clouds: int | None,
+    field: float,
+    expected: float,
+) -> None:
+    from datetime import datetime
+    from game.ato.flightplans import recon
+    from game.ato.flightplans.waypointbuilder import WaypointBuilder
+    from game.utils import meters
+
+    flight = sortie.flight
+    flight.is_helo = False
+    monkeypatch.setattr(recon, "field_height", lambda _: field)
+    flight.coalition = NS(game=sortie.game, player=Player.BLUE)
+    flight.package.time_over_target = datetime(2026, 1, 1, 8)
+    flight.departure = flight.arrival = NS(position=NS(x=0, y=0))
+    flight.divert = None
+    sortie.game.conditions.weather.clouds = (
+        NS(base=clouds) if clouds is not None else None
+    )
+    builder = Mock(get_cruise_altitude=meters(6000), nav=WaypointBuilder.nav)
+    builder.divert.return_value = None
+    builder.nav_path.return_value = []
+    monkeypatch.setattr(recon, "WaypointBuilder", lambda _: builder)
+    plan = recon.Builder(flight).build()
+    point = plan.tot_waypoint
+    assert point.position is sortie.cp.position
+    assert point.name == "RECON" and point.flyover
+    assert point.alt_type == "BARO" and point.alt.meters == pytest.approx(expected)
+    assert plan.waypoints[:3] == [
+        builder.takeoff.return_value,
+        point,
+        builder.land.return_value,
+    ]
+    assert plan.tot_for_waypoint(point) == flight.package.time_over_target

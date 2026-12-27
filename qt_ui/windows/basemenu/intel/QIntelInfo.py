@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from game.espionage import planning_fog
+from game.espionage import InventoryReport, RECON_RADIUS_NM, planning_fog, report_for
 from game.theater import ControlPoint, ParkingType
 from game.transfers import MultiGroupTransport
 from qt_ui.models import GameModel
@@ -28,7 +28,7 @@ from qt_ui.widgets.cards import CAPTION, HINT, carded, make_transparent
 from qt_ui.widgets.controls import KEY, mono
 from qt_ui.windows.basemenu.buylist import BRIGHT, QUIET
 from qt_ui.windows.basemenu.DepartingConvoysMenu import ConvoyCard, departing_from
-from qt_ui.windows.basemenu.header import air_defences, site_name
+from qt_ui.windows.basemenu.header import PENDING, air_defences, site_name
 
 EVERY_PARKING = ParkingType(fixed_wing=True, fixed_wing_stol=True, rotary_wing=True)
 
@@ -90,6 +90,20 @@ def _group(name: str, total: str, lines: list[QWidget]) -> QWidget:
     return holder
 
 
+def _observations(title: str, report: InventoryReport, turn: int) -> QWidget:
+    age = report.age(turn)
+    date = QLabel(f"{report.source} · Turn {report.turn} · {report.status(turn)}")
+    date.setStyleSheet(
+        f"color: {PENDING if age else '#80E1BD'}; font-weight: 600;"
+        " background: transparent; border: none;"
+    )
+    return _group(
+        title,
+        f"{report.total} observed",
+        [date, *(_line(name, str(count)) for name, count in report.rows)],
+    )
+
+
 class QIntelInfo(QWidget):
     def __init__(self, cp: ControlPoint, game_model: GameModel):
         super().__init__()
@@ -126,11 +140,26 @@ class QIntelInfo(QWidget):
 
     def groups(self) -> list[QWidget]:
         cards = []
-        fog = planning_fog(self.game_model.game)
+        game = self.game_model.game
+        fog = planning_fog(game)
         if fog:
-            cards.append(
-                QLabel("Espionage hides this base's inventory and outgoing convoys.")
-            )
+            assert game is not None
+            report = report_for(game, self.cp)
+            if report is not None:
+                cards.extend(
+                    [
+                        _observations("Squadrons", report.squadrons, game.turn),
+                        _observations("Ground units", report.ground, game.turn),
+                    ]
+                )
+            else:
+                message = QLabel(
+                    "No reconnaissance report. Plan a Reconnaissance flight "
+                    f"within {RECON_RADIUS_NM} nm of this base below the lowest cloud layer. "
+                    "The observer must land and stop for 30 seconds."
+                )
+                message.setWordWrap(True)
+                cards.append(message)
         aircraft = {} if fog else self.aircraft_lines()
         if aircraft:
             cards.append(
