@@ -318,6 +318,100 @@ def test_fog_hides_enemies_and_releases_the_camera(
     restricted.close()
 
 
+def test_munitions_overlay_respects_selection_layers_visibility_and_expiry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr("game.liveflights._candidate_state_dirs", lambda: [tmp_path])
+    monkeypatch.setattr("qt_ui.widgets.map.LiveFlightMap.monotonic", lambda: 100)
+    theater = cast(
+        ConflictTheater, SimpleNamespace(terrain=Kola(), landmap=None, controlpoints=[])
+    )
+    session = LiveFlightSession()
+    session.flights = {"Pair": MonitoredFlight("Ford", True)}
+    session.surface = {
+        "Site": MonitoredFlight("Vehicle", False, CameraSubject.GROUND, group="Site"),
+        "Front": MonitoredFlight("Contact 42", False, CameraSubject.GROUND),
+    }
+    session.contacts = {"Front": 42}
+    view = LiveFlightMap(theater, session)
+    view.resize(1200, 750)
+    view.show()
+    app.processEvents()
+    view.map.scale(50, 50)
+    session.last_received = 100
+    session.snapshot = FlightSnapshot.model_validate(
+        {
+            "mission_id": session.id,
+            "model_time": 10,
+            "flights": [
+                {"group": "Pair", "position": {"x": 0, "y": 1200, "z": 0}},
+                {
+                    "group": "Front",
+                    "contact": "Truck",
+                    "position": {"x": 0, "y": 0, "z": 10},
+                },
+            ],
+            "munitions": [
+                {
+                    "id": i,
+                    "group": group,
+                    "kind": kind,
+                    "name": "weapons.example.Test_1",
+                    "position": {"x": i * 5000, "y": 3048, "z": 2000},
+                }
+                for i, (group, kind) in enumerate(
+                    [("Pair", "Bomb"), ("Site", "Missile"), ("Front", "Rocket")], 1
+                )
+            ],
+        }
+    )
+    view.refresh()
+    assert set(view.munitions) == {1, 2}
+    bomb, missile = view.munitions.values()
+    assert bomb.brush().color() == BLUE and missile.brush().color() == RED
+    assert bomb.pos() == QPointF(2000, -5000)
+    assert "10,000 ft" in bomb.toolTip() and "Test-1" in bomb.toolTip()
+    assert not missile.tail.isVisible()
+    view.selection.setCurrentIndex(view.selection.findData("Pair"))
+    view.label_controls.mode.setCurrentIndex(1)
+    assert bomb.badge.isVisible() and not missile.badge.isVisible()
+    view.label_controls.mode.setCurrentIndex(2)
+    assert not bomb.badge.isVisible() and bomb.isVisible()
+    view.subject.setCurrentIndex(view.subject.findData(CameraSubject.GROUND))
+    assert view.munitions == {1: bomb, 2: missile}
+    session.snapshot = session.snapshot.model_copy(deep=True)
+    session.snapshot.model_time = 12
+    session.snapshot.munitions[1].position.z = 5000
+    view.refresh()
+    assert missile.tail.isVisible() and missile.tail.line().x2() < 0
+    view.hide_enemies.click()
+    assert set(view.munitions) == {1} and missile.scene() is None
+    assert view.show_munitions.text() == "Munitions · 1"
+    view.show_munitions.click()
+    assert not view.munitions and bomb.scene() is None
+    view.show_munitions.click()
+    assert set(view.munitions) == {1}
+    session.last_received = 90
+    view.refresh()
+    assert not view.munitions
+    session.last_received = 100
+    view.refresh()
+    assert set(view.munitions) == {1}
+    last = session.snapshot
+    session.snapshot = session.snapshot.model_copy(update={"munitions": []})
+    view.refresh()
+    assert not view.munitions
+    session.snapshot = last
+    view.refresh()
+    assert set(view.munitions) == {1}
+    view.complete = True
+    view.refresh()
+    assert not view.munitions
+    view.close()
+
+
 def test_ground_components_keep_their_own_position_camera_and_identity(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

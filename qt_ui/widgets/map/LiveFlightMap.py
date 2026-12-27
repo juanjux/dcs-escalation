@@ -63,6 +63,7 @@ from qt_ui.widgets.map.livelabels import (
     UnitLabel,
     place_label,
 )
+from qt_ui.widgets.map.livemunitions import MunitionMarker
 from qt_ui.widgets.map.liveroute import (
     FLIGHT,
     PACKAGE,
@@ -220,6 +221,7 @@ class LiveFlightMap(QWidget):
         self.complete = False
         self.samples: dict[str, FlightTelemetry] = {}
         self.markers: dict[str, UnitMarker] = {}
+        self.munitions: dict[int, MunitionMarker] = {}
         self.unit_labels: dict[str, UnitLabel] = {}
         self._displayed: FlightSnapshot | None = None
         self._contacts_stale = True
@@ -317,6 +319,15 @@ class LiveFlightMap(QWidget):
         controls.addStretch()
         controls.addWidget(self.hide_enemies)
         self.label_controls = LabelControls()
+        self.show_munitions = QCheckBox("Munitions")
+        self.show_munitions.setToolTip(
+            "Show in-flight munitions on every layer. Hover for type, altitude and source."
+        )
+        self.show_munitions.setChecked(
+            bool(self.label_controls.settings.value("showMunitions", True, type=bool))
+        )
+        self.show_munitions.toggled.connect(self._munitions_changed)
+        controls.addWidget(self.show_munitions)
         controls.addLayout(self.label_controls)
         self.label_controls.changed.connect(self._layout_labels)
         self.map.zoom_changed.connect(self._layout_labels)
@@ -517,6 +528,11 @@ class LiveFlightMap(QWidget):
             item.setVisible(not self.hide_enemies.isChecked())
         self._sync_visibility()
 
+    def _munitions_changed(self, enabled: bool) -> None:
+        self.label_controls.settings.setValue("showMunitions", enabled)
+        self._refresh_munitions()
+        self._layout_labels()
+
     def _sync_visibility(self) -> None:
         labels = self._visible_labels()
         if self._labels != labels:
@@ -528,6 +544,7 @@ class LiveFlightMap(QWidget):
                 self.map.scene().removeItem(self.markers.pop(group))
             self._populate_selection()
         self._refresh_markers()
+        self._refresh_munitions()
         self._show_selection()
 
     def _populate_selection(self) -> None:
@@ -576,6 +593,9 @@ class LiveFlightMap(QWidget):
             self._sync_visibility()
 
         if self.complete:
+            if self.munitions:
+                self._refresh_munitions()
+                self._layout_labels()
             self.status.setText("Mission ended")
         elif self.session.last_received is None:
             self.status.setText("Waiting for DCS telemetry")
@@ -586,6 +606,40 @@ class LiveFlightMap(QWidget):
             self.status.setText(f"DCS live · T+{elapsed}")
         self._refresh_imac()
         self._refresh_camera()
+
+    def _refresh_munitions(self) -> None:
+        snapshot = self._displayed
+        visible: set[int] = set()
+        if (
+            snapshot is not None
+            and self.show_munitions.isChecked()
+            and not self._contacts_stale
+            and not self.complete
+        ):
+            for item in snapshot.munitions:
+                source = self.session.munition_source(item.group)
+                if source is None or (
+                    not source.blue and self.hide_enemies.isChecked()
+                ):
+                    continue
+                visible.add(item.id)
+                marker = self.munitions.get(item.id)
+                if marker is None:
+                    marker = MunitionMarker(item, BLUE if source.blue else RED)
+                    self.map.scene().addItem(marker)
+                    self.munitions[item.id] = marker
+                label = (
+                    source.group
+                    if source.subject is CameraSubject.GROUND
+                    else source.name
+                )
+                marker.update_sample(item, snapshot.model_time, label)
+                self._extend_map(marker.pos())
+        for key in self.munitions.keys() - visible:
+            self.map.scene().removeItem(self.munitions.pop(key))
+        self.show_munitions.setText(
+            f"Munitions · {len(visible)}" if visible else "Munitions"
+        )
 
     def _refresh_markers(self) -> None:
         kind = CameraSubject(self.subject.currentData())
@@ -617,6 +671,9 @@ class LiveFlightMap(QWidget):
         self.markers[group].setToolTip(self._labels[group])
         point = map_point(position.x, position.z)
         self.markers[group].setPos(point)
+        self._extend_map(point)
+
+    def _extend_map(self, point: QPointF) -> None:
         if not self.map.sceneRect().contains(point):
             area = QRectF(point, point).adjusted(-12000, -12000, 12000, 12000)
             self.map.setSceneRect(self.map.sceneRect().united(area))
@@ -635,6 +692,9 @@ class LiveFlightMap(QWidget):
                 anchors[group] = point
                 if mode != "off" or selected is not None:
                     occupied.reserve(QRect(point, point).adjusted(-8, -8, 8, 8))
+        for track in self.munitions.values():
+            point = self.map.mapFromScene(track.pos())
+            occupied.reserve(QRect(point, point).adjusted(-7, -7, 7, 7))
         self.route.layout(occupied)
         # Reserve space for the selected object first, then units, then bases.
         for group in anchors:
@@ -652,6 +712,19 @@ class LiveFlightMap(QWidget):
             place_label(badge, anchors[group], occupied, selected=group == selected)
             if self.markers[group].related and badge.isVisible():
                 badge.setPos(badge.pos() + self.markers[group].rect().center())
+        selected_sample = self.samples.get(selected)
+        for track in self.munitions.values():
+            if (
+                mode == "all"
+                or (
+                    mode == "selected"
+                    and selected_sample
+                    and selected_sample.group == track.source_group
+                )
+            ) and self.label_controls.fields["name"].isChecked():
+                place_label(track.badge, self.map.mapFromScene(track.pos()), occupied)
+            else:
+                track.badge.hide()
         bases = mode == "all" and self.label_controls.fields["bases"].isChecked()
         for base in self._base_labels:
             dot = base.parentItem()

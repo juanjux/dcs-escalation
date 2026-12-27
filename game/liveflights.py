@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
 from dcs.forcedoptions import ForcedOptions
-from pydantic import BaseModel, FiniteFloat, ValidationError
+from pydantic import BaseModel, Field, FiniteFloat, ValidationError
 
 from game.dcscamera import CameraSubject
 from game.dcsfiles import replace_file
@@ -61,6 +61,14 @@ class FlightPosition(BaseModel):
     z: FiniteFloat
 
 
+class Munition(BaseModel):
+    id: int
+    group: str
+    kind: str
+    name: str
+    position: FlightPosition
+
+
 class ImacOrder(BaseModel):
     kind: str
     reason: str
@@ -86,6 +94,7 @@ class FlightSnapshot(BaseModel):
     mission_id: str
     model_time: FiniteFloat
     flights: list[FlightTelemetry]
+    munitions: list[Munition] = Field(default_factory=list)
     control_stamp: int | None = None
     control_ack: ImacReceipt | None = None
 
@@ -323,6 +332,19 @@ class LiveFlightSession:
                 CameraSubject.BUILDING,
             )
 
+    def munition_source(self, group: str) -> MonitoredFlight | None:
+        if group in self.flights:
+            return self.flights[group]
+        source = self.surface.get(group)
+        if (
+            source is None
+            or source.subject not in (CameraSubject.GROUND, CameraSubject.SHIP)
+            or group in self.contacts
+            or (source.group and source.group != group)
+        ):
+            return None
+        return source
+
     def poll(self) -> FlightSnapshot | None:
         newest = _newest_existing(self.paths)
         if newest is None or newest == self._last_file:
@@ -341,6 +363,11 @@ class LiveFlightSession:
             for flight in snapshot.flights
             if (flight.group in self.flights or flight.group in self.surface)
             and (flight.group not in self.contacts or flight.contact is not None)
+        ]
+        snapshot.munitions = [
+            item
+            for item in snapshot.munitions
+            if self.munition_source(item.group) is not None
         ]
         self._control_path = newest[0].with_suffix(".imac.json")
         self.snapshot = snapshot
