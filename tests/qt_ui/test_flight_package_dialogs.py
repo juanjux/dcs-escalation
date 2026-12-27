@@ -142,10 +142,9 @@ def test_recon_is_opt_in_and_displays_the_cloud_limit(
     index = dialog.task_selector.findData(FlightType.RECON)
     assert index >= 0
     dialog.task_selector.setCurrentIndex(index)
-    summary = dialog.selection_summary.text()
-    assert "10,000 ft MSL" in summary
-    assert "return to a friendly or neutral base" in summary
-    assert "30 seconds" in summary
+    assert "return to a friendly or neutral base" in dialog.selection_summary.text()
+    assert "30 seconds" in dialog.selection_summary.text()
+    assert "10,000 ft MSL" in dialog.selection_summary.text()
     assert dialog.current_loadout().name == "Empty"
     dialog.reject()
 
