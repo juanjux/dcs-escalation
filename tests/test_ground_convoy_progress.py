@@ -72,6 +72,7 @@ class _Game:
             faction=SimpleNamespace(country=USA(), liveries_overrides_ground_forces={}),
         )
         self.blue.opponent, self.red.opponent = self.red, self.blue
+        self.coalitions = (self.blue, self.red)
         self.blue.transfers = PendingTransfers(self, Player.BLUE)  # type: ignore[arg-type]
         self.red.transfers = PendingTransfers(self, Player.RED)  # type: ignore[arg-type]
 
