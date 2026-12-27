@@ -84080,14 +84080,14 @@
       "Red IADS Backup Power Severomorsk-3 01": {
         "kind": "iads_power_source",
         "side": "RED",
-        "base": "Severomorsk-3",
+        "base": "Severomorsk-1",
         "old": [
           147699.44215102,
           448765.10915242
         ],
         "new": [
-          146999.56529656705,
-          449964.8980457679
+          159097.341,
+          432455.842
         ],
         "positions": [
           [

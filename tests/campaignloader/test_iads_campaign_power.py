@@ -70,3 +70,24 @@ def test_all_potential_iads_sites_have_initial_friendly_power(path: Path) -> Non
             ):
                 missing.append(name)
     assert not missing, f"{path.name}: missing initial power for {missing}"
+
+
+def test_severomorsk_bases_share_power_but_keep_local_supplies_after_capture() -> None:
+    campaign = Campaign.from_file(Path("resources/campaigns/the_anvil_of_war.yaml"))
+    theater = campaign.load_theater(True)
+    bases = [theater.control_point_named(f"Severomorsk-{n}") for n in (1, 3)]
+    supplies = []
+    for cp in bases:
+        (plant,) = cp.preset_locations.iads_power_source
+        supplies.append(plant)
+        assert theater.is_on_land(plant, ignore_exclusion=True)
+    # Both supplies reach both bases while allied. After a capture each base
+    # retains its own plant, including the outlying early warning site.
+    for cp in bases:
+        for kind in CONSUMERS:
+            for marker in getattr(cp.preset_locations, kind):
+                for plant in supplies:
+                    assert (
+                        marker.distance_to_point(plant)
+                        <= IadsRole.POWER_SOURCE.connection_range().meters
+                    ), marker.original_name
