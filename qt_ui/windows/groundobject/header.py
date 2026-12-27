@@ -93,7 +93,7 @@ class LocationHeader(QWidget):
         name.addStretch()
         column.addLayout(name)
         figures = (
-            cp.name
+            "Economic details unknown"
             if self.hide_economy and isinstance(ground_object, BuildingGroundObject)
             else self._figures(ground_object, cp)
         )

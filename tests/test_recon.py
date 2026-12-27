@@ -34,6 +34,10 @@ def sortie() -> Any:
         NS(name="Seventh", aircraft=NS(display_name="MiG"), owned_aircraft=4)
     ]
     base.base = NS(armor={Mock(display_name="Truck"): 5})
+    base.ground_objects = []
+    base.runway_is_destroyable = True
+    base.runway_status = NS(damaged=False, repair_turns_remaining=None)
+    base.total_aircraft_parking.return_value = 12
     settings = Settings(
         espionage_enabled=True, aircraft_maintenance_enabled=False, morale_enabled=False
     )
@@ -41,6 +45,7 @@ def sortie() -> Any:
         settings=settings,
         turn=8,
         base_reports={},
+        red=NS(transfers=[], air_wing=NS(iter_squadrons=lambda: [])),
         conditions=NS(weather=NS(clouds=NS(base=1111))),
     )
     flight = NS(
@@ -227,3 +232,71 @@ def test_recon_route_has_one_flyover_then_a_return(
         builder.land.return_value,
     ]
     assert plan.tot_for_waypoint(point) == flight.package.time_over_target
+
+
+def test_recon_freezes_runway_parking_and_local_transfers(sortie: Any) -> None:
+    from game.transfers import TransferOrder
+    from game.server.controlpoints.models import _map_symbol
+    from game.sidc import Status, StandardIdentity, SymbolSet, UnknownEntity
+
+    cp, game = sortie.cp, sortie.game
+    cp.coalition = game.red
+    game.red.game = game
+    cp.symbol_set_and_entity = (SymbolSet.UNKNOWN, UnknownEntity.UNSPECIFIED)
+    cp.standard_identity = StandardIdentity.UNKNOWN
+    other = Mock(spec=Airfield)
+    other.name = "Other"
+    remote = Mock(spec=Airfield)
+    remote.name = "Remote"
+    truck = Mock(display_name="Truck")
+    game.red.transfers = [
+        TransferOrder(cp, other, {truck: 3}, Player.RED),
+        TransferOrder(remote, cp, {truck: 2}, Player.RED),
+        TransferOrder(other, remote, {truck: 1}, Player.RED),
+        TransferOrder(other, cp, {truck: 5}, Player.BLUE),
+    ]
+    cp.runway_status = NS(damaged=True, repair_turns_remaining=2)
+    assert _map_symbol(cp)[6] == str(Status.PRESENT)
+    _commit(sortie, _pass(sortie))
+    game.turn += 1
+    game.red.transfers.clear()
+    cp.runway_status.damaged = False
+    cp.runway_status.repair_turns_remaining = None
+    cp.squadrons[0].owned_aircraft = 1
+    report = report_for(game, cp)
+    assert report and report.airfield and report.transfers
+    assert (report.airfield.occupied, report.airfield.free) == (4, 8)
+    assert report.airfield.damaged and report.airfield.repair_turns == 2
+    assert _map_symbol(cp)[6] == str(Status.PRESENT_DAMAGED)
+    assert len(report.transfers) == 2
+    assert "Harbour to Other" in report.transfers[0].title
+    assert "Remote to Harbour" in report.transfers[1].title
+    assert "3 × Truck" in report.transfers[0].description
+    _commit(sortie, _pass(sortie))
+    game.turn += 1
+    latest = report_for(game, cp)
+    assert latest and latest.airfield and latest.previous == report
+    assert latest.transfers == () and latest.airfield.free == 11
+    assert latest.airfield.runway == "Runway operational"
+    assert _map_symbol(cp)[6] == str(Status.PRESENT)
+
+
+def test_new_recon_handles_an_unstarted_repair_and_squadron_relocation(
+    sortie: Any,
+) -> None:
+    cp, game = sortie.cp, sortie.game
+    cp.runway_status = NS(damaged=True, repair_turns_remaining=None)
+    cp.total_aircraft_parking.return_value = 3
+    squadron = cp.squadrons[0]
+    squadron.location = cp
+    squadron.destination = NS(name="Other")
+    game.red.air_wing.iter_squadrons = lambda: [squadron]
+    _commit(sortie, _pass(sortie))
+    game.turn += 1
+    saved = pickle.loads(pickle.dumps(game.base_reports))
+    report = saved[cp.id]
+    assert "repairs not started" in report.airfield.runway
+    assert report.airfield.free == 0 and report.airfield.occupied == 3
+    assert len(report.transfers) == 1
+    assert "Other" in report.transfers[0].description
+    assert "Seventh" in report.transfers[0].title

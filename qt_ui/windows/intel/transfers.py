@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections import Counter
+from dataclasses import dataclass
+
 from PySide6.QtCore import (
     QConcatenateTablesProxyModel,
     QModelIndex,
@@ -10,7 +13,7 @@ from PySide6.QtCore import (
     QSize,
     Qt,
 )
-from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtGui import QColor, QFont, QPainter, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -26,11 +29,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from game.espionage import TransferObservation, report_for
+from game.game import Game
 from game.theater import Player
 from qt_ui.models import TransferModel
 from qt_ui.widgets.cards import CARD_BG, CARD_BORDER
 from qt_ui.widgets.controls import style_button
 from .groundmovements import GroundMovementEntry, GroundMovementsModel
+from .model import NO_REPORT, enemy_bases
+
+
+@dataclass(frozen=True)
+class ReportRow:
+    description: str
+    player: Player = Player.RED
 
 
 class TransferRow(QStyledItemDelegate):
@@ -38,7 +50,7 @@ class TransferRow(QStyledItemDelegate):
         self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
     ) -> QSize:
         movement = isinstance(
-            index.data(TransferModel.TransferRole), GroundMovementEntry
+            index.data(TransferModel.TransferRole), (GroundMovementEntry, ReportRow)
         )
         return QSize(400, 86 if movement else 62)
 
@@ -115,6 +127,7 @@ class TransfersPane(QWidget):
         self.combined = QConcatenateTablesProxyModel(self)
         self.combined.addSourceModel(model)
         self.combined.addSourceModel(self.movements)
+        self.observed = QStandardItemModel(self)
         self.proxy = TransferFilter(self)
         self.proxy.setSourceModel(self.combined)
         self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -156,14 +169,59 @@ class TransfersPane(QWidget):
             signal.connect(self.refresh)
         self.refresh()
 
-    def show_side(self, player: Player) -> None:
+    def _reports(self, game: Game) -> None:
+        self.observed.clear()
+
+        def append(title: str, detail: str) -> None:
+            row = QStandardItem(title)
+            row.setEditable(False)
+            row.setToolTip(f"{title}\n{detail}")
+            row.setData(ReportRow(detail), TransferModel.TransferRole)
+            self.observed.appendRow(row)
+
+        # A transfer can appear at both ends. Retain separate identical
+        # convoys, but count the same observation only once per turn.
+        seen: dict[int, Counter[TransferObservation]] = {}
+        for cp in enemy_bases(game):
+            report = report_for(game, cp)
+            if report is None or report.transfers is None:
+                append(cp.name, NO_REPORT)
+                continue
+            turn = report.ground.turn
+            date = f"Turn {turn} · {report.ground.status(game.turn)}"
+            if not report.transfers:
+                append(cp.name, f"{date}\nNo transfers observed.")
+                continue
+            orders = Counter(report.transfers)
+            previous = seen.setdefault(turn, Counter())
+            for order in (orders - previous).elements():
+                append(order.title, f"{date}\n{order.description}")
+            previous |= orders
+
+    def show_side(self, player: Player, reports: Game | None = None) -> None:
         self.proxy.player = player
+        if reports is not None:
+            self._reports(reports)
+        self.proxy.setSourceModel(
+            self.observed if reports is not None else self.combined
+        )
         self.proxy.invalidateFilter()
         self.refresh()
 
     def refresh(self) -> None:
         count = self.proxy.rowCount()
-        self.count.setText(f"{count} pending transfer{'s' if count != 1 else ''}")
+        observed = self.proxy.sourceModel() is self.observed
+        self.cancel.setVisible(not observed)
+        self.empty.setText(
+            "No matching reports."
+            if observed
+            else "No pending transfers for this faction."
+        )
+        self.count.setText(
+            "Reported transfers"
+            if observed
+            else f"{count} pending transfer{'s' if count != 1 else ''}"
+        )
         self.empty.setVisible(count == 0)
         index = self.view.currentIndex()
         transfer = index.data(TransferModel.TransferRole) if index.isValid() else None

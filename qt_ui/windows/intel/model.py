@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Iterable, Optional, Sequence
 
+from game.espionage import report_for
 from game.game import Game
 from game.income import Income
 from game.theater import ControlPoint, ParkingType, Player
@@ -80,6 +81,8 @@ class ForceGroup:
     control_point: Optional[ControlPoint] = field(
         default=None, compare=False, repr=False
     )
+    intelligence: str = ""
+    unknown: bool = False
 
     @property
     def biggest_row(self) -> int:
@@ -97,6 +100,7 @@ class ForceTab:
     empty: Optional[tuple[str, str]] = None
     #: "MATCHING 7 OF 27 - 5 BASES" when the filter is on, else the plain total line.
     total_caption: str = ""
+    unknown: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,7 +111,7 @@ class EconomyRow:
     before: str
     damage: str
     after: str
-    income: int
+    income: int | None
     share: float
     target: ControlPoint | TheaterGroundObject | None = field(
         default=None, compare=False, repr=False
@@ -121,7 +125,7 @@ class EconomyRow:
 @dataclass(frozen=True)
 class EconomySection:
     caption: str
-    subtotal: int
+    subtotal: int | None
     share: float
     rows: tuple[EconomyRow, ...]
 
@@ -256,6 +260,111 @@ def _with_shares(groups: Sequence[ForceGroup], total: int) -> list[ForceGroup]:
 
 def _side(player: Player) -> str:
     return "BLUFOR" if player.is_blue else "OPFOR"
+
+
+NO_REPORT = "No info · Send a reconnaissance flight or infiltrate a spy."
+
+
+def enemy_bases(game: Game) -> list[ControlPoint]:
+    return sorted(
+        (
+            cp
+            for cp in game.theater.controlpoints
+            if cp.captured.is_red and not cp.is_fleet
+        ),
+        key=lambda cp: cp.name.casefold(),
+    )
+
+
+def observed_forces(game: Game, air: bool, sort: Sort, needle: str) -> ForceTab:
+    """Use the same rows as the friendly tabs, populated only from dated reports."""
+    groups = []
+    total = known = 0
+    types: set[str] = set()
+    for cp in enemy_bases(game):
+        report = report_for(game, cp)
+        info = NO_REPORT
+        rows = []
+        count = 0
+        if report is not None:
+            inventory = report.squadrons if air else report.ground
+            known += 1
+            count = inventory.total
+            total += count
+            info = f"Turn {inventory.turn} · {inventory.status(game.turn)}"
+            if air and report.airfield is not None:
+                info += f" · {report.airfield.runway} · {report.airfield.parking}"
+            for name, quantity in inventory.rows:
+                squadron, separator, unit = (
+                    name.partition(" · ") if air else ("", "", name)
+                )
+                if separator:
+                    rows.append(ForceRow(unit, squadron, quantity))
+                else:
+                    rows.append(ForceRow(*split_variant(name), quantity))
+                types.add(unit if separator else name)
+        groups.append(
+            ForceGroup(
+                cp.name,
+                base_kind(cp),
+                False,
+                count,
+                0.0,
+                tuple(rows),
+                control_point=cp,
+                intelligence=info,
+                unknown=report is None,
+            )
+        )
+    figures = (
+        Figure(
+            "AIRCRAFT" if air else "VEHICLES IN RESERVE",
+            str(total) if known else "No info",
+            "Last reported",
+        ),
+        Figure("BASES", f"{known} / {len(groups)}", "Surveyed"),
+        Figure("TYPES", str(len(types)) if known else "No info"),
+    )
+    empty = None if groups else ("No enemy bases", "")
+    tab = _force_tab(
+        _with_shares(groups, total), total, figures, empty, sort, needle.casefold()
+    )
+    return replace(
+        tab, total_caption="REPORTED · " + tab.total_caption, unknown=not known
+    )
+
+
+def undisclosed_economy(game: Game) -> EconomyTab:
+    figures = (
+        Figure("INCOME PER TURN", "No info"),
+        Figure("BALANCE", "No info"),
+        Figure("SOURCES", "No info"),
+    )
+    rows = tuple(
+        EconomyRow(
+            cp.name, "Income requires a spy in a command center.", "", "", None, 0.0, cp
+        )
+        for cp in enemy_bases(game)
+    )
+    sections = (
+        EconomySection("CONTROL POINTS", None, 0.0, rows),
+        EconomySection(
+            "BUILDINGS",
+            None,
+            0.0,
+            (
+                EconomyRow(
+                    "No info",
+                    "Local infrastructure requires a spy at the base.",
+                    "",
+                    "",
+                    None,
+                    0.0,
+                ),
+            ),
+        ),
+    )
+    return EconomyTab(figures, sections)
 
 
 def air_forces(

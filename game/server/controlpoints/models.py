@@ -4,7 +4,9 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from pydantic import BaseModel
+from game.espionage import planning_fog, report_for
 from game.health import HealthStatus
+from game.sidc import Status, SymbolIdentificationCode
 from game.persistentdamage import health_report
 
 from game.server.leaflet import LeafletPoint
@@ -105,7 +107,7 @@ class ControlPointJs(BaseModel):
             position=control_point.position.latlng(),
             mobile=control_point.moveable and control_point.captured.is_blue,
             destination=destination,
-            sidc=str(control_point.sidc()),
+            sidc=_map_symbol(control_point),
             units=units,
             threat_ranges=threat_ranges,
             detection_ranges=detection_ranges,
@@ -119,6 +121,33 @@ class ControlPointJs(BaseModel):
         return [
             ControlPointJs.for_control_point(cp) for cp in game.theater.controlpoints
         ]
+
+
+def _map_symbol(cp: ControlPoint) -> str:
+    if (
+        cp.captured.is_red
+        and cp.runway_is_destroyable
+        and planning_fog(cp.coalition.game)
+    ):
+        report = report_for(cp.coalition.game, cp)
+        field = report.airfield if report else None
+        status = Status.PRESENT
+        if field and field.damaged:
+            status = (
+                Status.PRESENT_DESTROYED
+                if field.repair_turns is None
+                else Status.PRESENT_DAMAGED
+            )
+        symbol_set, entity = cp.symbol_set_and_entity
+        return str(
+            SymbolIdentificationCode(
+                standard_identity=cp.standard_identity,
+                symbol_set=symbol_set,
+                entity=entity,
+                status=status,
+            )
+        )
+    return str(cp.sidc())
 
 
 def _comms_summary(cp: ControlPoint) -> tuple[str | None, str | None]:

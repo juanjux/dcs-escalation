@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Iterator, Optional
 
-from game.espionage import hidden_inventory, visible_coalitions
+from game.espionage import hidden_inventory, reported_base_name, visible_coalitions
 from game.squadrons.pilotnameformat import format_pilot_name
 from game.search.index import Entry, Follow
 
@@ -157,7 +157,7 @@ def objective_entries(game: Any) -> Iterator[Entry]:
             units = () if hidden_inventory(game, tgo) else _units_in(tgo)
             yield Entry(
                 label=tgo.obj_name,
-                detail=f"{str(tgo)} · {tgo.control_point.name} · {owner}",
+                detail=f"{str(tgo)} · {reported_base_name(game, tgo)} · {owner}",
                 follow=Follow(OBJECTIVE, str(tgo.id)),
                 keywords=" ".join([tgo.category, owner, state, *units]),
             )

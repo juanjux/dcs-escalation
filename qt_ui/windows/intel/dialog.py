@@ -28,7 +28,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListView,
     QPushButton,
-    QStackedWidget,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -214,9 +213,10 @@ class ForcesPane(QWidget):
     def _open_base(self, index: QModelIndex) -> None:
         line = self.lines.line(index)
         if isinstance(line, HeaderLine) and line.group.control_point is not None:
+            section = "Aircraft" if self.tab == AIR else "Ground forces"
             self.window_.open_base(
                 line.group.control_point,
-                "Aircraft" if self.tab == AIR else "Ground forces",
+                "Intel" if line.group.intelligence else section,
             )
 
     def refresh(self, accent: QColor, tab: data.ForceTab, folded: set[str]) -> None:
@@ -224,7 +224,11 @@ class ForcesPane(QWidget):
             IntelDelegate(
                 accent,
                 self.view,
-                base_action="Aircraft ↗" if self.tab == AIR else "Ground forces ↗",
+                base_action=(
+                    "Intel ↗"
+                    if self.window_.limited
+                    else "Aircraft ↗" if self.tab == AIR else "Ground forces ↗"
+                ),
             )
         )
         self.figures.show_figures(tab.figures)
@@ -238,7 +242,7 @@ class ForcesPane(QWidget):
         self.fold_all.setText("Expand all" if everything_folded else "Collapse all")
         self.fold_all.setEnabled(bool(tab.groups))
         self.total_name.setText(tab.total_caption)
-        self.total_value.setText(str(tab.total))
+        self.total_value.setText("No info" if tab.unknown else str(tab.total))
         if tab.empty is not None:
             headline, note = tab.empty
             self.empty.setText(
@@ -456,21 +460,20 @@ class IntelWindow(QDialog):
         self.air = ForcesPane(self, AIR)
         self.ground = ForcesPane(self, GROUND)
         self.tabs = QTabWidget()
-        self.enemy_views: dict[int, ReconReports] = {}
-        self._add_tab(self.economy, TAB_NAMES[ECONOMY])
-        self._add_tab(self.air, TAB_NAMES[AIR])
-        self._add_tab(self.ground, TAB_NAMES[GROUND])
+        self.tabs.addTab(self.economy, TAB_NAMES[ECONOMY])
+        self.tabs.addTab(self.air, TAB_NAMES[AIR])
+        self.tabs.addTab(self.ground, TAB_NAMES[GROUND])
         from qt_ui.windows.intel.statistics import StatisticsPane
 
         self.statistics = StatisticsPane(game)
-        self._add_tab(self.statistics, "Statistics")
+        self.tabs.addTab(self.statistics, "Statistics")
         from qt_ui.windows.intel.transfers import TransfersPane
 
         self.transfers = (
             TransfersPane(game_model.transfer_model) if game_model else None
         )
         if self.transfers is not None:
-            self._add_tab(self.transfers, "Transfers")
+            self.tabs.addTab(self.transfers, "Transfers")
         self.recon = ReconReports(game, self.open_base) if planning_fog(game) else None
         if self.recon is not None:
             self.tabs.addTab(self.recon, "Recon")
@@ -487,16 +490,6 @@ class IntelWindow(QDialog):
         self.redraw()
 
     # ------------------------------------------------------------------ state
-
-    def _add_tab(self, pane: QWidget, title: str) -> None:
-        if not planning_fog(self.game):
-            self.tabs.addTab(pane, title)
-            return
-        stack = QStackedWidget()
-        stack.addWidget(pane)
-        reports = ReconReports(self.game, self.open_base, title)
-        stack.addWidget(reports)
-        self.enemy_views[self.tabs.addTab(stack, title)] = reports
 
     def open_base(self, control_point: ControlPoint, section: str) -> None:
         from qt_ui.windows.basemenu.QBaseMenu2 import QBaseMenu2
@@ -536,15 +529,24 @@ class IntelWindow(QDialog):
         folded = self.fold_state(tab)
         forces = self._forces(tab)
         names = {group.name for group in forces.groups}
-        folded.clear()
-        if names - self.fold_state(tab):
+        if names - folded:
             folded.update(names)
+        else:
+            folded.clear()
         self.redraw()
 
     # ----------------------------------------------------------------- drawing
 
+    @property
+    def limited(self) -> bool:
+        return self.player.is_red and planning_fog(self.game)
+
     def _forces(self, tab: int) -> data.ForceTab:
         pane = self.air if tab == AIR else self.ground
+        if self.limited:
+            return data.observed_forces(
+                self.game, tab == AIR, pane.chosen_sort, self.filter.text()
+            )
         build = data.air_forces if tab == AIR else data.ground_forces
         return build(self.game, self.player, pane.chosen_sort, self.filter.text())
 
@@ -569,36 +571,26 @@ class IntelWindow(QDialog):
             f"font-size: 15px; font-weight: 600; background: transparent;"
             f" border: none; color: {OWN_LABEL if own else ENEMY_LABEL};"
         )
-        limited = not own and planning_fog(self.game)
-        for index in self.enemy_views:
-            stack = self.tabs.widget(index)
-            assert isinstance(stack, QStackedWidget)
-            stack.setCurrentIndex(int(limited))
-        if limited:
+        if self.limited:
             self.side_note.setText(f"Current turn {self.game.turn}")
-            self.filter.show()
-            current = self.tabs.currentIndex()
-            view = self.enemy_views.get(current, self.recon)
-            assert view is not None
-            view.refresh(self.filter.text())
-            self.match_count.clear()
-            return
+            economy = data.undisclosed_economy(self.game)
+        else:
+            faction = self.game.coalition_for(self.player).faction.name
+            self.side_note.setText(
+                f"{faction} · Turn {self.game.turn}"
+                if own
+                else f"{faction} · estimate, turn {self.game.turn}"
+            )
+            economy = data.economy(self.game, self.player)
 
-        faction = self.game.coalition_for(self.player).faction.name
-        self.side_note.setText(
-            f"{faction} · Turn {self.game.turn}"
-            if own
-            else f"{faction} · estimate, turn {self.game.turn}"
-        )
-
-        self.economy.refresh(accent, data.economy(self.game, self.player))
+        self.economy.refresh(accent, economy)
         air = self._forces(AIR)
         ground = self._forces(GROUND)
         self.air.refresh(accent, air, self.fold_state(AIR))
         self.ground.refresh(accent, ground, self.fold_state(GROUND))
         self.statistics.show_side(self.player)
         if self.transfers is not None:
-            self.transfers.show_side(self.player)
+            self.transfers.show_side(self.player, self.game if self.limited else None)
 
         needle = self.filter.text().strip()
         current = self.tabs.currentIndex()

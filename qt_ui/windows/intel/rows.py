@@ -152,7 +152,11 @@ class IntelListModel(QAbstractListModel):
         if role == Qt.ItemDataRole.ToolTipRole:
             line = self.line(index)
             if isinstance(line, HeaderLine):
-                return line.group.name
+                return "\n".join(
+                    filter(None, (line.group.name, line.group.intelligence))
+                )
+            if isinstance(line, TypeLine):
+                return line.row.display
             if isinstance(line, EconomyLine):
                 return f"{line.row.name}\n{line.row.detail}"
         return None
@@ -226,6 +230,8 @@ class IntelDelegate(QStyledItemDelegate):
 
     def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:
         line = index.data(Qt.ItemDataRole.UserRole)
+        if isinstance(line, HeaderLine) and line.group.intelligence:
+            return QSize(option.rect.width(), HEADER_HEIGHT + 20)
         heights = {
             HeaderLine: HEADER_HEIGHT,
             TypeLine: ROW_HEIGHT,
@@ -275,6 +281,20 @@ class IntelDelegate(QStyledItemDelegate):
             self._diamond(painter, rect.left() + 30, rect.top() + 14)
             x = rect.left() + 44
 
+        header = QRect(rect)
+        if group.intelligence:
+            header.setHeight(HEADER_HEIGHT)
+            painter.setFont(_font(11.5))
+            painter.setPen(QColor("#B7C6D2"))
+            detail = rect.adjusted(
+                x - rect.left(), HEADER_HEIGHT - 6, -RIGHT_MARGIN, -5
+            )
+            painter.drawText(
+                detail,
+                Qt.AlignmentFlag.AlignVCenter,
+                _elided(painter, group.intelligence, detail.width()),
+            )
+
         painter.setFont(_font(13, demi=True))
         painter.setPen(QColor("#FFFFFF") if hovered else TEXT)
         right = (
@@ -287,7 +307,7 @@ class IntelDelegate(QStyledItemDelegate):
         name_room = max(0, right - x - kind_width - 10)
         name = _elided(painter, group.name, name_room)
         painter.drawText(
-            QRect(x, rect.top(), name_room, rect.height() - 3),
+            QRect(x, rect.top(), name_room, header.height() - 3),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             name,
         )
@@ -300,7 +320,7 @@ class IntelDelegate(QStyledItemDelegate):
                 x + used + 10,
                 rect.top(),
                 max(0, right - x - used - 10),
-                rect.height() - 3,
+                header.height() - 3,
             ),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             kind,
@@ -309,8 +329,8 @@ class IntelDelegate(QStyledItemDelegate):
         self._right_numbers(
             painter,
             rect,
-            share=group.share,
-            count=str(group.count),
+            share=None if group.unknown else group.share,
+            count="—" if group.unknown else str(group.count),
             count_size=15,
             ink=QColor("#FFFFFF") if hovered else TEXT,
         )
@@ -339,13 +359,13 @@ class IntelDelegate(QStyledItemDelegate):
             name,
         )
         used = QFontMetrics(painter.font()).horizontalAdvance(name)
-        if row.variant:
+        if row.variant and used + 6 < room:
             painter.setFont(_font(11.5))
             painter.setPen(MUTED)
             painter.drawText(
-                QRect(x + used + 6, rect.top(), room, rect.height()),
+                QRect(x + used + 6, rect.top(), room - used - 6, rect.height()),
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                row.variant,
+                _elided(painter, row.variant, room - used - 6),
             )
 
         # Relative to the biggest type at this base, grown from the right so it points
@@ -398,7 +418,11 @@ class IntelDelegate(QStyledItemDelegate):
         painter.drawText(
             QRect(rect.left(), rect.top(), rect.width() - RIGHT_MARGIN, rect.height()),
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-            f"{money(section.subtotal, signed=True)} · {round(section.share * 100)}%",
+            (
+                "No info"
+                if section.subtotal is None
+                else f"{money(section.subtotal, signed=True)} · {round(section.share * 100)}%"
+            ),
         )
 
     def _economy_row(
@@ -426,11 +450,13 @@ class IntelDelegate(QStyledItemDelegate):
         self._detail(painter, rect, row)
 
         painter.setFont(mono(14))
-        painter.setPen(DAMAGE if row.income == 0 else INCOME)
+        painter.setPen(
+            MUTED if row.income is None else DAMAGE if row.income == 0 else INCOME
+        )
         painter.drawText(
             QRect(rect.left(), rect.top(), rect.width() - RIGHT_MARGIN, rect.height()),
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-            money(row.income, signed=True),
+            "No info" if row.income is None else money(row.income, signed=True),
         )
 
         right = rect.right() - RIGHT_MARGIN
@@ -468,7 +494,7 @@ class IntelDelegate(QStyledItemDelegate):
         self,
         painter: QPainter,
         rect: QRect,
-        share: float,
+        share: float | None,
         count: str,
         count_size: int,
         ink: QColor,
@@ -483,7 +509,7 @@ class IntelDelegate(QStyledItemDelegate):
                 rect.height() - 3,
             ),
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-            f"{round(share * 100)}%",
+            "" if share is None else f"{round(share * 100)}%",
         )
         painter.setFont(mono(count_size))
         painter.setPen(ink)
