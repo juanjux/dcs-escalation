@@ -186,6 +186,7 @@ class LuaGenerator:
                 clouds = self.game.conditions.weather.clouds
                 recon[name] = {
                     "token": recon_token(self.game, flight, cp),
+                    "base": cp.name,
                     "x": cp.position.x,
                     "z": cp.position.y,
                     "radius": nautical_miles(RECON_RADIUS_NM).meters,

@@ -80,6 +80,50 @@ def test_recon_uses_horizontal_radius_and_strict_cloud_base(
         assert observation.recovered and observation.recon_pass == "pass"
 
 
+@pytest.mark.parametrize("logging", [False, True])
+@pytest.mark.parametrize("player", [False, True])
+def test_recon_confirmation_is_private_for_players_and_logged_for_ai(
+    vm: Any, logging: bool, player: bool
+) -> None:
+    vm.execute("""
+        coalition = {side={BLUE=2, RED=1}}
+        private, allied = {}, {}
+        trigger = {action={
+            outTextForUnit=function(id, text) private[#private+1]={id,text} end,
+            outTextForCoalition=function(side,text) allied[#allied+1]={side,text} end
+        }}
+        function plane:getID() return 7 end
+        function plane:getPlayerName() return self.player end
+        function plane:getCoalition() return 2 end
+        area={x=30,z=40,ceiling=10,radius=50,token="pass",base="Harbour"}
+        ESCALATION_AIRCRAFT_MAINTENANCE.recon={tracked=area}
+    """)
+    if player:
+        vm.globals().plane.player = "Observer"
+    if logging:
+        vm.execute(
+            Path("resources/plugins/missionlog/missionlog.lua").read_text("utf8")
+        )
+    vm.execute("observerSample = EscalationAircraftMaintenance.poll; observerSample()")
+    assert not len(vm.globals().private) and not len(vm.globals().allied)
+    vm.execute("area.ceiling=11; observerSample(); observerSample()")
+    assert state(vm)["recon_pass"] == "pass"
+    assert len(vm.globals().private) == int(player)
+    assert len(vm.globals().allied) == int(logging and not player)
+    if player:
+        message = vm.globals().private[1]
+        assert message[1] == 7 and "RECON RECORDED: Harbour" in message[2]
+        assert "30 seconds" in message[2]
+    elif logging:
+        vm.execute('MISSION_LOG_RECON_RECORDED(plane, "Harbour", "pass")')
+        vm.execute("function plane:getCoalition() return 1 end")
+        vm.execute('MISSION_LOG_RECON_RECORDED(plane, "Other", "other")')
+        assert len(vm.globals().allied) == 1
+        message = vm.globals().allied[1]
+        assert message[1] == 2 and "RECON RECORDED: Harbour" in message[2]
+        assert vm.globals().mission_log_events[1].kind == "recon"
+
+
 def test_recon_survives_departing_the_area_but_not_a_crash(vm: Any) -> None:
     vm.execute("""
         local area = {x=30,z=40,radius=10,token="pass"}
