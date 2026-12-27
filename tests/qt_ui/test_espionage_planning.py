@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox
 from game.ato.airtaaskingorder import AirTaskingOrder
 from game.server import EventStream
 from game.settings import Settings
-from game.settings.settings import CAMPAIGN_MANAGEMENT_PAGE, ESPIONAGE_SECTION
+from game.settings.settings import ESPIONAGE_PAGE, ESPIONAGE_SECTION
 from game.theater import Player
 from qt_ui.models import GameModel
 from qt_ui.simcontroller import SimController
@@ -47,7 +47,7 @@ def test_toggle_while_planning_opfor_returns_to_own_ato(
     def apply() -> None:
         model.set(game)
 
-    group = AutoSettingsGroup(CAMPAIGN_MANAGEMENT_PAGE, ESPIONAGE_SECTION, game, apply)
+    group = AutoSettingsGroup(ESPIONAGE_PAGE, ESPIONAGE_SECTION, game, apply)
     checkbox = group.findChild(QCheckBox)
     assert isinstance(checkbox, QCheckBox)
     checkbox.click()
