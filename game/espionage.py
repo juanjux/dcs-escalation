@@ -91,10 +91,9 @@ class BaseReport:
         aircraft: Counter[str] = Counter()
         ground: Counter[str] = Counter()
         for squadron in cp.squadrons:
-            if squadron.owned_aircraft > 0:
-                aircraft[
-                    f"{squadron.name} · {squadron.aircraft.display_name}"
-                ] += squadron.owned_aircraft
+            # A squadron can remain based here after losing its last aircraft.
+            name = f"{squadron.name} · {squadron.aircraft.display_name}"
+            aircraft[name] += squadron.owned_aircraft
         for unit, count in cp.base.armor.items():
             if count > 0:
                 ground[unit.display_name] += count
