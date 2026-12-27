@@ -28,7 +28,7 @@ class NotificationList(QDialog):
         super().__init__(bell, Qt.WindowType.Popup)
         self.bell = bell
         self.game = bell.game
-        self.morale_expanded = False
+        self.expanded: set[str] = set()
         self.setWindowTitle("Campaign alerts")
         self.setObjectName("campaign-notifications")
         self.resize(590, 560)
@@ -57,28 +57,34 @@ class NotificationList(QDialog):
         column = QVBoxLayout(holder)
         if not self.bell.notices:
             column.addWidget(QLabel("No campaign alerts."))
-        morale = [n for n in self.bell.notices if n.category == "pilot_morale"]
-        grouped = False
+        groups = {
+            "pilot_morale": ("low-morale", "Low morale"),
+            "stale_intel": ("stale-intel", "Outdated intelligence"),
+        }
+        added: set[str] = set()
         for notice in self.bell.notices:
-            if notice.category == "pilot_morale":
-                if not grouped:
-                    column.addWidget(self._morale_group(morale))
-                    grouped = True
-            else:
+            category = notice.category
+            if category not in groups:
                 column.addWidget(self._notice_card(notice))
+            elif category not in added:
+                members = [n for n in self.bell.notices if n.category == category]
+                column.addWidget(self._notice_group(*groups[category], members))
+                added.add(category)
         column.addStretch()
         self.area.setWidget(holder)
 
-    def _morale_group(self, notices: list[CampaignNotice]) -> QWidget:
+    def _notice_group(
+        self, key: str, title: str, notices: list[CampaignNotice]
+    ) -> QWidget:
         group = QWidget()
         column = QVBoxLayout(group)
         column.setContentsMargins(0, 0, 0, 0)
         toggle = QToolButton()
-        toggle.setObjectName("low-morale-toggle")
-        toggle.setText(f"Low morale ({len(notices)})")
+        toggle.setObjectName(f"{key}-toggle")
+        toggle.setText(f"{title} ({len(notices)})")
         toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         toggle.setCheckable(True)
-        toggle.setChecked(self.morale_expanded)
+        toggle.setChecked(key in self.expanded)
         toggle.setMinimumHeight(32)
         toggle.setStyleSheet(
             "QToolButton { color: #f18a7b; background: #1a2934;"
@@ -86,7 +92,7 @@ class NotificationList(QDialog):
         )
         column.addWidget(toggle)
         content = QWidget()
-        content.setObjectName("low-morale-notices")
+        content.setObjectName(f"{key}-notices")
         cards = QVBoxLayout(content)
         cards.setContentsMargins(12, 0, 0, 0)
         for notice in notices:
@@ -94,13 +100,16 @@ class NotificationList(QDialog):
         column.addWidget(content)
 
         def expand(expanded: bool) -> None:
-            self.morale_expanded = expanded
+            if expanded:
+                self.expanded.add(key)
+            else:
+                self.expanded.discard(key)
             toggle.setArrowType(
                 Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow
             )
             content.setVisible(expanded)
 
-        expand(self.morale_expanded)
+        expand(key in self.expanded)
         toggle.toggled.connect(expand)
         return group
 

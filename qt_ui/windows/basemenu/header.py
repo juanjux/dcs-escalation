@@ -636,11 +636,11 @@ class FiguresStrip(QWidget):
                         ("Aircraft", report.squadrons),
                         ("Ground units", report.ground),
                     )
-                ] + [self._air_defence()]
+                ] + [figure("Unknown", "Air defence")]
             return [
                 figure("Unknown", "Aircraft"),
                 figure("Unknown", "Ground units"),
-                self._air_defence(),
+                figure("Unknown", "Air defence"),
             ]
         # An enemy base's third figure is not money you cannot spend: it is what a
         # strike on this base would have to get through.

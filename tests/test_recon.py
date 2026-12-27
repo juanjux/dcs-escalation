@@ -102,6 +102,14 @@ def test_new_report_is_a_snapshot_until_another_pass_returns(sortie: Any) -> Non
     new = report_for(game, cp)
     assert new and new.squadrons.total == 1 and new.ground.total == 0
     assert new.squadrons.age(game.turn) == new.ground.age(game.turn) == 0
+    assert new.previous == first
+    assert new.squadrons.changes_from(first.squadrons) == [("Seventh · MiG", -3)]
+    assert new.ground.changes_from(first.ground) == [("Truck", -5)]
+    _commit(sortie, _pass(sortie))
+    game.turn += 1
+    third = report_for(game, cp)
+    assert third and third.previous and third.previous.previous is None
+    assert not third.squadrons.changes_from(third.previous.squadrons)
     game.settings.espionage_enabled = False
     assert report_for(game, cp) is None
     game.settings.espionage_enabled = True

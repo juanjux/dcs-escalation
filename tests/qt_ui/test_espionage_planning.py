@@ -146,6 +146,16 @@ def test_recon_index_filters_and_opens_snapshot_without_reading_live_units(
     ]
     pane.rows.itemActivated.emit(row, 0)
     open_base.assert_called_once_with(cp, "Intel")
+    game.base_reports[cp.id] = BaseReport(
+        InventoryReport(10, "Reconnaissance", ()),
+        InventoryReport(10, "Reconnaissance", ()),
+        previous=report,
+    )
+    pane.refresh("")
+    assert pane.rows.topLevelItemCount() == 2
+    latest, older = pane.rows.topLevelItem(0), pane.rows.topLevelItem(1)
+    assert latest and latest.text(1) == "Turn 10"
+    assert older and older.text(1) == "Turn 8"
     game.settings.espionage_enabled = False
     pane.refresh("")
     assert not pane.rows.topLevelItemCount()

@@ -75,15 +75,49 @@ def intel(monkeypatch: pytest.MonkeyPatch) -> Any:
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
-def test_espionage_hides_enemy_reports_and_the_independent_statistics_switch(
+def test_espionage_lists_enemy_bases_without_querying_hidden_data(
     intel: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from game.espionage import BaseReport, InventoryReport
+
     intel.game.settings = NS(espionage_enabled=True)
+    intel.red.captured = Player.RED
+    intel.red.last_capture_turn = None
+    intel.blue.captured = Player.BLUE
+    intel.game.theater.controlpoints = [intel.blue, intel.red]
+    intel.game.base_reports = {}
     window = IntelWindow(intel.game, intel.model)
     try:
-        assert not window.side_switch.buttons[Player.RED].isEnabled()
-        window.show_side(Player.RED)
-        assert window.player is Player.BLUE
+        assert window.side_switch.buttons[Player.RED].isEnabled()
+        with monkeypatch.context() as patch:
+
+            def forbidden(*args: Any) -> None:
+                pytest.fail("Enemy intelligence read live data")
+
+            for builder in ("economy", "air_forces", "ground_forces"):
+                patch.setattr(data, builder, forbidden)
+            window.side_switch.buttons[Player.RED].click()
+            assert window.player is Player.RED
+            assert len(window.enemy_views) == 5
+            for index, pane in window.enemy_views.items():
+                window.tabs.setCurrentIndex(index)
+                assert pane.rows.topLevelItemCount() == 1
+                row = pane.rows.topLevelItem(0)
+                assert row is not None
+                assert row.data(0, Qt.ItemDataRole.UserRole) == intel.red.id
+                assert row.text(1) == "No info"
+
+            intel.game.base_reports[intel.red.id] = BaseReport(
+                InventoryReport(11, "Reconnaissance", (("Seven · F-5", 3),)),
+                InventoryReport(11, "Reconnaissance", ()),
+            )
+            for index, expected in ((AIR, "3"), (GROUND, "0"), (0, "No info")):
+                window.tabs.setCurrentIndex(index)
+                row = window.enemy_views[index].rows.topLevelItem(0)
+                assert row is not None and row.text(row.columnCount() - 1) == expected
+        window.show_side(Player.BLUE)
+        assert window.side_switch.buttons[Player.BLUE].isChecked()
         assert not window.statistics.sides[Player.RED].isEnabled()
         assert not window.statistics.sides[Player.RED].isChecked()
         assert window.statistics.sides[Player.BLUE].isChecked()
