@@ -176,6 +176,7 @@ def test_generated_telemetry_only_watches_observers_without_workshops(
     assert area.x == 100 and area.z == -80 and area.radius == 5556
     assert area.ceiling == (False if clear else 1111)
     assert area.token == _pass(sortie)["recon_pass"]
+    assert area.base == sortie.cp.name
 
 
 @pytest.mark.parametrize(

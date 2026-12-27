@@ -19,6 +19,7 @@ MISSION_LOG_DEFAULTS = {
     crashes = true,
     basecaptures = true,
     flightstatus = false,
+    reconnaissance = true,
     intercepts = true,
     monitoring = true,
     defending = true,
@@ -246,6 +247,18 @@ local function describe(unit, enemy)
         return enemy and ("enemy " .. text) or text
     end
     return (enemy and "the enemy " or "the ") .. text
+end
+
+-- Each aircraft must still recover its own observation. Only announce the
+-- first AI observer in each flight to avoid several identical messages.
+local reportedRecon = {}
+function MISSION_LOG_RECON_RECORDED(unit, base, token)
+    local side = unit:getCoalition()
+    if side ~= coalition.side.BLUE or reportedRecon[token] then return end
+    reportedRecon[token] = true
+    record({kind = "recon", side = side, unit = name_of(unit), place = base})
+    announce(side, "reconnaissance", string.format(
+        "RECON RECORDED: %s by %s. Awaiting safe return.", base, describe(unit)))
 end
 
 -- The same information describe() renders, but kept apart: the chronicle needs

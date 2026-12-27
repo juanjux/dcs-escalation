@@ -21,6 +21,17 @@ for _, name in ipairs(config.units) do
     aircraft_damage_state[#aircraft_damage_state + 1] = state
 end
 
+local function confirmRecon(object, area)
+    local player = read(object, "getPlayerName")
+    if type(player) == "string" and player ~= "" then
+        local text = "RECON RECORDED: " .. area.base
+            .. "\nReturn to base. Land and stop for 30 seconds to deliver the report."
+        trigger.action.outTextForUnit(object:getID(), text, 20, false)
+    elseif MISSION_LOG_RECON_RECORDED then
+        MISSION_LOG_RECON_RECORDED(object, area.base, area.token)
+    end
+end
+
 function M.sample(name, object)
     local state = M.states[name]
     object = object or Unit.getByName(name)
@@ -67,6 +78,9 @@ function M.sample(name, object)
             and (point.x - area.x)^2 + (point.z - area.z)^2 <= area.radius^2 then
         state.recon_pass = area.token
         dirty_state = true
+        -- A display or plugin error must not interrupt recovery tracking.
+        local ok, err = pcall(confirmRecon, object, area)
+        if not ok and env then env.warning("Recon confirmation: " .. tostring(err)) end
     end
     local velocity = read(object, "getVelocity")
     local speed
