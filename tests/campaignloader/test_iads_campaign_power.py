@@ -38,8 +38,21 @@ def test_all_potential_iads_sites_have_initial_friendly_power(path: Path) -> Non
         for scenery in cp.preset_locations.scenery
         if IadsRole.for_category(scenery.category) is IadsRole.POWER_SOURCE
     )
+    scenery_power = {
+        site.zone_def.name: cp
+        for cp in theater.controlpoints
+        for site in cp.preset_locations.scenery
+        if IadsRole.for_category(site.category) is IadsRole.POWER_SOURCE
+    }
     for cp in theater.controlpoints:
         for point in cp.preset_locations.iads_power_source:
+            # A scenery installation and its marker can share a name at one
+            # base. Separate bases must never compete for the same network key.
+            assert scenery_power.get(point.original_name, cp) is cp
+            if point.original_name.startswith("Local generator "):
+                assert cp.starting_coalition.is_neutral
+                assert point.original_name == f"Local generator {cp.name}"
+                assert theater.is_on_land(point, ignore_exclusion=True)
             if " IADS Power " in point.original_name:
                 assert theater.is_on_land(
                     point, ignore_exclusion=True
@@ -48,8 +61,6 @@ def test_all_potential_iads_sites_have_initial_friendly_power(path: Path) -> Non
     # Ownership inversion preserves these same-side distances. Checking every
     # marker also covers random group choices, including ones without generators.
     for cp in theater.controlpoints:
-        if cp.starting_coalition.is_neutral:
-            continue
         consumers = [
             (point.original_name, point)
             for kind in CONSUMERS
@@ -63,7 +74,9 @@ def test_all_potential_iads_sites_have_initial_friendly_power(path: Path) -> Non
         )
         for name, position in consumers:
             if not any(
-                side is cp.starting_coalition
+                # Neutral sites have no owner yet. A site with no supply in
+                # range even after capturing the whole region is stranded.
+                (cp.starting_coalition.is_neutral or side is cp.starting_coalition)
                 and position.distance_to_point(source)
                 <= IadsRole.POWER_SOURCE.connection_range().meters
                 for side, source in power

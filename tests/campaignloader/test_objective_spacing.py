@@ -115,6 +115,14 @@ def spacing_signature(mission: dict[str, Any], row: dict[str, Any]) -> str:
                     if group["name"] not in row["moved"]:
                         continue
                     move = row["moved"][group["name"]]
+                    if "original_name" in move:
+                        # Two templates used the same name for a power station
+                        # and a scenery zone. Restore only that recorded rename.
+                        assert move["kind"] == "iads_power_source"
+                        unit = group["units"][1]
+                        assert unit["name"] == group["name"] + " object"
+                        group["name"] = move["original_name"]
+                        unit["name"] = group["name"] + " object"
                     dx = move["new"][0] - move["old"][0]
                     dy = move["new"][1] - move["old"][1]
                     positions = group_positions(group)
