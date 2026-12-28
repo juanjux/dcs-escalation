@@ -329,6 +329,7 @@ class Weapon:
 
 @unique
 class WeaponType(Enum):
+    AAM = "AAM"
     ARM = "ARM"
     LGB = "LGB"
     TGP = "TGP"
@@ -422,7 +423,11 @@ class WeaponGroup:
             try:
                 weapon_type = WeaponType(data["type"])
             except KeyError:
-                weapon_type = WeaponType.UNKNOWN
+                weapon_type = (
+                    WeaponType.AAM
+                    if group_file_path.parent.name == "a2a-missiles"
+                    else WeaponType.UNKNOWN
+                )
             year = data.get("year")
             fallback_name = data.get("fallback")
             if fallback_name:

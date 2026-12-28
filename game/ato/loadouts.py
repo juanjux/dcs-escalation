@@ -12,6 +12,7 @@ from dcs.unittype import FlyingType
 from pydcs_extensions import eurofighter, f16_pobit, syntax_typhoon
 
 from game.ato.flighttype import FlightType
+from game.ato.reconloadout import equipment, recon_pylons
 from game.data.weapons import Pylon, Weapon, WeaponType
 from game.dcs.aircrafttype import AircraftType
 from game.factions.faction import Faction
@@ -83,6 +84,8 @@ def clear_default_loadout_override(aircraft_id: str, task: FlightType) -> bool:
 
 
 class Loadout:
+    AUTO_RECON = "Reconnaissance (automatic)"
+
     def __init__(
         self,
         name: str,
@@ -182,6 +185,13 @@ class Loadout:
                 ammo_type=self.ammo_type,
             )
 
+        if self.name == self.AUTO_RECON and not self.is_custom:
+            # Standard store fallbacks can replace a pod with a missile.
+            # Rebuild the automatic fit from the stores available on this date.
+            return Loadout(
+                self.name, dict(recon_pylons(unit_type, (date, faction))), date
+            )
+
         new_pylons = dict(self.pylons)
         new_settings = self.pylon_settings.copy()
         for pylon_number, weapon in self.pylons.items():
@@ -264,7 +274,41 @@ class Loadout:
 
     @classmethod
     def iter_for(cls, flight: Flight) -> Iterator[Loadout]:
-        return cls.iter_for_aircraft(flight.unit_type)
+        return cls.iter_for_task(flight.unit_type, flight.flight_type)
+
+    @classmethod
+    def iter_for_task(
+        cls, aircraft: AircraftType, task: FlightType
+    ) -> Iterator[Loadout]:
+        """For reconnaissance, put the suggested fit first in both selectors."""
+        if task is not FlightType.RECON:
+            yield from cls.iter_for_aircraft(aircraft)
+            return
+
+        presets = {item.name: item for item in cls.iter_for_aircraft(aircraft)}
+        names = list(cls.default_loadout_names_for(task))
+        if aircraft.dcs_unit_type is syntax_typhoon.SYN_TyphoonFGR4:
+            names.extend(name for name in presets if name.startswith("Range / ferry:"))
+        # Keep a complete preset (including tanks and settings) when possible.
+        fit = recon_pylons(aircraft)
+        required = equipment(fit.values())
+        for name in names:
+            if name not in presets:
+                continue
+            mounted = {n: w for n, w in presets[name].pylons.items() if w}
+            current = equipment(mounted.values())
+            if all(have >= need for have, need in zip(current, required)) and all(
+                Pylon.for_aircraft(aircraft, n).can_equip(w) for n, w in mounted.items()
+            ):
+                yield presets.pop(name)
+                break
+        else:
+            if fit:
+                yield Loadout(cls.AUTO_RECON, dict(fit), None)
+        # Keep older flights that used the empty fallback editable.
+        empty = cls.empty_loadout()
+        yield presets.pop(empty.name, empty)
+        yield from presets.values()
 
     @classmethod
     def iter_for_aircraft(cls, aircraft: AircraftType) -> Iterator[Loadout]:
@@ -406,7 +450,8 @@ class Loadout:
             use_player_override=flight.blue.is_blue,
             variant=(
                 flight.unit_type
-                if flight.unit_type.dcs_unit_type.id == f16_pobit.DCS_ID
+                if flight.flight_type is FlightType.RECON
+                or flight.unit_type.dcs_unit_type.id == f16_pobit.DCS_ID
                 else None
             ),
         )
@@ -439,6 +484,21 @@ class Loadout:
         # A user-chosen default (set via the payload editor's "Set as default"
         # button) takes priority over the "Escalation <task>" name conventions.
         # If its payload is missing or invalid we fall through to the conventions.
+        if task is FlightType.RECON:
+            aircraft_type = variant or next(
+                AircraftType.for_dcs_type(dcs_unit_type), None
+            )
+            if aircraft_type is not None:
+                choices = cls.iter_for_task(aircraft_type, task)
+                default = next(choices)
+                if use_player_override:
+                    saved = get_default_loadout_override(
+                        aircraft_type.payload_key, task
+                    )
+                    if saved:
+                        return next((lo for lo in choices if lo.name == saved), default)
+                return default
+
         names = list(cls.default_loadout_names_for(task))
         if dcs_unit_type is eurofighter.Eurofighter:
             # Distinct names also work when Saved Games contains 1.1.4 defaults.
