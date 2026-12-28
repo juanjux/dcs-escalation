@@ -59,6 +59,33 @@ def test_discount_stays_on_its_side_and_expires(category: str) -> None:
     assert price(blue, category, 10) == 10
 
 
+def test_site_purchase_applies_discounts_and_refunds_the_amount_paid() -> None:
+    from unittest.mock import Mock
+
+    from game.resale import ground_object_sale_value
+    from game.theater.theatergroundobject import SamGroundObject
+    from qt_ui.windows.groundobject.buymodel import buy
+
+    game = _game()
+    game.settings.ground_object_repair_turns = 4
+    game.theater.heading_to_conflict_from = lambda _: "north"
+    apply(game, "discount", "SAM batteries")
+    apply(game, "faster-repairs", "units")
+    coalition = NS(game=game, player=Player.BLUE, budget=100.0)
+    site: Any = Mock(
+        spec=SamGroundObject, coalition=coalition, position=None, sellable=True, value=0
+    )
+    unit = NS(repairable=True, unit_type=NS(price=10))
+    site.units = [unit]
+    selection: Any = NS(groups=[], price=10)
+    buy(selection, site, game, refund=0)
+    assert coalition.budget == 93.5
+    assert not unit.alive and unit.repair_turns_remaining == 2
+    game.turn += 3
+    game.high_command_for(Player.BLUE).end_effects(game)
+    assert ground_object_sale_value(game, site) == 6.5
+
+
 def test_income_and_repair_effects_follow_their_beneficiary() -> None:
     g = _game()
     base = Income(g, Player.RED).total
