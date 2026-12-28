@@ -165,3 +165,34 @@ def test_recon_index_filters_and_opens_snapshot_without_reading_live_units(
     pane.refresh("")
     assert not pane.rows.topLevelItemCount()
     pane.close()
+
+
+def test_recon_tab_shows_only_awarded_data(app: QApplication) -> None:
+    from game.highcommand.orders import HighCommand
+    from qt_ui.windows.intel.recon import ReconReports
+
+    command = HighCommand()
+    game: Any = NS(
+        turn=8,
+        settings=Settings(espionage_enabled=True),
+        theater=NS(controlpoints=[]),
+        high_command=command,
+        high_command_for=lambda side: command,
+        ato_for=lambda side: NS(packages=[]),
+    )
+    pane = ReconReports(game, Mock())
+    pane.refresh("")
+    assert pane.network.isHidden() and pane.plan.isHidden()
+    command.intelligence.network_turn = 7
+    command.intelligence.network = (("Hill", "EWR", "Networked", "Relay"),)
+    command.intelligence.plan_turn = 8
+    pane.refresh("relay")
+    assert not pane.network.isHidden() and not pane.plan.isHidden()
+    assert pane.network.topLevelItemCount() == 1
+    game.turn += 1
+    pane.refresh("nothing")
+    assert pane.plan.isHidden() and not pane.plan.topLevelItemCount()
+    assert not pane.network.topLevelItemCount()
+    game.settings.espionage_enabled = False
+    pane.refresh("")
+    assert pane.network.isHidden()

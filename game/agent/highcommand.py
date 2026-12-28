@@ -14,6 +14,7 @@ from game.highcommand.describe import (
     ticket_state,
     units_standing,
 )
+from game.highcommand.intelligence import intelligence_view
 from game.highcommand.orders import Order, Ticket, tier_name
 from game.highcommand.prizes import CannotGive, Choice, kind_of
 from game.theater.theatergroundobject import MotorpoolGroundObject
@@ -58,6 +59,11 @@ def high_command(game: Game, side: str, history: int = HISTORY_SHOWN) -> dict:
             }
             for loan in command.loans
         ],
+        **(
+            {"intelligence": intel}
+            if (intel := intelligence_view(game, player))
+            else {}
+        ),
         "history": [
             {
                 "turn": entry.turn,
@@ -179,8 +185,7 @@ def ticket_choices(game: Game, side: str, ticket: int, picked: Sequence[str]) ->
 def spend_ticket(
     game: Game, side: str, ticket: int, picked: Sequence[str]
 ) -> schemas.OpResult:
-    """Spend a ticket on what was picked for its steps. It is gone once spent; one the
-    game cannot give now stays, with the reason."""
+    """Spend one credit on the chosen options. A rejected choice costs nothing."""
     try:
         player = views.player_for_side(side)
         command = game.high_command_for(player)

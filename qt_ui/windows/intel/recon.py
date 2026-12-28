@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
@@ -15,9 +15,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from game.espionage import BaseReport, RECON_RADIUS_NM, report_for
+from game.espionage import BaseReport, RECON_RADIUS_NM, planning_fog, report_for
 from game.game import Game
-from game.theater import ControlPoint
+from game.highcommand.intelligence import air_plan
+from game.theater import ControlPoint, Player
 from qt_ui.windows.basemenu.header import PENDING
 
 
@@ -35,7 +36,15 @@ class ReconReports(QWidget):
         self.rows = QTreeWidget()
         self.rows.setRootIsDecorated(False)
         self.rows.setHeaderLabels(
-            ["Base", "Received", "Status", "Squadrons", "Aircraft", "Ground units"]
+            [
+                "Base",
+                "Received",
+                "Status",
+                "Squadrons",
+                "Aircraft",
+                "Ground units",
+                "Source",
+            ]
         )
         self.rows.header().setStretchLastSection(False)
         self.rows.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
@@ -49,10 +58,61 @@ class ReconReports(QWidget):
         layout.setSpacing(12)
         layout.addWidget(self.hint)
         layout.addWidget(self.rows)
+        self.network = QTreeWidget()
+        self.plan = QTreeWidget()
+        for table in (self.network, self.plan):
+            table.setRootIsDecorated(False)
+            table.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+            table.hide()
+            layout.addWidget(table)
+
+    def _refresh_awards(self, needle: str) -> None:
+        for table in (self.network, self.plan):
+            table.clear()
+            table.hide()
+        command = getattr(self.game, "high_command", None)
+        if command is None or not planning_fog(self.game):
+            return
+        intel = command.intelligence
+        if intel.network_turn is not None:
+            self._fill(
+                self.network,
+                [f"SIGINT · Turn {intel.network_turn}", "Role", "State", "Connections"],
+                intel.network,
+                needle,
+            )
+        if intel.plan_turn == self.game.turn:
+            packages = air_plan(self.game, Player.BLUE)
+            self._fill(
+                self.plan,
+                [f"Enemy plan · Turn {self.game.turn}", "TOT", "Flights", "Departure"],
+                packages,
+                needle,
+            )
+            if not packages:
+                self.plan.addTopLevelItem(QTreeWidgetItem(["No packages planned yet."]))
+
+    @staticmethod
+    def _fill(
+        table: QTreeWidget,
+        headers: list[str],
+        data: Sequence[tuple[str, str, str, str]],
+        needle: str,
+    ) -> None:
+        table.setHeaderLabels(headers)
+        for values in data:
+            if needle not in " ".join(values).casefold():
+                continue
+            row = QTreeWidgetItem(list(values))
+            for column, value in enumerate(values):
+                row.setToolTip(column, value)
+            table.addTopLevelItem(row)
+        table.show()
 
     def refresh(self, text: str) -> None:
         self.rows.clear()
         needle = text.casefold().strip()
+        self._refresh_awards(needle)
         entries: list[tuple[ControlPoint, BaseReport]] = []
         for cp in self.game.theater.controlpoints:
             if needle not in cp.name.casefold():
@@ -73,6 +133,7 @@ class ReconReports(QWidget):
                 str(len(air.rows)),
                 str(air.total),
                 str(report.ground.total),
+                air.source,
             ]
             row = QTreeWidgetItem([cp.name, *values])
             row.setData(0, Qt.ItemDataRole.UserRole, cp.id)
@@ -91,7 +152,7 @@ class ReconReports(QWidget):
             hint = "The two most recent reports per base. Double-click to review changes in the latest report."
         else:
             hint = (
-                "No reports yet. Plan a Reconnaissance flight or infiltrate a spy. "
+                "No base reports yet. Plan a Reconnaissance flight or infiltrate a spy. "
                 f"For aerial reconnaissance, fly within {RECON_RADIUS_NM} nm of an enemy "
                 "base below the lowest cloud layer. Then return to a friendly or neutral "
                 "base, land and remain stopped for 30 seconds. The report arrives next turn."
