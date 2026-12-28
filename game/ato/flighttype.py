@@ -60,6 +60,7 @@ class FlightType(Enum):
     SEAD_SWEEP = "SEAD Sweep"  # Reintroduce legacy "engage-whatever-you-can-find" SEAD
     ARMED_RECON = "Armed Recon"
     RECON = "Reconnaissance"
+    SPY = "Agent transport"
     AFAC_AREA = "AFAC — Area"
     AFAC_FRONTLINE = "AFAC — Frontline"
     RECOVERY = "Recovery"
@@ -143,5 +144,6 @@ class FlightType(Enum):
             FlightType.SWEEP: AirEntity.FIGHTER,
             FlightType.TARCAP: AirEntity.FIGHTER,
             FlightType.TRANSPORT: AirEntity.UTILITY,
+            FlightType.SPY: AirEntity.UTILITY,
             FlightType.AIR_ASSAULT: AirEntity.ROTARY_WING,
         }.get(self, AirEntity.UNSPECIFIED)

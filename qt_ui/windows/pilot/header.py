@@ -63,6 +63,7 @@ FATE_CHIPS: dict[PilotStatus, tuple[str, str, str]] = {
     PilotStatus.Wounded: ("WOUNDED", "#C08A72", "#3B2D21"),
     PilotStatus.OnLeave: ("ON LEAVE", ACCENT, PLAYER_CHIP_FILL),
     PilotStatus.Dead: ("KIA", RED, "#3B2523"),
+    PilotStatus.TraitorJailed: ("TRAITOR JAILED", AMBER, "#3B2D21"),
     PilotStatus.Deserted: ("DESERTED", AMBER, "#3B2D21"),
     PilotStatus.Discharged: ("DISCHARGED", "#9FADB9", ""),
 }

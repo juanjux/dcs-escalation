@@ -1,0 +1,525 @@
+"""Campaign, DCS and intelligence boundaries of agent operations."""
+
+from __future__ import annotations
+
+import pickle
+from pathlib import Path
+from types import SimpleNamespace as NS
+from typing import Any
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+import pytest
+from dcs.mapping import Point
+from dcs.terrain import Caucasus
+
+from game.aircraftmaintenance import parse_reports
+from game.ato.flighttype import FlightType
+from game.dcs.skills import SKILL_LADDER
+from game.espionage import BaseReport, reported_base_name
+from game.groundmovement.journey import GroundRoute
+from game.groundmovement.orders import GroundPosition
+from game.groundmovement.settings import distance_per_turn
+from game.highcommand.intelligence import Intelligence, intelligence_view
+from game.settings import Settings
+from game.spies.air import commit, operations, release, transports
+from game.spies.reports import command_history, discover, leave, refresh_live, report
+from game.spies.service import (
+    NM,
+    badge,
+    budgets,
+    buy,
+    check_order,
+    move,
+    point,
+    service,
+)
+from game.spies.turn import advance, chances, defenders, difficulty, resolve, traitor
+from game.squadrons.pilot import PilotStatus
+from game.theater.player import Player
+
+BLUE, RED = Player.BLUE, Player.RED
+
+
+@pytest.fixture
+def world() -> Any:
+    terrain = Caucasus()
+
+    def base(side: Player, x: int) -> Any:
+        return NS(
+            id=uuid4(),
+            captured=side,
+            starting_coalition=side,
+            position=Point(x, 0, terrain),
+            is_fleet=False,
+            is_invisible=False,
+            is_fob=False,
+            last_capture_turn=None,
+            name=side.name,
+            ground_objects=[],
+            squadrons=[
+                NS(name="Seventh", aircraft=NS(display_name="Jet"), owned_aircraft=4)
+            ],
+            base=NS(armor={Mock(display_name="Truck"): 3}),
+            runway_is_destroyable=True,
+            runway_status=NS(damaged=True, repair_turns_remaining=1),
+            total_aircraft_parking=lambda _: 12,
+            income_per_turn=12,
+        )
+
+    def coalition() -> Any:
+        c = NS(budget=20, transfers=[], air_wing=NS(iter_squadrons=lambda: []))
+        c.adjust_budget = lambda amount: setattr(c, "budget", c.budget + amount)
+        return c
+
+    home, away = base(BLUE, 0), base(RED, 50000)
+    bases = [home, away]
+    blue, red = coalition(), coalition()
+    commands = {
+        side: NS(intelligence=Intelligence(), orders=[]) for side in (BLUE, RED)
+    }
+    ato = NS(packages=[])
+    return NS(
+        settings=Settings(espionage_enabled=True),
+        turn=4,
+        base_reports={},
+        home=home,
+        away=away,
+        blue=blue,
+        red=red,
+        coalitions=[blue, red],
+        coalition_for=lambda side: blue if side.is_blue else red,
+        high_command_for=commands.get,
+        ato_for=lambda _: ato,
+        theater=NS(
+            controlpoints=bases,
+            terrain=terrain,
+            is_on_land=lambda _: True,
+            control_points_for=lambda side: [b for b in bases if b.captured == side],
+        ),
+    )
+
+
+def test_initial_staff_purchase_reward_idle_and_capture(world: Any) -> None:
+    g = world
+    net = service(g)
+    assert len(net.agents) == 4 and badge(g, g.home) == 2 and badge(g, g.away) == 0
+    recruit = buy(g, BLUE, g.home)
+    assert g.blue.budget == 0
+    with pytest.raises(ValueError):
+        buy(g, BLUE, g.home)
+    reward = buy(g, BLUE, g.home, reward=True)
+    recruit.xp = 400
+    assert defenders(net, g.home)[0] == recruit and reward not in defenders(net, g.home)
+    g.home.captured = RED
+    g.turn += 1
+    advance(g)
+    assert len(net.agents) == 6 and not net.at(RED, g.home.id)
+    assert all(
+        a.site is None and a.position.x == 20 * NM for a in net.agents if a.side == BLUE
+    )
+    assert any("Displaced" in text for _, _, text in net.news)
+    assert len(pickle.loads(pickle.dumps(net)).agents) == 6
+
+
+def test_loading_existing_campaign_uses_initial_owner(world: Any) -> None:
+    assert badge(world, world.home) == 2
+    assert not hasattr(world, "spy_service")
+    world.home.captured = RED
+    assert badge(world, world.home) == 0
+    net = service(world)
+    assert len(net.agents) == 4 and not net.at(RED, world.home.id)
+    assert len([a for a in net.agents if a.side == BLUE and a.site is None]) == 2
+    world.settings.espionage_enabled = False
+    assert badge(world, world.away) == 0
+    with pytest.raises(ValueError):
+        buy(world, RED, world.away)
+
+
+def test_overland_uses_shared_budgets_and_reserves_slots(world: Any) -> None:
+    g = world
+    net = service(g)
+    road, offroad = budgets(g)
+    assert road == 1.5 * distance_per_turn(g.settings, on_road=True)
+    assert offroad == 1.5 * distance_per_turn(g.settings, on_road=False)
+    a, b = net.at(BLUE, g.home.id)
+    c = buy(g, BLUE, g.home)
+    g.away.position.x = 1.5 * road
+    with patch("game.spies.service.CampaignGroundRouter.for_game") as factory:
+        router = factory.return_value
+        router.base_access_position.side_effect = point
+        router.plan.side_effect = lambda start, end, *_: GroundRoute.from_points(
+            [start, end]
+        )
+        assert move(g, a, g.away) == 2
+        move(g, b, g.away)
+        factory.assert_called_with(g, BLUE, covert=True)
+        with pytest.raises(ValueError, match="Two agents"):
+            check_order(g, c, g.away)
+        gps = GroundPosition(10, 30)
+        move(g, c, gps=gps)
+        router.validate_destination.assert_called_once_with(gps)
+    g.turn += 1
+    advance(g)
+    advance(g)
+    assert a.position.x == pytest.approx(road) and a.site is None
+    assert c.position == gps and not c.journey and c.site is None
+    g.turn += 1
+    with patch("game.spies.turn.random.randint", return_value=100):
+        advance(g)
+    assert badge(g, g.away) == 2
+    assert net.reports[BLUE, g.away.id].level == 2
+
+
+def test_progress_low_roll_live_updates_and_last_departure(world: Any) -> None:
+    g = world
+    net = service(g)
+    base = g.away
+    facility: Any = NS(
+        id=uuid4(),
+        category="factory",
+        control_point=base,
+        is_dead=False,
+        obj_name="Site",
+        name="Site",
+    )
+    base.ground_objects.append(facility)
+    a = net.recruit(BLUE, base)
+    b = net.recruit(BLUE, base)
+    assert reported_base_name(g, facility) == "Base unknown"
+    resolve(g, a, base, 100, {})
+    refresh_live(g)
+    first = g.base_reports[base.id]
+    assert first.squadrons.total == 4 and first.airfield.occupied == 4
+    assert first.ground.source == "Unknown" and first.transfers is None
+    assert net.reports[BLUE, base.id].details == {"Flight plans": ()}
+    g.turn += 1
+    base.squadrons[0].owned_aircraft = 2
+    resolve(g, a, base, 35, {})
+    refresh_live(g)
+    assert net.reports[BLUE, base.id].level == 1
+    assert g.base_reports[base.id].squadrons.total == 2 and first.squadrons.total == 4
+    resolve(g, b, base, 100, {})
+    refresh_live(g)
+    assert g.base_reports[base.id].ground.total == 3
+    assert g.base_reports[base.id].transfers == ()
+    assert "Workshop" in net.reports[BLUE, base.id].details
+    assert reported_base_name(g, facility) == "Base unknown"
+    g.turn += 1
+    resolve(g, a, base, 100, {})
+    refresh_live(g)
+    assert reported_base_name(g, facility) == base.name
+    resolve(g, a, base, 1, {})
+    d = net.reports[BLUE, base.id]
+    assert net.reports[BLUE, base.id].active
+    resolve(g, b, base, 1, {})
+    assert not d.active
+    g.turn += 1
+    base.squadrons[0].owned_aircraft = 0
+    refresh_live(g)
+    assert "1 turn old" in d.date(g.turn)
+    assert g.base_reports[base.id].squadrons.total == 2
+
+
+def test_partial_report_keeps_older_recon_ground_data(world: Any) -> None:
+    g = world
+    base = g.away
+    g.base_reports[base.id] = old = BaseReport.observe(g, base, g.turn - 1)
+    base.base.armor = {}
+    a = service(g).recruit(BLUE, base)
+    discover(g, base, a)
+    refresh_live(g)
+    assert g.base_reports[base.id].ground == old.ground
+
+
+def test_capture_after_one_turn_pays_only_two_defenders(world: Any) -> None:
+    g = world
+    net = service(g)
+    guards = defenders(net, g.home)
+    idle = buy(g, BLUE, g.home)
+    a = net.recruit(RED, g.home)
+    assert chances(a, g.home, guards)[0] > chances(a, g.home, [])[0]
+    assert chances(a, g.home, guards)[1] < chances(a, g.home, [])[1]
+    g.turn += 1
+    with patch("game.spies.turn.random.randint", return_value=1):
+        advance(g)
+        advance(g)
+    assert a.extraction == g.turn and a in net.agents
+    assert a.position.x == 5 * NM and not net.at(RED, g.home.id)
+    g.turn += 1
+    advance(g)
+    assert a not in net.agents
+    assert all(guard.xp == 150 for guard in guards) and idle.xp == 100
+    assert any("captured" in e.detail for e in g.campaign_notifications.events)
+
+
+def test_pilot_stays_until_jailed_and_cannot_be_moved(world: Any) -> None:
+    g = world
+    pilot: Any = NS(
+        id=uuid4(),
+        name="Ghost",
+        player=False,
+        loan_until=None,
+        status=PilotStatus.Active,
+    )
+    sq: Any = NS(
+        settings=g.settings,
+        coalition=NS(game=g),
+        location=g.home,
+        player=BLUE,
+        pilot_skill=lambda p: SKILL_LADDER[3],
+        discharge=Mock(),
+    )
+    with patch("game.spies.turn.random.random", return_value=0):
+        assert traitor(sq, pilot)
+        assert traitor(sq, pilot)
+    (a,) = service(g).at(RED, g.home.id)
+    assert a.skill == 3 and pilot.status == PilotStatus.Active
+    with pytest.raises(ValueError):
+        check_order(g, a, g.away)
+    resolve(g, a, g.home, 1, {pilot.id: (sq, pilot)})
+    sq.discharge.assert_called_once_with(pilot)
+    assert pilot.status == PilotStatus.TraitorJailed and a not in service(g).agents
+
+
+def test_command_center_stages_are_private_and_dated(world: Any) -> None:
+    g = world
+    site = NS(
+        id=uuid4(),
+        name="HQ",
+        category="commandcenter",
+        position=g.away.position,
+        control_point=g.away,
+        is_dead=False,
+    )
+    g.away.ground_objects.append(site)
+    net = service(g)
+    a = net.recruit(BLUE, site)
+    assert difficulty(site) > difficulty(g.away)
+    g.game_stats = NS(data_per_turn=[NS(enemy_units=NS(income=90))])
+    with patch(
+        "game.income.Income",
+        return_value=NS(
+            multiplier=1, total=90, buildings=[NS(name="Garage", income=78)]
+        ),
+    ):
+        discover(g, site, a)
+        refresh_live(g)
+        d = net.reports[BLUE, site.id]
+        assert d.income == 90 and not d.buildings and not d.statistics
+        from qt_ui.windows.intel.model import undisclosed_economy
+
+        assert undisclosed_economy(g).sections[1].subtotal is None
+        discover(g, site, a)
+        refresh_live(g)
+        assert d.buildings == (("Garage", 78),) and command_history(g, "income") == {
+            4: 90
+        }
+        assert undisclosed_economy(g).sections[1].subtotal == 78
+        assert "High Command" not in d.details
+        discover(g, site, a)
+        refresh_live(g)
+        assert "High Command" in d.details
+        assert "agent_reports" in intelligence_view(g, BLUE)
+        assert "agent_reports" not in intelligence_view(g, RED)
+        a.stop(a.position)
+        leave(g, BLUE, site.id)
+        g.turn += 1
+        g.red.budget = 0
+        refresh_live(g)
+        assert d.balance == 20 and not d.active
+
+
+@pytest.mark.parametrize("recovery", [False, True])
+def test_air_transfer_requires_matching_flight_and_turn(
+    world: Any, recovery: bool
+) -> None:
+    g = world
+    net = service(g)
+    a = net.recruit(BLUE, g.away if recovery else g.home)
+    flight: Any = NS(
+        id=uuid4(),
+        flight_type=FlightType.SPY,
+        blue=BLUE,
+        is_helo=recovery,
+        departure=g.home,
+        coalition=NS(game=g),
+    )
+    if recovery:
+        resolve(g, a, g.away, 1, {})
+    sq = NS(
+        location=g.home,
+        aircraft=NS(helicopter=False),
+        capable_of=lambda t: True,
+        can_fulfill_flight=lambda n: True,
+    )
+    g.blue.air_wing.iter_squadrons = lambda: [sq]
+    assert bool(transports(g, a)) != recovery
+    a.flight = flight.id
+    a.destination = g.away.id
+    mapping = NS(aircraft={"lift": NS(flight=flight)})
+    config = operations(g, mapping.aircraft)["lift"]
+    assert config["radius"] == (1 if recovery else 10) * NM
+    debrief: Any = NS(
+        unit_map=mapping,
+        state_data=NS(
+            aircraft_damage=parse_reports([dict(unit="lift", agent_transfer="wrong")])
+        ),
+    )
+    commit(g, debrief)
+    assert operations(g, mapping.aircraft) == {"lift": config}
+    debrief.state_data.aircraft_damage = parse_reports(
+        [dict(unit="lift", agent_transfer=config["token"])]
+    )
+    commit(g, debrief)
+    assert a.flight is None and a.extraction is None
+    assert a.site == (g.home if recovery else g.away).id
+    assert operations(g, mapping.aircraft) == {}
+    a.flight = flight.id
+    a.destination = g.away.id
+    release(flight)
+    assert a.destination is None and a.flight is None
+
+
+@pytest.mark.parametrize("helo,recover", [(False, False), (True, False), (True, True)])
+def test_lua_requires_correct_radius_and_flight_state(
+    helo: bool, recover: bool
+) -> None:
+    lua = pytest.importorskip("lupa.lua51").LuaRuntime()
+    lua.execute("""
+        timer={getTime=function() return 5 end,scheduleFunction=function() end}
+        world={event={},addEventHandler=function() end}
+        Unit={getByName=function() end}
+        messages,smoke,log=0,0,0
+        trigger={smokeColor={Orange=3},action={
+            outTextForUnit=function(id,text) assert(id==42) messages=messages+1 end,
+            smoke=function() smoke=smoke+1 end}}
+        land={getHeight=function() return 0 end}
+        env={info=function() end,warning=error}
+        function MISSION_LOG_AGENT_TRANSFER() log=log+1 end
+        craft={isExist=function() return true end,getLife=function() return 1 end,
+            getLife0=function() return 1 end, getPoint=function() return {x=x,y=0,z=0} end,
+            inAir=function() return airborne end,getID=function() return 42 end,
+            getPlayerName=function() return 'pilot' end}
+        area={token="confirmed",label="Agent",x=0,z=0}
+        ESCALATION_AIRCRAFT_MAINTENANCE={units={"lift"},agents={lift=area}}
+    """)
+    gl = lua.globals()
+    gl.area.helo = helo
+    gl.area.recover = recover
+    gl.area.radius = (1 if recover else 10) * NM
+    lua.execute(
+        Path("resources/plugins/base/aircraft_maintenance.lua").read_text(
+            encoding="utf-8"
+        )
+    )
+    sample = gl.EscalationAircraftMaintenance.sample
+    state = gl.aircraft_damage_state[1]
+    gl.airborne = False
+    gl.x = 0
+    sample("lift", gl.craft)
+    assert state.agent_transfer is None
+    gl.x = gl.area.radius + 1
+    gl.airborne = True
+    sample("lift", gl.craft)
+    assert state.agent_transfer is None
+    gl.x = gl.area.radius
+    if helo:
+        sample("lift", gl.craft)
+        assert state.agent_transfer is None
+        gl.airborne = False
+    sample("lift", gl.craft)
+    sample("lift", gl.craft)
+    assert state.agent_transfer == "confirmed" and gl.messages == gl.log == 1
+    assert gl.smoke == int(recover)
+
+
+def test_high_command_ticket_spends_no_money_and_respects_ownership(world: Any) -> None:
+    from game.highcommand.prizes import CannotGive, Prize, kind_of
+
+    g = world
+    prize = Prize("spy", 5, True, "Agent")
+    kind = kind_of(prize)
+    assert kind and kind.give and kind.needs(g.settings)
+    with pytest.raises(CannotGive):
+        kind.give(g, prize, (str(g.away.id),))
+    kind.give(g, prize, (str(g.home.id),))
+    assert len(service(g).at(BLUE, g.home.id)) == 3 and g.blue.budget == 20
+    g.settings.espionage_enabled = False
+    assert not kind.needs(g.settings)
+
+
+def test_one_success_at_an_installation_records_mixed_units(world: Any) -> None:
+    site = NS(
+        id=uuid4(),
+        name="Depot",
+        category="ware",
+        position=world.away.position,
+        is_iads=False,
+        control_point=world.away,
+        is_dead=False,
+        units=[
+            NS(unit_type="Truck", alive=True),
+            NS(unit_type=None, name="Warehouse", alive=True),
+            NS(unit_type="Car", alive=False),
+        ],
+    )
+    world.away.ground_objects.append(site)
+    net = service(world)
+    a = net.recruit(BLUE, site)
+    resolve(world, a, site, 100, {})
+    refresh_live(world)
+    assert net.reports[BLUE, site.id].details["Site inventory"] == (
+        "1× Truck",
+        "1× Warehouse",
+    )
+    assert difficulty(site) < difficulty(world.away)
+    assert badge(world, site) == 1
+
+
+def test_enemy_gets_an_extraction_attempt(world: Any) -> None:
+    from game.spies.turn import after_planning
+
+    a = service(world).recruit(RED, world.home)
+    resolve(world, a, world.home, 1, {})
+    sq = NS(
+        location=world.away,
+        aircraft=NS(helicopter=True),
+        can_fulfill_flight=lambda n: True,
+        capable_of=lambda t: True,
+    )
+    world.red.air_wing.iter_squadrons = lambda: [sq]
+    with patch("game.spies.air.schedule") as schedule, patch("game.spies.turn.move"):
+        after_planning(world, Mock())
+    schedule.assert_called_once_with(world, a, sq, None)
+
+
+def test_spy_tab_never_lists_an_enemy_and_flags_idle_agents(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtWidgets import QApplication
+    from qt_ui.windows.basemenu.espionage import EspionageTab
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    assert isinstance(app, QApplication)
+    model: Any = NS(game=world)
+    net = service(world)
+    net.recruit(RED, world.home)
+    extra = buy(world, BLUE, world.home)
+    tab = EspionageTab(world.home, model)
+    titles: list[str] = []
+    tab.title_changed.connect(titles.append)
+    tab.refresh(extra)
+    assert "1 idle" in titles[-1] and tab.roster.topLevelItemCount() == 3
+    row = tab.roster.currentItem()
+    assert row is not None and row.text(2) == "Idle"
+    assert not tab.recruit.isEnabled()
+    tab.target.setCurrentIndex(tab.target.findData(str(world.away.id)))
+    assert tab.walk.isEnabled() and not tab.fly.isEnabled()
+    tab.target.setCurrentIndex(0)
+    assert not tab.gps.isHidden()
+    tab.gps.setText("99,-1")
+    tab.walk.click()
+    assert "decimal degrees" in tab.message.text()
+    tab.close()

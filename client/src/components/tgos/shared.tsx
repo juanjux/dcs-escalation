@@ -3,7 +3,11 @@ import {
   Tgo as TgoModel,
 } from "../../api/liberationApi";
 import SplitLines from "../splitlines/SplitLines";
-import { hasPersistentDamage, healthBarSvg } from "../health/health";
+import {
+  agentBadgeSvg,
+  hasPersistentDamage,
+  healthBarSvg,
+} from "../health/health";
 import { Point } from "leaflet";
 import TgoIcon from "./TgoIcon";
 import ms from "milsymbol";
@@ -153,7 +157,7 @@ export function iconForTgo(tgo: TgoModel) {
   const movementColor = movementBarColor(tgo);
   const barColor = movementColor ?? iadsBarColor(tgo);
   const damaged = hasPersistentDamage(tgo.health);
-  if (!repairing && !jammer && !store && !barColor && !damaged) {
+  if (!repairing && !jammer && !store && !barColor && !damaged && !tgo.agents) {
     return new TgoIcon(tgo.id, { iconUrl: symbol.toDataURL(), iconAnchor });
   }
   let svg = healthBarSvg(symbol.asSVG(), tgo.health);
@@ -177,7 +181,9 @@ export function iconForTgo(tgo: TgoModel) {
     svg = relabelAsGps(svg);
   }
   return new TgoIcon(tgo.id, {
-    iconUrl: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
+    iconUrl:
+      "data:image/svg+xml;charset=utf-8," +
+      encodeURIComponent(agentBadgeSvg(svg, tgo.agents)),
     iconAnchor,
   });
 }

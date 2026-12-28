@@ -9,6 +9,18 @@ export function hasPersistentDamage(health?: HealthStatus | null): boolean {
   );
 }
 
+// Keep the anchor and viewBox of the original military symbol intact.
+export function agentBadgeSvg(svg: string, count = 0): string {
+  if (count < 1) return svg;
+  const badge =
+    '<svg x="57%" y="0" width="43%" height="43%" viewBox="0 0 16 16">' +
+    '<circle cx="8" cy="8" r="7.5" fill="#d92e47" stroke="white"/>' +
+    '<text x="8" y="12" text-anchor="middle" fill="white" font-family="sans-serif" font-size="11" font-weight="bold">' +
+    count +
+    "</text></svg>";
+  return svg.replace(/<\/svg>$/, badge + "</svg>");
+}
+
 export function healthBarSvg(
   svg: string,
   health?: HealthStatus | null,

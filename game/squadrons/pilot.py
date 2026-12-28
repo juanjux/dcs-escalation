@@ -192,6 +192,7 @@ class PilotStatus(Enum):
     #: He has had enough and walked away. Counted with the dead rather than the living:
     #: gone is gone, and the squadron has to replace him either way.
     Deserted = "Deserted"
+    TraitorJailed = "Traitor Jailed"
     #: Thrown out by the player. The value is the save format: never rename one of
     #: these, only add.
     Discharged = "Discharged"
@@ -307,6 +308,7 @@ class Pilot:
         return self.status not in (
             PilotStatus.Dead,
             PilotStatus.Deserted,
+            PilotStatus.TraitorJailed,
             PilotStatus.Discharged,
         )
 

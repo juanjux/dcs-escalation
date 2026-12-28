@@ -121,6 +121,26 @@ def intelligence_view(game: Game, side: Player) -> dict[str, Any]:
         return {}
     intel = game.high_command_for(side).intelligence
     result: dict[str, Any] = {}
+    network = getattr(game, "spy_service", None)
+    if network is not None:
+        from game.spies.reports import refresh_live
+
+        refresh_live(game, side)
+        dossiers = [
+            dict(
+                site=d.name,
+                turn=d.turn,
+                live=d.active,
+                details=d.details,
+                bases=d.bases,
+                buildings=d.buildings,
+                statistics=d.statistics,
+            )
+            for (recipient, _), d in network.reports.items()
+            if recipient == side
+        ]
+        if dossiers:
+            result["agent_reports"] = dossiers
     if intel.network_turn is not None:
         result["sigint"] = {"turn": intel.network_turn, "sites": intel.network}
     if intel.plan_turn == game.turn:
@@ -131,7 +151,7 @@ def intelligence_view(game: Game, side: Player) -> dict[str, Any]:
             cp.name: asdict(report)
             for cp in game.theater.control_points_for(side.opponent)
             if (report := _previous(game, side, cp)) is not None
-            and report.squadrons.source == "High Command"
+            and report.squadrons.source in ("High Command", "Spy")
         }
         if observations:
             result["reports"] = observations

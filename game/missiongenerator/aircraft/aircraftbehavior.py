@@ -122,7 +122,7 @@ class AircraftBehavior:
             FlightType.AIR_ASSAULT,
         ]:
             self.configure_transport(group, flight)
-        elif self.task == FlightType.RECON:
+        elif self.task in (FlightType.RECON, FlightType.SPY):
             group.task = Nothing.name
             self.configure_behavior(
                 flight,

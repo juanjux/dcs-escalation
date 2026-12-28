@@ -456,6 +456,7 @@ export type LatLng = {
   lng: number;
 };
 export type ControlPoint = {
+  agents?: number;
   health?: HealthStatus | null;
   id: string;
   name: string;
@@ -551,6 +552,7 @@ export type HealthStatus = {
   units: UnitHealthStatus[];
 };
 export type Tgo = {
+  agents?: number;
   health?: HealthStatus | null;
   id: string;
   name: string;

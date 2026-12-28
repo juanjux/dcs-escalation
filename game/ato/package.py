@@ -227,6 +227,10 @@ class Package(RadioFrequencyContainer):
 
     def remove_flight(self, flight: Flight) -> set[Package]:
         """Remove the flight and return the packages that lost a prerequisite."""
+        if getattr(flight, "flight_type", None) is FlightType.SPY:
+            from game.spies.air import release
+
+            release(flight)
         self.flights.remove(flight)
         self._db.remove(flight.id)
         affected: set[Package] = set()
@@ -294,6 +298,7 @@ class Package(RadioFrequencyContainer):
             FlightType.AIR_ASSAULT,
             FlightType.ARMED_RECON,
             FlightType.RECON,
+            FlightType.SPY,
             FlightType.AFAC_AREA,
             FlightType.AFAC_FRONTLINE,
             FlightType.SEAD,

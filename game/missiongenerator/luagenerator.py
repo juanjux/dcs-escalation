@@ -193,13 +193,16 @@ class LuaGenerator:
                     "ceiling": clouds.base if clouds is not None else False,
                 }
         observe_all = settings.aircraft_maintenance_enabled or morale_telemetry
-        if not observe_all and not recon:
+        from game.spies.air import operations
+
+        spies = operations(self.game, self.unit_map.aircraft)
+        if not observe_all and not recon and not spies:
             return
-        observed = self.unit_map.aircraft if observe_all else recon
+        observed = list(self.unit_map.aircraft) if observe_all else [*recon, *spies]
         names = ",".join(f'"{escape_string_for_lua(name)}"' for name in observed)
         preamble = (
             f'ESCALATION_AIRCRAFT_MAINTENANCE = {{mission_id="{uuid4()}",'
-            f"units={{{names}}},recon={dump_config(recon)}}}"
+            f"units={{{names}}},recon={dump_config(recon)},agents={dump_config(spies)}}}"
         )
         trigger = TriggerStart(comment="Aircraft maintenance telemetry")
         trigger.add_action(DoScript(String(preamble)))

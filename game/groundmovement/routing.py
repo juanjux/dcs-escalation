@@ -249,16 +249,18 @@ class CampaignGroundRouter:
         )
 
     @classmethod
-    def for_game(cls, game: Game, owner: Player) -> CampaignGroundRouter:
+    def for_game(
+        cls, game: Game, owner: Player, *, covert: bool = False
+    ) -> CampaignGroundRouter:
         from game.groundmovement.territory import friendly_segment_checker
 
         roads = []
         access = []
         for base in game.theater.controlpoints:
-            if not base.is_friendly(owner):
+            if not covert and not base.is_friendly(owner):
                 continue
             for destination, points in base.convoy_routes.items():
-                if not destination.is_friendly(owner):
+                if not covert and not destination.is_friendly(owner):
                     continue
                 try:
                     road = GroundRoute.from_points(
@@ -281,7 +283,9 @@ class CampaignGroundRouter:
             roads,
             access,
             convoy_corridors=True,
-            offroad_permission=friendly_segment_checker(game, owner),
+            offroad_permission=(
+                None if covert else friendly_segment_checker(game, owner)
+            ),
             runways=runway_clearances(game.theater.terrain),
         )
 

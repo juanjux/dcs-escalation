@@ -433,6 +433,7 @@ class Loadout:
         # OCA/Aircraft falls back to BAI, which falls back to CAS.
         loadout_names[FlightType.BAI].extend(loadout_names[FlightType.CAS])
         loadout_names[FlightType.ARMED_RECON].extend(loadout_names[FlightType.CAS])
+        loadout_names[FlightType.SPY].extend(loadout_names[FlightType.FERRY])
         loadout_names[FlightType.RECON].extend(loadout_names[FlightType.FERRY])
         loadout_names[FlightType.OCA_AIRCRAFT].extend(loadout_names[FlightType.BAI])
         # DEAD also falls back to BAI.

@@ -237,6 +237,28 @@ def _active(game: Game) -> list[CampaignNotice]:
                         True,
                     )
                 )
+    from game.espionage import planning_fog
+    from game.spies.service import CAP, service, sites, is_base, owner
+
+    if planning_fog(game) and getattr(game, "spy_service", None):
+        network = service(game)
+        for site in sites(game).values():
+            if owner(site) != Player.BLUE:
+                continue
+            extra = len(network.at(Player.BLUE, site.id)) - CAP
+            if extra > 0:
+                alerts.append(
+                    CampaignNotice(
+                        f"idle:{site.id}:{game.turn}",
+                        "espionage",
+                        f"{site.name} · {extra} idle",
+                        "Only the two best agents contribute to counterintelligence. Reassign idle agents.",
+                        game.turn,
+                        "base" if is_base(site) else "tgo",
+                        str(site.id),
+                        True,
+                    )
+                )
     return alerts
 
 
