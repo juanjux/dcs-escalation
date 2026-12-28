@@ -297,7 +297,7 @@ def test_a_prize_drawn_for_the_enemy_is_given_to_the_enemy(income: None) -> None
 def test_prizes_are_drawn_for_the_side_asked() -> None:
     from game.highcommand.prizes import Prizes
 
-    settings = SimpleNamespace(live_pilots_enabled=False, morale_enabled=False)
+    settings = Settings(live_pilots_enabled=False, morale_enabled=False)
     faction: Any = SimpleNamespace(
         aircraft=[], awacs=[], tankers=[], frontline_units=[]
     )

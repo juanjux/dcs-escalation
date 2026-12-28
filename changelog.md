@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[High Command]** Earn pilot and package XP, temporary crews, Aces and permanent squadron capacity.
 * **[Intelligence]** Review dated enemy forces, runway repairs, parking and transfers in the regular Intelligence tabs.
 * **[Map]** Show forward speed vectors for aircraft and munitions and squares for ground units.
 * **[Campaign]** Enable espionage to hide enemy air plans, base inventories and intelligence reports during planning.

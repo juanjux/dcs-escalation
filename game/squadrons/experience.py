@@ -250,6 +250,7 @@ XP_WOUND = "Wounded"
 XP_MORALE = "Morale"
 XP_LEARNING = "Flew with better pilots"
 XP_COMPANY = "Flew with friends"
+XP_COMMAND = "High Command"
 XP_HELD_BACK = "Held back"
 
 #: The order the reasons are shown in, whatever order they were collected in.
@@ -266,6 +267,7 @@ XP_REASON_ORDER = (
     XP_MORALE,
     XP_LEARNING,
     XP_COMPANY,
+    XP_COMMAND,
     XP_HELD_BACK,
 )
 

@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from dcs.mapping import Point
 
     from game import Game
+    from game.squadrons.squadron import Squadron
     from game.dcs.aircrafttype import AircraftType
     from game.factions.faction import Faction
     from game.squadrons.pilot import Pilot
@@ -333,6 +334,7 @@ class Prizes:
         offered: Iterable[Prize] = (),
         *,
         squadron_turns: int = 3,
+        package_credit: bool = True,
     ) -> Optional[Prize]:
         """A prize for an objective of this score. The same seed draws the same one."""
         rng = random.Random(str(seed))
@@ -343,6 +345,7 @@ class Prizes:
             if kind.min_score <= score <= kind.max_score
             and kind.needs(self.settings)
             and kind.give is not None
+            and (package_credit or kind.key != "package-xp")
         ]
         rng.shuffle(kinds)
         context = Context(
@@ -427,7 +430,7 @@ def _cash(score: int, context: Context) -> Worked:
     )
 
 
-@_kind("pilots")
+@_kind("pilots", ticket=True, needs=lambda s: s.enable_squadron_pilot_limits)
 def _pilots(score: int, context: Context) -> Worked:
     count = half_up(score)
     rung = RUNGS[min(len(RUNGS), half_up(score)) - 1]
@@ -619,7 +622,7 @@ def _squadron(score: int, context: Context) -> Worked:
     )
 
 
-@_kind("ace", min_score=7, needs=_live_pilots)
+@_kind("ace", min_score=7, ticket=True, needs=_live_pilots)
 def _ace(score: int, context: Context) -> Worked:
     return (
         "An Ace joins a squadron of our choice. A full squadron retires one of its "
@@ -692,7 +695,7 @@ def _heal(score: int, context: Context) -> Worked:
     )
 
 
-@_kind("pilot-limit")
+@_kind("pilot-limit", ticket=True, needs=lambda s: s.enable_squadron_pilot_limits)
 def _pilot_limit(score: int, context: Context) -> Worked:
     return (
         f"A squadron of our choice takes {score} more pilots, for good.",
@@ -700,7 +703,7 @@ def _pilot_limit(score: int, context: Context) -> Worked:
     )
 
 
-@_kind("aircraft-limit")
+@_kind("aircraft-limit", ticket=True, needs=lambda s: s.enable_squadron_aircraft_limits)
 def _aircraft_limit(score: int, context: Context) -> Worked:
     return (
         f"A squadron of our choice takes {score} more aircraft, for good.",
@@ -788,6 +791,144 @@ def _wounded_pilots(game: Game, prize: Prize, picked: tuple[str, ...]) -> list[C
         for squadron, pilot in _our_pilots(game, prize.side)
         if pilot.status is PilotStatus.Wounded
     ]
+
+
+def _permanent_squadrons(game: Game, prize: Prize) -> Iterable[Squadron]:
+    command = game.high_command_for(prize.side)
+    loans = {loan.squadron.id for loan in command.loans}
+    for squadron in game.coalition_for(prize.side).air_wing.iter_squadrons():
+        if squadron.id not in loans:
+            yield squadron
+
+
+def _retirements(squadron: Squadron) -> list[Choice]:
+    if not squadron.pilot_limits_enabled or squadron.unfilled_pilot_slots() > 0:
+        return [Choice("vacancy", "Use an open slot")]
+    return [
+        Choice(
+            str(p.id),
+            "Retire " + format_pilot_name(p.name, squadron.settings),
+            f"{p.record.xp} XP",
+        )
+        for p in squadron.available_pilots
+        if not p.player and p.alive and p.loan_until is None
+    ]
+
+
+def _personnel_choices(
+    game: Game, prize: Prize, picked: tuple[str, ...]
+) -> list[Choice]:
+    result = []
+    for sq in _permanent_squadrons(game, prize):
+        if prize.kind == "ace" and not _retirements(sq):
+            continue
+        if prize.kind in {"pilot-limit", "pilots"} and not sq.pilot_limits_enabled:
+            continue
+        if (
+            prize.kind == "aircraft-limit"
+            and not game.settings.enable_squadron_aircraft_limits
+        ):
+            continue
+        result.append(
+            Choice(
+                str(sq.id),
+                sq.name,
+                f"{sq.aircraft} at {sq.location.name}",
+                sq.location.position,
+            )
+        )
+    return result
+
+
+def _retirement_choices(
+    game: Game, prize: Prize, picked: tuple[str, ...]
+) -> list[Choice]:
+    return next(
+        (
+            _retirements(sq)
+            for sq in _permanent_squadrons(game, prize)
+            if str(sq.id) == picked[0]
+        ),
+        [],
+    )
+
+
+_PERSONNEL_STEP = Step("Which squadron?", _personnel_choices)
+
+
+@_gives("pilot-limit", _PERSONNEL_STEP)
+@_gives("aircraft-limit", _PERSONNEL_STEP)
+@_gives("pilots", _PERSONNEL_STEP)
+@_gives(
+    "ace",
+    _PERSONNEL_STEP,
+    Step("Which pilot should retire?", _retirement_choices, auto=True),
+)
+def _give_personnel(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
+    from game.dcs.skills import xp_thresholds
+    from game.squadrons.pilot import Pilot
+    from game.highcommand.orders import Effect
+
+    if len(picked) != (2 if prize.kind == "ace" else 1) or not any(
+        c.key == picked[0] for c in _personnel_choices(game, prize, ())
+    ):
+        raise CannotGive("Choose an eligible squadron.")
+    sq = next(s for s in _permanent_squadrons(game, prize) if str(s.id) == picked[0])
+    if prize.kind == "pilot-limit":
+        sq.pilot_limit_override = sq.pilot_limit + prize.term("pilots")
+        return f"{sq.name} can now hold {sq.pilot_limit} pilots."
+    if prize.kind == "aircraft-limit":
+        sq.max_size += prize.term("aircraft")
+        return f"{sq.name} can now hold {sq.max_size} aircraft."
+
+    temporary = prize.kind == "pilots"
+    skill = prize.term("skill") if temporary else "Ace"
+    count = prize.term("pilots") if temporary else 1
+    recruits = [Pilot.random(sq.faker) for _ in range(count)]
+    if not temporary:
+        if not any(c.key == picked[1] for c in _retirements(sq)):
+            raise CannotGive("The pilot is no longer available.")
+        if picked[1] != "vacancy":
+            sq.discharge(next(p for p in sq.available_pilots if str(p.id) == picked[1]))
+    for recruit in recruits:
+        recruit.record.xp = xp_thresholds(game.settings)[RUNGS.index(skill)]
+        if temporary:
+            recruit.loan_until = game.turn + prize.term("turns")
+        sq.current_roster.append(recruit)
+        sq.joins_the_pool(recruit)
+    label = f"{counted(count,skill+' pilot')} assigned to {sq.name}"
+    if temporary:
+        game.high_command_for(prize.side).effects.append(
+            Effect(prize.kind, label, sq.name, game.turn + prize.term("turns"))
+        )
+    return label + "."
+
+
+@_gives("faction-xp")
+def _give_experience(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
+    from game.highcommand.orders import Effect
+
+    percent = prize.term("percent")
+    game.high_command_for(prize.side).effects.append(
+        Effect(
+            prize.kind,
+            f"+{percent:g}% pilot XP",
+            "High Command",
+            game.turn + prize.term("turns"),
+            xp_percent=percent,
+        )
+    )
+    return prize.line
+
+
+@_gives("package-xp")
+def _give_package_experience(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
+    # Already included in the sortie XP and promotion checks at debrief.
+    return (
+        prize.line
+        if dict(prize.terms).get("credited")
+        else "No flying package was credited with the destruction."
+    )
 
 
 @_gives("cash")

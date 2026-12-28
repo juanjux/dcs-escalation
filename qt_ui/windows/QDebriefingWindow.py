@@ -35,6 +35,7 @@ from game.squadrons.experience import (
     MoraleShift,
     XP_AIR,
     XP_BUILDINGS,
+    XP_COMMAND,
     XP_COMPANY,
     XP_DAMAGE,
     XP_RECON,
@@ -662,6 +663,7 @@ XP_REASON_COLOURS: dict[str, str] = {
     XP_WOUND: WOUNDED,
     XP_MORALE: AMBER,
     XP_LEARNING: AMBER,
+    XP_COMMAND: AMBER,
     XP_COMPANY: AMBER,
     XP_HELD_BACK: OURS,
 }

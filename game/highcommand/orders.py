@@ -141,6 +141,7 @@ class Effect(SaveCompatible):
     earned_by: str
     #: The first turn it no longer applies.
     until: int
+    xp_percent: float = 0.0
 
     def turns_left(self, turn: int) -> int:
         return self.until - turn
@@ -233,6 +234,7 @@ class HighCommand(SaveCompatible):
             if chosen.prize is not None and repeats_offer(chosen.prize, offered):
                 prize = Prizes.of(game, self.side).draw(
                     chosen.score,
+                    package_credit=chosen.package_credit,
                     seed=f"{game.turn}:{chosen.name}",
                     offered=offered,
                     squadron_turns=priority_band(tier, count) + 1,
@@ -295,6 +297,48 @@ class HighCommand(SaveCompatible):
         self.tickets.remove(ticket)
         self.note(game.turn, SPENT, "Ticket spent", line)
         return line
+
+    def package_bonuses(self, game: Game, debriefing: Debriefing) -> dict[int, int]:
+        """Credit the package that finished each site while the mission still exists."""
+        pending = {
+            o.objective: o
+            for o in self.orders
+            if o.prize and o.prize.kind == "package-xp"
+        }
+        if not pending:
+            return {}
+        lost = {id(m.theater_unit) for m in debriefing.ground_object_losses}
+        lost.update(id(m.ground_unit) for m in debriefing.scenery_object_losses)
+        for tgo in game.theater.ground_objects:
+            if tgo.name in pending and (
+                tgo.control_point.captured != self.side.opponent
+                or any(u.alive and id(u) not in lost for u in tgo.units)
+            ):
+                del pending[tgo.name]
+        bonuses: dict[int, int] = {}
+        for detail in reversed(debriefing.state_data.kill_details):
+            if not isinstance(detail, dict) or not pending:
+                continue
+            victim = debriefing.resolve_killed_object(str(detail.get("target", "")))
+            unit = getattr(victim, "theater_unit", None) or getattr(
+                victim, "ground_unit", None
+            )
+            if (
+                unit is None
+                or id(unit) not in lost
+                or unit.ground_object.name not in pending
+            ):
+                continue
+            order = pending.pop(unit.ground_object.name)
+            killer = debriefing.unit_map.flight(str(detail.get("initiator", "")))
+            if killer is None or killer.flight.squadron.player != self.side:
+                continue
+            package = id(killer.flight.package)
+            prize = order.prize
+            assert prize is not None
+            bonuses[package] = bonuses.get(package, 0) + prize.term("percent")
+            order.prize = replace(prize, terms=prize.terms + (("credited", True),))
+        return bonuses
 
     def note_results(self, game: Game, debriefing: Debriefing) -> None:
         """Mark the orders a mission achieved that its aftermath cannot show. To be

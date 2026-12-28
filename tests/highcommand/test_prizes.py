@@ -123,11 +123,11 @@ def test_modest_utility_rewards_and_combat_loans_have_separate_score_ranges() ->
 
 def test_a_kind_the_game_cannot_give_yet_is_never_drawn() -> None:
     prizes = Prizes(_settings(), *_side(GroupTask.SHORAD))
-    cannot = {kind.key for kind in KINDS if kind.give is None}
+    from unittest.mock import patch
 
-    drawn = {prize.kind for s in range(300) if (prize := prizes.draw(10, s))}
-
-    assert cannot and not drawn & cannot
+    unavailable = PrizeKind("unavailable", _kind("cash").work_out)
+    with patch("game.highcommand.prizes.KINDS", [unavailable]):
+        assert prizes.draw(10, 1) is None
 
 
 def test_kinds_the_campaign_cannot_give_are_never_drawn() -> None:

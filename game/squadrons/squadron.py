@@ -535,6 +535,12 @@ class Squadron:
         self._cohesion = None
         if self.destination is not None:
             self.relocate_to(self.destination)
+        for pilot in self.living_pilots:
+            if (
+                pilot.loan_until is not None
+                and pilot.loan_until <= self.coalition.game.turn
+            ):
+                self.discharge(pilot)
         self.tend_the_wounded()
         self.tend_morale(self.coalition.game.turn)
         self.replenish_lost_pilots()
@@ -963,7 +969,7 @@ class Squadron:
         return.
 
         """
-        return self.pilot_limit - len(self.living_pilots)
+        return self.pilot_limit - sum(p.loan_until is None for p in self.living_pilots)
 
     @property
     def number_of_available_pilots(self) -> int:
