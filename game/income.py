@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from game.highcommand.pricing import benefit
 from game.config import REWARDS
 from game.theater.player import Player
 
@@ -35,6 +36,7 @@ class Income:
             self.multiplier = game.settings.player_income_multiplier
         else:
             self.multiplier = game.settings.enemy_income_multiplier
+        self.multiplier *= 1 - benefit(game, player, "enemy-income") / 100
         self.control_points = []
         self.buildings = []
 
@@ -59,4 +61,4 @@ class Income:
 
         self.from_bases = sum(cp.income_per_turn for cp in self.control_points)
         self.total_buildings = sum(b.income for b in self.buildings)
-        self.total = (self.total_buildings + self.from_bases) * self.multiplier
+        self.total: float = (self.total_buildings + self.from_bases) * self.multiplier

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from game.data.groups import GroupTask
+from game.theater import Player
 from qt_ui.windows.groundobject.buymodel import Selection, here_now, section_of
 
 
@@ -152,7 +153,7 @@ def test_buying_drops_the_cached_threat_ring_of_what_stood_there() -> None:
     site: Any = SimpleNamespace(
         position=None,
         heading="south",
-        coalition=SimpleNamespace(budget=100),
+        coalition=SimpleNamespace(budget=100, player=Player.BLUE),
         clear=lambda: cleared.append("site"),
         units=[],
     )

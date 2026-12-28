@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 )
 from dcs import Point
 
+from game.highcommand.pricing import repair_turns
 from game import Game
 from game.ato import FlightType
 from game.config import REWARDS
@@ -943,7 +944,12 @@ class QGroundObjectMenu(QDialog):
             and self.game.blue.budget >= price > 0
         ):
             self.game.blue.budget -= price
-            turns = self.game.settings.ground_object_repair_turns
+            turns = repair_turns(
+                self.game,
+                Player.BLUE,
+                "units",
+                self.game.settings.ground_object_repair_turns,
+            )
             if turns == 0:
                 self._revive(unit)
                 logging.info(f"Repaired unit: {unit.unit_name}")
@@ -984,7 +990,12 @@ class QGroundObjectMenu(QDialog):
             and self.game.blue.budget >= price > 0
         ):
             self.game.blue.budget -= price
-            turns = self.game.settings.building_repair_turns
+            turns = repair_turns(
+                self.game,
+                Player.BLUE,
+                "buildings",
+                self.game.settings.building_repair_turns,
+            )
             if turns == 0:
                 self._revive(unit)
                 logging.info(f"Repaired building: {unit.unit_name}")

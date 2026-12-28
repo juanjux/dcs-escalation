@@ -13,6 +13,7 @@ from typing import Iterator, Optional, Sequence, Type
 
 from dcs.unittype import UnitType
 
+from game.highcommand.pricing import repair_turns as duration, site_price
 from game import Game
 from game.armedforces.forcegroup import ForceGroup
 from game.data.groups import GroupRole, GroupTask
@@ -262,7 +263,7 @@ def buy(
         or ground_object.heading
     )
     coalition = ground_object.coalition
-    coalition.budget -= selection.price - refund
+    coalition.budget -= site_price(ground_object, selection.price) - refund
     # Clearing drops the cached threat ring too, which the combat simulation reads.
     ground_object.clear()
 
@@ -282,7 +283,9 @@ def buy(
             except LayoutException:
                 logging.exception(f"Could not create {slot.option.name}")
 
-    repair_turns = game.settings.ground_object_repair_turns
+    repair_turns = duration(
+        game, coalition.player, "units", game.settings.ground_object_repair_turns
+    )
     if game.turn and repair_turns > 0:
         # Player purchases respect repair delays like AI repairs.
         for unit in ground_object.units:
@@ -290,3 +293,5 @@ def buy(
                 continue
             unit.alive = False
             unit.repair_turns_remaining = repair_turns
+            if unit.unit_type is not None:
+                unit.repair_cost_paid = site_price(ground_object, unit.unit_type.price)

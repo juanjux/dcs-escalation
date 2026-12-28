@@ -1478,9 +1478,9 @@ class SquadronDialog(QDialog):
             f"{self.squadron.location}"
         )
         can_buy = self.purchase_adapter.can_buy(self.squadron)
-        from game.highcommand.loans import LOAN_TRADE_ERROR, loan_for
+        from game.highcommand.loans import LOAN_TRADE_ERROR, trade_locked
 
-        loaned = loan_for(self.squadron) is not None
+        loaned = trade_locked(self.squadron)
         self.buy_aircraft_button.setEnabled(can_buy)
         self.buy_aircraft_button.setToolTip(
             "Buy aircraft. Use Shift or Ctrl to buy 10 or 5 at once."

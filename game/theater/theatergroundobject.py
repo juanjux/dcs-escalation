@@ -508,12 +508,14 @@ class BuildingGroundObject(TheaterGroundObject):
         return self.repair_cost() > 0
 
     def repair_cost(self) -> float:
+        from game.highcommand.pricing import price
+
         # IADS infrastructure is priced directly rather than off income, which it does
         # not have. The multipliers and bonuses below are all income-shaped, so they do
         # not apply.
         flat_cost = IADS_REPAIR_COST.get(self.category)
         if flat_cost is not None:
-            return flat_cost
+            return price(self.control_point.coalition, "building repairs", flat_cost)
         income = REWARDS.get(self.category, 0.0)
         if income <= 0:
             return 0.0
@@ -523,7 +525,7 @@ class BuildingGroundObject(TheaterGroundObject):
             cost += settings.building_repair_ammo_bonus
         if self.is_factory:
             cost += settings.building_repair_factory_bonus
-        return cost
+        return price(self.control_point.coalition, "building repairs", cost)
 
 
 class NavalGroundObject(TheaterGroundObject, ABC):

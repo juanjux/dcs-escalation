@@ -279,6 +279,10 @@ class HighCommand(SaveCompatible):
         """Drop the effects that have run out, and say which."""
         over = [effect for effect in self.effects if game.turn >= effect.until]
         for effect in over:
+            if effect.kind == "loaned-aircraft":
+                from game.highcommand.benefits import return_aircraft
+
+                return_aircraft(game, self.side, effect)
             self.effects.remove(effect)
         return [f"{effect.label} is over." for effect in over]
 

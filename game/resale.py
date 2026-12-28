@@ -23,7 +23,11 @@ def ground_object_sale_value(game: Game, site: TheaterGroundObject) -> float:
         return 0.0
     # Paid repairs/construction have not arrived yet: cancel them at full price.
     pending = sum(
-        unit.unit_type.price
+        (
+            paid
+            if (paid := getattr(unit, "repair_cost_paid", None)) is not None
+            else unit.unit_type.price
+        )
         for unit in site.units
         if not unit.alive
         and unit.repair_turns_remaining is not None

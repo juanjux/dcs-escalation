@@ -1,12 +1,17 @@
 from abc import abstractmethod
 from typing import Any, Callable, Generic, Optional, TypeVar
 
+from game.highcommand.pricing import price as purchase_price
 from game import Game
 from game.coalition import Coalition
 from game.dcs.aircrafttype import AircraftType
 from game.dcs.groundunittype import GroundUnitType
 from game.dcs.unittype import UnitType
-from game.highcommand.loans import LOAN_TRADE_ERROR, loan_for, require_owned_aircraft
+from game.highcommand.loans import (
+    LOAN_TRADE_ERROR,
+    trade_locked,
+    require_owned_aircraft,
+)
 from game.squadrons import Squadron
 from game.resale import pending_aircraft_sale_values, resale_value
 from game.theater import ControlPoint, ParkingType
@@ -112,7 +117,7 @@ class PurchaseAdapter(Generic[ItemType]):
     def do_cancel_sale(self, item: ItemType) -> None: ...
 
     @abstractmethod
-    def price_of(self, item: ItemType) -> int: ...
+    def price_of(self, item: ItemType) -> float: ...
 
     @abstractmethod
     def name_of(self, item: ItemType, multiline: bool = False) -> str: ...
@@ -150,7 +155,7 @@ class AircraftPurchaseAdapter(PurchaseAdapter[Squadron]):
         return item.owned_aircraft
 
     def can_buy(self, item: Squadron) -> bool:
-        if loan_for(item) is not None or self.control_point.sunk:
+        if trade_locked(item) or self.control_point.sunk:
             return False
         parking_type = ParkingType().from_squadron(item)
         unclaimed_parking = self.control_point.unclaimed_parking(parking_type)
@@ -161,7 +166,7 @@ class AircraftPurchaseAdapter(PurchaseAdapter[Squadron]):
         )
 
     def why_cannot_buy(self, item: Squadron) -> str:
-        if loan_for(item) is not None:
+        if trade_locked(item):
             return LOAN_TRADE_ERROR
         if self.control_point.sunk:
             return f"{self.control_point} has sunk"
@@ -179,10 +184,10 @@ class AircraftPurchaseAdapter(PurchaseAdapter[Squadron]):
         return "not available"
 
     def can_sell(self, item: Squadron) -> bool:
-        return loan_for(item) is None and item.untasked_aircraft > 0
+        return not trade_locked(item) and item.untasked_aircraft > 0
 
     def can_sell_or_cancel(self, item: Squadron) -> bool:
-        return loan_for(item) is None and super().can_sell_or_cancel(item)
+        return not trade_locked(item) and super().can_sell_or_cancel(item)
 
     def do_purchase(self, item: Squadron) -> None:
         self._require_tradeable(item)
@@ -211,8 +216,11 @@ class AircraftPurchaseAdapter(PurchaseAdapter[Squadron]):
             return pending_aircraft_sale_values(item)[-1]
         return self.price_of(item)
 
-    def price_of(self, item: Squadron) -> int:
-        return item.aircraft.price
+    def price_of(self, item: Squadron) -> float:
+        return purchase_price(self.coalition, "aircraft", item.aircraft.price)
+
+    def sale_price_of(self, item: Squadron) -> float:
+        return resale_value(self.coalition.game.settings, item.aircraft.price)
 
     def name_of(self, item: Squadron, multiline: bool = False) -> str:
         if multiline:
@@ -317,8 +325,8 @@ class GroundUnitPurchaseAdapter(PurchaseAdapter[GroundUnitType]):
     def do_cancel_sale(self, item: GroundUnitType) -> None:
         raise TransactionError("Sale of ground units not allowed")
 
-    def price_of(self, item: GroundUnitType) -> int:
-        return item.price
+    def price_of(self, item: GroundUnitType) -> float:
+        return purchase_price(self.coalition, "ground units", item.price)
 
     def name_of(self, item: GroundUnitType, multiline: bool = False) -> str:
         return f"{item}"
