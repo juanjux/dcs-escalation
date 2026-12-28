@@ -44,7 +44,9 @@ def reported_base_name(game: Game | None, tgo: TheaterGroundObject) -> str:
         and tgo.category in ("factory", "ammo", "motorpool", "ware")
         and tgo.control_point.captured.is_red
     ):
-        return "Base unknown"
+        from game.spies.reports import known_connection
+
+        return known_connection(game, tgo)
     return tgo.control_point.name
 
 

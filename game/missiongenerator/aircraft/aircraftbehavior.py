@@ -40,6 +40,7 @@ from dcs.task import (
 from dcs.unitgroup import FlyingGroup, ShipGroup
 
 from game.ato import Flight, FlightType, Package
+from game.ato.flighttype import AGENT_TASKS
 from game.ato.flightplans.aewc import AewcFlightPlan
 from game.ato.flightplans.formationattack import FormationAttackLayout
 from game.ato.flightplans.packagerefueling import PackageRefuelingFlightPlan
@@ -122,7 +123,7 @@ class AircraftBehavior:
             FlightType.AIR_ASSAULT,
         ]:
             self.configure_transport(group, flight)
-        elif self.task == FlightType.RECON:
+        elif self.task in (FlightType.RECON, *AGENT_TASKS):
             group.task = Nothing.name
             self.configure_behavior(
                 flight,

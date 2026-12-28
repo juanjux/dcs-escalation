@@ -60,6 +60,7 @@ if TYPE_CHECKING:
     from .ato.airtaaskingorder import AirTaskingOrder
     from .debriefingreport import DebriefingReport
     from .espionage import BaseReport
+    from .spies.service import Service
     from .factions.faction import Faction
     from .navmesh import NavMesh
     from .sim import GameUpdateEvents
@@ -146,6 +147,7 @@ class Game:
         self.campaign_name = campaign_name
         self.turn = 0
         self.ground_movements = GroundMovementOrders()
+        self.spy_service: Service | None = None
         self.base_reports: dict[UUID, BaseReport] = {}
         self.campaign_notifications = CampaignNotifications()
         self._aircraft_repair_sequence = 0
@@ -234,6 +236,11 @@ class Game:
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         self.__dict__.update(state)
+        self.spy_service = state.get("spy_service")
+        if self.spy_service is not None:
+            from game.spies.air import restore_agent_tasks
+
+            restore_agent_tasks(self)
         self.base_reports = state.get("base_reports", {})
         if not hasattr(self, "ground_movements"):
             self.ground_movements = GroundMovementOrders()
@@ -741,6 +748,10 @@ class Game:
                 # Rotate the whole TGO with the new heading
                 tgo.rotate(heading or tgo.heading)
 
+        if self.settings.espionage_enabled:
+            from game.spies.service import service
+
+            service(self)
         self.blue.preinit_turn_0(squadrons_start_full)
         self.red.preinit_turn_0(squadrons_start_full)
         # TODO: Check for overfull bases.
@@ -765,8 +776,18 @@ class Game:
         events = GameUpdateEvents()
 
         logging.info("Pass turn")
+        from game.espionage import planning_fog
+
+        if planning_fog(self):
+            from game.spies.service import service
+
+            service(self)
         with logged_duration("Turn finalization"):
             self.finish_turn(events, no_action)
+            if planning_fog(self):
+                from game.spies.turn import advance
+
+                advance(self)
             # What a satellite would have found as the new turn begins. A site put
             # up or moved later in the turn is not in the picture.
             remember_positions(
@@ -778,6 +799,11 @@ class Game:
         with logged_duration("Turn initialization"):
             self.initialize_turn(events)
         self.refresh_high_command()
+
+        if planning_fog(self):
+            from game.spies.turn import after_planning
+
+            after_planning(self, events)
 
         from game.notifications import refresh as refresh_notifications
 

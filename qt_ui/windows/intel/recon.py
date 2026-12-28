@@ -60,7 +60,8 @@ class ReconReports(QWidget):
         layout.addWidget(self.rows)
         self.network = QTreeWidget()
         self.plan = QTreeWidget()
-        for table in (self.network, self.plan):
+        self.agents = QTreeWidget()
+        for table in (self.network, self.plan, self.agents):
             table.setRootIsDecorated(False)
             table.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
             table.hide()
@@ -113,6 +114,24 @@ class ReconReports(QWidget):
         self.rows.clear()
         needle = text.casefold().strip()
         self._refresh_awards(needle)
+        self.agents.clear()
+        self.agents.hide()
+        network = getattr(self.game, "spy_service", None)
+        if planning_fog(self.game) and network:
+            data = [
+                (d.name, d.date(self.game.turn), section, text)
+                for (side, _), d in network.reports.items()
+                if side.is_blue
+                for section, items in d.details.items()
+                for text in (items or ("None observed.",))
+            ]
+            if data:
+                self._fill(
+                    self.agents,
+                    ["Spy reports", "Updated", "Subject", "Details"],
+                    sorted(data),
+                    needle,
+                )
         entries: list[tuple[ControlPoint, BaseReport]] = []
         for cp in self.game.theater.controlpoints:
             if needle not in cp.name.casefold():
@@ -132,7 +151,7 @@ class ReconReports(QWidget):
                 air.status(self.game.turn),
                 str(len(air.rows)),
                 str(air.total),
-                str(report.ground.total),
+                "—" if report.ground.source == "Unknown" else str(report.ground.total),
                 air.source,
             ]
             row = QTreeWidgetItem([cp.name, *values])

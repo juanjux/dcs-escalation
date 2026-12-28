@@ -420,7 +420,10 @@ def _divider() -> QWidget:
 class IntelWindow(QDialog):
     def __init__(self, game: Game, game_model: Optional[GameModel] = None) -> None:
         super().__init__()
+        from game.spies.reports import refresh_live
+
         self.game = game
+        refresh_live(game, Player.BLUE)
         self.game_model = game_model
         self._base_dialog: Optional[QDialog] = None
         self.player = Player.BLUE

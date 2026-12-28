@@ -614,6 +614,10 @@ class Squadron:
                 # A roll, not a countdown: every turn a man is left at the bottom is a
                 # turn he might not come back from, and rank is what holds him there.
                 if random.random() < self._desertion_chance(pilot):
+                    from game.spies.turn import traitor
+
+                    if traitor(self, pilot):
+                        continue
                     logging.info(
                         f"{pilot.name} has deserted {self} after "
                         f"{pilot.turns_at_zero} turns at rock bottom"

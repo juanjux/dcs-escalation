@@ -42,6 +42,7 @@ class QBaseMenuTabs(QTabWidget):
             self.intel = QIntelInfo(cp, game_model)
             self._add(self.intel, "Intel")
             if planning_fog(game):
+                self._espionage()
                 return
 
             self.departing_convoys = DepartingConvoysMenu(cp, game_model)
@@ -112,6 +113,21 @@ class QBaseMenuTabs(QTabWidget):
                 )
             )
             self.currentChanged.connect(self._refresh_aircraft)
+
+        if planning_fog(game):
+            self._espionage()
+
+    def _espionage(self) -> None:
+        from .espionage import EspionageTab
+
+        if self.cp.is_fleet or self.cp.is_invisible or self.cp.captured.is_neutral:
+            return
+        tab = EspionageTab(self.cp, self.game_model)
+        self._add(tab, "Espionage")
+        tab.title_changed.connect(
+            lambda title: self.setTabText(self.indexOf(tab), title)
+        )
+        tab.refresh()
 
     def _refresh_aircraft(self, _index: int) -> None:
         from .airfield.QAircraftRecruitmentMenu import QAircraftRecruitmentMenu

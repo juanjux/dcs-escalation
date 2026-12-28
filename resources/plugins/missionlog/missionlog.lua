@@ -252,6 +252,12 @@ end
 -- Each aircraft must still recover its own observation. Only announce the
 -- first AI observer in each flight to avoid several identical messages.
 local reportedRecon = {}
+function MISSION_LOG_AGENT_TRANSFER(unit, text)
+    local side = unit:getCoalition()
+    if side ~= coalition.side.BLUE then return end
+    record({kind="espionage", side=side, unit=name_of(unit), place=text})
+end
+
 function MISSION_LOG_RECON_RECORDED(unit, base, token)
     local side = unit:getCoalition()
     if side ~= coalition.side.BLUE or reportedRecon[token] then return end

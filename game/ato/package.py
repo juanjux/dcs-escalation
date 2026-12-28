@@ -14,7 +14,7 @@ from game.utils import Distance, Speed, max_optional_distance
 from .closestairfields import ObjectiveDistanceCache
 from .flight import Flight
 from .flightplans.formation import FormationFlightPlan
-from .flighttype import FlightType
+from .flighttype import AGENT_TASKS, FlightType
 from .packagewaypoints import PackageWaypoints
 from .traveltime import TotEstimator
 from ..radio.RadioFrequencyContainer import RadioFrequencyContainer
@@ -227,6 +227,10 @@ class Package(RadioFrequencyContainer):
 
     def remove_flight(self, flight: Flight) -> set[Package]:
         """Remove the flight and return the packages that lost a prerequisite."""
+        if getattr(flight, "flight_type", None) in AGENT_TASKS:
+            from game.spies.air import release
+
+            release(flight)
         self.flights.remove(flight)
         self._db.remove(flight.id)
         affected: set[Package] = set()
@@ -294,6 +298,7 @@ class Package(RadioFrequencyContainer):
             FlightType.AIR_ASSAULT,
             FlightType.ARMED_RECON,
             FlightType.RECON,
+            *AGENT_TASKS,
             FlightType.AFAC_AREA,
             FlightType.AFAC_FRONTLINE,
             FlightType.SEAD,

@@ -21,6 +21,34 @@ for _, name in ipairs(config.units) do
     aircraft_damage_state[#aircraft_damage_state + 1] = state
 end
 
+local agentDone, agentSmoke = {}, {}
+local function agentTransfer(name, object, state, point, inAir, life, now)
+    local area = config.agents and config.agents[name]
+    if not area or agentDone[area.token] or not finite(life) or life <= 0
+            or state.ejected or state.killed or state.crash_time then return end
+    if area.recover and now >= (agentSmoke[area.token] or 0) then
+        local y = land.getHeight({x=area.x, y=area.z})
+        trigger.action.smoke({x=area.x, y=y, z=area.z}, trigger.smokeColor.Orange)
+        agentSmoke[area.token] = now + 240
+    end
+    if not point or not finite(point.x) or not finite(point.z)
+            or (point.x-area.x)^2 + (point.z-area.z)^2 > area.radius^2 then return end
+    if area.helo then
+        if inAir ~= false or not state.was_airborne then return end
+    elseif inAir ~= true or area.recover then return end
+    state.agent_transfer = area.token
+    agentDone[area.token] = true
+    dirty_state = true
+    local text = area.task .. " successful · " .. area.label
+    if area.helo then text = text .. ". Clear for takeoff." end
+    local player = read(object, "getPlayerName")
+    if type(player) == "string" and player ~= "" then
+        trigger.action.outTextForUnit(object:getID(), text, 20, false)
+    end
+    env.info("[Escalation] " .. text)
+    if MISSION_LOG_AGENT_TRANSFER then MISSION_LOG_AGENT_TRANSFER(object, text) end
+end
+
 local function confirmRecon(object, area)
     local player = read(object, "getPlayerName")
     if type(player) == "string" and player ~= "" then
@@ -80,6 +108,10 @@ function M.sample(name, object)
     state.in_air = inAir
     local point = read(object, "getPoint")
     if point then state.x, state.z = point.x, point.z end
+    if config.agents and config.agents[name] then
+        local ok, err = pcall(agentTransfer, name, object, state, point, inAir, life, now)
+        if not ok and env then env.warning("Agent transfer: " .. tostring(err)) end
+    end
     local area = config.recon and config.recon[name]
     if area and not state.recon_pass and inAir == true and finite(life) and life > 0
             and point and finite(point.x) and finite(point.z) and finite(point.y)

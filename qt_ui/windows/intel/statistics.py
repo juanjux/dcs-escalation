@@ -63,17 +63,24 @@ def history(
 ) -> list[tuple[int, Optional[float]]]:
     """Missing fields in old saves remain gaps, never invented zeroes."""
     if player.is_red and planning_fog(game):
-        if metric not in ("aircraft_count", "vehicles_count"):
+        from game.spies.reports import command_history
+
+        command = command_history(game, metric)
+        if metric not in ("aircraft_count", "vehicles_count") and not command:
             return []
         totals: dict[int, float] = {}
-        for cp in enemy_bases(game):
+        for cp in (
+            enemy_bases(game) if metric in ("aircraft_count", "vehicles_count") else ()
+        ):
             report = report_for(game, cp)
             while report is not None:
                 counts = (
                     report.squadrons if metric == "aircraft_count" else report.ground
                 )
-                totals[counts.turn] = totals.get(counts.turn, 0) + counts.total
+                if counts.source != "Unknown":
+                    totals[counts.turn] = totals.get(counts.turn, 0) + counts.total
                 report = report.previous
+        totals.update(command)
         return [(turn, totals.get(turn)) for turn in range(game.turn + 1)]
     return [
         (
@@ -173,7 +180,7 @@ class StatisticsPane(QWidget):
     def redraw(self) -> None:
         limited = self.player.is_red and planning_fog(self.game)
         self.note.setText(
-            "Each point counts only bases surveyed that turn. Gaps mean no report. "
+            "Command center reports show coalition totals. Other counts cover only surveyed bases. Gaps mean no report. "
             "Income requires a spy in a command center."
             if limited
             else "Money, income, pilots and bases are recorded from the next turn update. Older saves may have gaps."
@@ -237,7 +244,7 @@ class StatisticsPane(QWidget):
                     else f"{title} · no recorded data yet"
                 )
             elif limited:
-                chart.setTitle(f"{title} · surveyed bases only")
+                chart.setTitle(f"{title} · reported figures")
             x = QValueAxis()
             x.setTitleText("Turn")
             x.setLabelFormat("%.0f")
@@ -248,7 +255,7 @@ class StatisticsPane(QWidget):
             y = QValueAxis()
             y.setTitleText(units)
             low, high = min([0.0] + values), max([1.0] + values)
-            if limited:
+            if limited and low >= 0:
                 # Integer counts must not produce repeated fractional tick labels.
                 interval = max(1, math.ceil(high / 4))
                 y.setRange(0, interval * 4)

@@ -59,6 +59,7 @@ class NotificationList(QDialog):
             column.addWidget(QLabel("No campaign alerts."))
         groups = {
             "pilot_morale": ("low-morale", "Low morale"),
+            "espionage": ("espionage", "Espionage"),
             "stale_intel": ("stale-intel", "Outdated intelligence"),
         }
         added: set[str] = set()

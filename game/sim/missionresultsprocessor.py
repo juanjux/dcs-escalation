@@ -464,6 +464,9 @@ class MissionResultsProcessor:
                 self.commit_front_line_battle_impact(debriefing, events)
             with logged_duration("commit_frontline_reserves"):
                 self.commit_frontline_reserves(front_positions, events)
+            from game.spies.air import commit as commit_agents
+
+            commit_agents(self.game, debriefing)
             with logged_duration("commit_captures"):
                 self.commit_captures(debriefing, events)
             # After captures: base ownership is final, so we can tell whether a

@@ -10,6 +10,7 @@ strike on this base is worth planning.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -60,7 +61,7 @@ def _line(name: str, count: str) -> QWidget:
     return holder
 
 
-def _group(name: str, total: str, lines: list[QWidget]) -> QWidget:
+def _group(name: str, total: str, lines: Sequence[QWidget]) -> QWidget:
     column = QVBoxLayout()
     column.setContentsMargins(0, 0, 0, 0)
     column.setSpacing(4)
@@ -93,6 +94,12 @@ def _group(name: str, total: str, lines: list[QWidget]) -> QWidget:
 def _observations(
     title: str, report: InventoryReport, turn: int, previous: InventoryReport | None
 ) -> QWidget:
+    if report.source == "Unknown":
+        return _group(
+            title,
+            "No info",
+            [QLabel("Await another successful report or fly reconnaissance.")],
+        )
     age = report.age(turn)
     date = QLabel(f"{report.source} · Turn {report.turn} · {report.status(turn)}")
     date.setStyleSheet(
@@ -103,7 +110,7 @@ def _observations(
         date,
         *(_line(name, str(count)) for name, count in report.rows),
     ]
-    if previous is not None:
+    if previous is not None and previous.source != "Unknown":
         changes = report.changes_from(previous)
         summary = "Changes" if changes else "No changes"
         lines.append(QLabel(f"{summary} since turn {previous.turn}"))
@@ -151,6 +158,10 @@ class QIntelInfo(QWidget):
         fog = planning_fog(game)
         if fog:
             assert game is not None
+            from game.spies.reports import report as spy_report, refresh_live
+            from game.theater.player import Player
+
+            refresh_live(game, Player.BLUE)
             report = report_for(game, self.cp)
             if report is not None:
                 if report.airfield is not None:
@@ -180,6 +191,17 @@ class QIntelInfo(QWidget):
                         ),
                     ]
                 )
+                dossier = spy_report(game, Player.BLUE, self.cp)
+                if dossier:
+                    for heading, items in dossier.details.items():
+                        cards.append(
+                            _group(
+                                heading,
+                                dossier.date(game.turn),
+                                [QLabel(text) for text in items]
+                                or [QLabel("None observed.")],
+                            )
+                        )
                 if report.transfers is not None:
                     entries = []
                     for order in report.transfers:

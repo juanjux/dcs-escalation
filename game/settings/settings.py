@@ -456,7 +456,8 @@ class Settings:
         detail=(
             "Hide enemy flight plans and inventories during planning. Send a "
             "reconnaissance flight to learn which aircraft and ground units are "
-            "stationed at an enemy base. Visibility in DCS is unchanged."
+            "stationed at an enemy base. Use the Espionage tab to recruit, move or extract spies. "
+            "Each initial land base provides two agents. The best two at each friendly site defend it."
         ),
     )
     high_command_enabled: bool = boolean_option(

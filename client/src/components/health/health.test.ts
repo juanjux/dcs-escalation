@@ -1,6 +1,13 @@
 import ms from "milsymbol";
 import { HealthStatus } from "../../api/liberationApi";
-import { healthBarSvg } from "./health";
+import { agentBadgeSvg, healthBarSvg } from "./health";
+
+it("shows only the count of active agents without changing the map anchor", () => {
+  const icon = '<svg viewBox="0 0 48 48"><path/></svg>';
+  expect(agentBadgeSvg(icon)).toBe(icon);
+  expect(agentBadgeSvg(icon, 0)).toBe(icon);
+  expect(agentBadgeSvg(icon, 2)).toContain(">2</text></svg></svg>");
+});
 
 const health: HealthStatus = {
   health_percent: 65,

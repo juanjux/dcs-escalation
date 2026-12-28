@@ -731,6 +731,33 @@ def _recon_line(sites: int) -> str:
     return f"A ticket for {counted(sites, 'enemy base report')} of our choice."
 
 
+@_kind("spy", ticket=True, needs=_fog_of_war)
+def _spy(score: int, context: Context) -> Worked:
+    return "A new spy for an allied base of our choice.", {}
+
+
+def _spy_bases(game: Game, prize: Prize, picked: tuple[str, ...]) -> list[Choice]:
+    return [
+        Choice(str(cp.id), cp.name, "New agent", cp.position)
+        for cp in game.theater.control_points_for(prize.side)
+        if not cp.is_fleet and not cp.is_invisible
+    ]
+
+
+@_gives("spy", Step("Recruit at which base?", _spy_bases))
+def _give_spy(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
+    from game.spies.service import buy
+
+    for cp in game.theater.control_points_for(prize.side):
+        if picked == (str(cp.id),):
+            try:
+                agent = buy(game, prize.side, cp, reward=True)
+            except ValueError as exc:
+                raise CannotGive(str(exc)) from exc
+            return f"{agent.name} joined at {cp.name}."
+    raise CannotGive("Select a friendly base.")
+
+
 @_kind("sigint", min_score=8, needs=_fog_of_war)
 def _sigint(score: int, context: Context) -> Worked:
     if context.game is not None:
@@ -818,7 +845,12 @@ def _give_plan(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
 
 def _our_pilots(game: Game, side: Player) -> list[tuple[Any, Pilot]]:
     """Every pilot of the side's still in the war, with his squadron."""
-    gone = (PilotStatus.Dead, PilotStatus.Deserted, PilotStatus.Discharged)
+    gone = (
+        PilotStatus.Dead,
+        PilotStatus.Deserted,
+        PilotStatus.Discharged,
+        PilotStatus.TraitorJailed,
+    )
     return [
         (squadron, pilot)
         for squadron in game.coalition_for(side).air_wing.iter_squadrons()

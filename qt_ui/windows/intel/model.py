@@ -283,6 +283,8 @@ def observed_forces(game: Game, air: bool, sort: Sort, needle: str) -> ForceTab:
     types: set[str] = set()
     for cp in enemy_bases(game):
         report = report_for(game, cp)
+        if report and not air and report.ground.source == "Unknown":
+            report = None
         info = NO_REPORT
         rows = []
         count = 0
@@ -335,6 +337,61 @@ def observed_forces(game: Game, air: bool, sort: Sort, needle: str) -> ForceTab:
 
 
 def undisclosed_economy(game: Game) -> EconomyTab:
+    from game.spies.reports import command_report, Dossier
+
+    def section(
+        title: str, data: tuple[tuple[str, float], ...], source: Dossier
+    ) -> EconomySection:
+        total = sum(v for _, v in data)
+        return EconomySection(
+            title,
+            round(total),
+            _share(total, source.income),
+            tuple(
+                EconomyRow(
+                    name,
+                    source.date(game.turn),
+                    "",
+                    "",
+                    round(value),
+                    _share(value, source.income),
+                )
+                for name, value in data
+            ),
+        )
+
+    dossier = command_report(game)
+    if dossier:
+        buildings = command_report(game, minimum=2)
+        return EconomyTab(
+            (
+                Figure("INCOME PER TURN", money(dossier.income)),
+                Figure("BALANCE", money(dossier.balance)),
+                Figure("INTELLIGENCE", dossier.date(game.turn)),
+            ),
+            (
+                section("CONTROL POINTS", dossier.bases, dossier),
+                (
+                    section("BUILDINGS", buildings.buildings, buildings)
+                    if buildings
+                    else EconomySection(
+                        "BUILDINGS",
+                        None,
+                        0.0,
+                        (
+                            EconomyRow(
+                                "No info",
+                                "Await more command center intelligence.",
+                                "",
+                                "",
+                                None,
+                                0.0,
+                            ),
+                        ),
+                    )
+                ),
+            ),
+        )
     figures = (
         Figure("INCOME PER TURN", "No info"),
         Figure("BALANCE", "No info"),

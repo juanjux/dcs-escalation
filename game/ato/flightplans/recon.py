@@ -17,6 +17,7 @@ from .waypointbuilder import WaypointBuilder
 
 if TYPE_CHECKING:
     from ..flightwaypoint import FlightWaypoint
+    from game.spies.air import AgentZone
     from game.theater import MissionTarget
 
 
@@ -68,14 +69,23 @@ class ReconFlightPlan(StandardFlightPlan[ReconLayout], UiZoneDisplay):
         return self.tot
 
     def ui_zone(self) -> UiZone:
-        return UiZone([self.package.target.position], nautical_miles(RECON_RADIUS_NM))
+        from game.spies.air import AgentZone, radius_nm
+
+        zone = self.package.target
+        if isinstance(zone, AgentZone):
+            return UiZone([zone.center], nautical_miles(radius_nm(zone.recovery)))
+        return UiZone([zone.position], nautical_miles(RECON_RADIUS_NM))
 
 
 class Builder(IBuilder[ReconFlightPlan, ReconLayout]):
     def layout(self) -> ReconLayout:
         from game.theater.controlpoint import Airfield, Fob
 
+        from game.spies.air import AgentZone
+
         base = self.package.target
+        if isinstance(base, AgentZone):
+            return self.agent_layout(base)
         if (
             not isinstance(base, (Airfield, Fob))
             or base.captured != self.is_player.opponent
@@ -118,6 +128,38 @@ class Builder(IBuilder[ReconFlightPlan, ReconLayout]):
             observation=point,
             nav_from=builder.nav_path(
                 base.position, self.flight.arrival.position, cruise, helo
+            ),
+            arrival=builder.land(self.flight.arrival),
+            divert=builder.divert(self.flight.divert),
+            bullseye=builder.bullseye(),
+            custom_waypoints=[],
+        )
+
+    def agent_layout(self, zone: AgentZone) -> ReconLayout:
+        builder = WaypointBuilder(self.flight)
+        helo = self.flight.is_helo
+        cruise = (
+            feet(self.coalition.game.settings.heli_cruise_alt_agl)
+            if helo
+            else builder.get_cruise_altitude
+        )
+        waypoint = (
+            builder.pickup_zone(zone)
+            if helo
+            else builder.nav(zone.position, cruise, False)
+        )
+        waypoint.name = "AGENT LZ" if helo else "AGENT DROP"
+        waypoint.pretty_name = zone.name
+        waypoint.description = zone.waypoint_description(helo)
+        waypoint.flyover = not helo
+        return ReconLayout(
+            departure=builder.takeoff(self.flight.departure),
+            nav_to=builder.nav_path(
+                self.flight.departure.position, zone.position, cruise, helo
+            ),
+            observation=waypoint,
+            nav_from=builder.nav_path(
+                zone.position, self.flight.arrival.position, cruise, helo
             ),
             arrival=builder.land(self.flight.arrival),
             divert=builder.divert(self.flight.divert),

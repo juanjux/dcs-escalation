@@ -60,6 +60,8 @@ class FlightType(Enum):
     SEAD_SWEEP = "SEAD Sweep"  # Reintroduce legacy "engage-whatever-you-can-find" SEAD
     ARMED_RECON = "Armed Recon"
     RECON = "Reconnaissance"
+    AGENT_INFILTRATION = "Agent Infiltration"
+    AGENT_EXFILTRATION = "Agent Exfiltration"
     AFAC_AREA = "AFAC — Area"
     AFAC_FRONTLINE = "AFAC — Frontline"
     RECOVERY = "Recovery"
@@ -74,6 +76,10 @@ class FlightType(Enum):
         # transports rather than failing to load the game.
         if value == "Cargo Transport":
             return cls.TRANSPORT
+        if value == "Agent transport":
+            # The old value had no direction. Restore pickups from the saved
+            # AgentZone once the full ATO has been unpickled.
+            return cls.AGENT_INFILTRATION
         return None
 
     @classmethod
@@ -143,5 +149,10 @@ class FlightType(Enum):
             FlightType.SWEEP: AirEntity.FIGHTER,
             FlightType.TARCAP: AirEntity.FIGHTER,
             FlightType.TRANSPORT: AirEntity.UTILITY,
+            FlightType.AGENT_INFILTRATION: AirEntity.UTILITY,
+            FlightType.AGENT_EXFILTRATION: AirEntity.UTILITY,
             FlightType.AIR_ASSAULT: AirEntity.ROTARY_WING,
         }.get(self, AirEntity.UNSPECIFIED)
+
+
+AGENT_TASKS = (FlightType.AGENT_INFILTRATION, FlightType.AGENT_EXFILTRATION)

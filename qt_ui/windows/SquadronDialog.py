@@ -134,6 +134,7 @@ ON_LEAVE_DETAIL = "#6E93B0"
 
 FATE_CHIPS = {
     PilotStatus.Dead: ("KIA", "#3B2523", "#D9645E"),
+    PilotStatus.TraitorJailed: ("TRAITOR JAILED", "#3B2523", "#D9645E"),
     PilotStatus.Deserted: ("DESERTED", "#3B2D21", "#E0A86B"),
     PilotStatus.Discharged: ("DISCHARGED", "#26343F", "#9FADB9"),
 }

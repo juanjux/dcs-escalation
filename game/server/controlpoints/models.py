@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel
 from game.espionage import planning_fog, report_for
 from game.health import HealthStatus
+from game.spies.service import badge
 from game.sidc import Status, SymbolIdentificationCode
 from game.persistentdamage import health_report
 
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
 
 
 class ControlPointJs(BaseModel):
+    agents: int = 0
     health: HealthStatus | None = None
     id: UUID
     name: str
@@ -102,6 +104,10 @@ class ControlPointJs(BaseModel):
                 else None
             ),
             id=control_point.id,
+            agents=badge(
+                getattr(getattr(control_point, "coalition", None), "game", None),
+                control_point,
+            ),
             name=control_point.name,
             blue=blue,
             position=control_point.position.latlng(),
