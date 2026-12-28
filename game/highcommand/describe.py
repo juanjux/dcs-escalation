@@ -28,6 +28,9 @@ NOT_NOW = "NOT NOW"
 #: What spending gives, from the labels of what was picked, by prize kind. It has to
 #: say what the prize's own give says afterwards.
 PREVIEWS: dict[str, Callable[[Sequence[str]], str]] = {
+    "aircraft": lambda picked: f"Deliver aircraft to {picked[0]}.",
+    "loaned-aircraft": lambda picked: f"Lend aircraft to {picked[0]}.",
+    "armour": lambda picked: f"Deliver vehicles to {picked[0]}.",
     "awacs": lambda picked: f"The AWACS joins on loan at {picked[0]}.",
     "tanker": lambda picked: f"The tanker joins on loan at {picked[0]}.",
     "squadron": lambda picked: f"The squadron joins on loan at {picked[0]}.",

@@ -7,6 +7,7 @@ from typing import Iterator, List, Optional, TYPE_CHECKING, Tuple
 
 from dcs import Point
 
+from game.highcommand.pricing import price as purchase_price, repair_turns as duration
 from game.config import IADS_REPAIR_COST, REWARDS, RUNWAY_REPAIR_COST
 from game.data.radar_db import LAUNCHER_TRACKER_PAIRS, TELARS, TRACK_RADARS
 from game.data.units import UnitClass
@@ -145,7 +146,12 @@ class ProcurementAi:
         return budget
 
     def repair_ground_objects(self, budget: float) -> float:
-        repair_turns = self.game.settings.ground_object_repair_turns
+        repair_turns = duration(
+            self.game,
+            self.is_player,
+            "units",
+            self.game.settings.ground_object_repair_turns,
+        )
         if repair_turns < 0:
             return budget
 
@@ -376,7 +382,12 @@ class ProcurementAi:
     def repair_buildings(self, budget: float) -> float:
         if budget <= 0:
             return budget
-        repair_turns = self.game.settings.building_repair_turns
+        repair_turns = duration(
+            self.game,
+            self.is_player,
+            "buildings",
+            self.game.settings.building_repair_turns,
+        )
         if repair_turns < 0:
             return budget
         repair_budget = budget * (
@@ -565,7 +576,13 @@ class ProcurementAi:
         scores: dict[GroundUnitType, float] = {}
         for unit in units:
             role = self.ground_procurement_role(unit.unit_class)
-            if role not in targets or unit.price > budget:
+            if (
+                role not in targets
+                or purchase_price(
+                    self.game.coalition_for(self.is_player), "ground units", unit.price
+                )
+                > budget
+            ):
                 continue
             # Compare the resulting composition, not just the deficit before buying.
             # Relative squared error penalizes overshooting small support quotas.
@@ -607,7 +624,9 @@ class ProcurementAi:
                 # Can't afford any more units.
                 break
 
-            budget -= unit.price
+            budget -= purchase_price(
+                self.game.coalition_for(self.is_player), "ground units", unit.price
+            )
             cp.ground_unit_orders.order({unit: 1})
 
         return budget
@@ -616,12 +635,15 @@ class ProcurementAi:
     def fulfill_aircraft_request(
         squadrons: list[Squadron], quantity: int, budget: float
     ) -> Tuple[float, bool]:
-        from game.highcommand.loans import loan_for
+        from game.highcommand.loans import trade_locked
 
         for squadron in squadrons:
-            if loan_for(squadron) is not None:
+            if trade_locked(squadron):
                 continue
-            price = squadron.aircraft.price * quantity
+            price = (
+                purchase_price(squadron.coalition, "aircraft", squadron.aircraft.price)
+                * quantity
+            )
             # Final check to make sure the number of aircraft won't exceed the number of available pilots
             # after fulfilling this aircraft request.
             if (

@@ -46,7 +46,11 @@ class GroundUnitOrders:
     def _refund(self, coalition: Coalition, units: dict[GroundUnitType, int]) -> None:
         for unit_type, count in units.items():
             logging.info(f"Refunding {count} {unit_type} at {self.destination.name}")
-            coalition.adjust_budget(unit_type.price * count)
+            from game.highcommand.pricing import price
+
+            coalition.adjust_budget(
+                price(coalition, "ground units", unit_type.price) * count
+            )
 
     def pending_orders(self, unit_type: GroundUnitType) -> int:
         pending_units = self.units.get(unit_type)

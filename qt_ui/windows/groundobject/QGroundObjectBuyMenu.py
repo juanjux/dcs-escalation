@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from game.highcommand.pricing import site_price
 from game import Game
 from game.armedforces.forcegroup import ForceGroup
 from game.layout.layout import TgoLayout
@@ -233,7 +234,14 @@ class QGroundObjectBuyMenu(QDialog):
         if group is self.here:
             title.addWidget(chip("HERE NOW", ACCENT))
         title.addStretch()
-        title.addWidget(label(f"${preview.price}M", 12, TEXT_LABEL, monospace=True))
+        title.addWidget(
+            label(
+                f"${site_price(self.ground_object,preview.price):g}M",
+                12,
+                TEXT_LABEL,
+                monospace=True,
+            )
+        )
         row.body.addLayout(title)
         row.body.addWidget(label(_describe(preview), 11, EMPTY))
 
@@ -304,7 +312,7 @@ class QGroundObjectBuyMenu(QDialog):
 
         for group_name, slots in self.selection.groups:
             units = sum(slot.count for slot in slots)
-            price = sum(slot.price for slot in slots)
+            price = site_price(self.ground_object, sum(slot.price for slot in slots))
             bar = Row(height=24, fill=HEADING_BG)
             bar.add(label(group_name.upper(), 10, TEXT_LABEL, bold=True))
             bar.stretch()
@@ -336,7 +344,14 @@ class QGroundObjectBuyMenu(QDialog):
             row.add(label(option.name, 12.5, TEXT_BASE, bold=True))
             if option.description:
                 row.add(label(option.description, 11, TEXT_LABEL))
-            row.add(label(f"${option.price}M each", 11, EMPTY, monospace=True))
+            row.add(
+                label(
+                    f"${site_price(self.ground_object,option.price):g}M each",
+                    11,
+                    EMPTY,
+                    monospace=True,
+                )
+            )
 
         row.stretch()
         stepper = QSpinBox()
@@ -346,7 +361,13 @@ class QGroundObjectBuyMenu(QDialog):
         stepper.valueChanged.connect(partial(self._amount, slot))
         row.add(styled_input(stepper, 72))
 
-        subtotal = label(f"${slot.price}M", 12, TEXT_BASE, bold=True, monospace=True)
+        subtotal = label(
+            f"${site_price(self.ground_object,slot.price):g}M",
+            12,
+            TEXT_BASE,
+            bold=True,
+            monospace=True,
+        )
         subtotal.setFixedWidth(72)
         subtotal.setAlignment(
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
@@ -372,9 +393,9 @@ class QGroundObjectBuyMenu(QDialog):
         for slot in self.selection.slots:
             subtotal = self.subtotals.get(id(slot))
             if subtotal is not None:
-                subtotal.setText(f"${slot.price}M")
+                subtotal.setText(f"${site_price(self.ground_object,slot.price):g}M")
 
-        price = self.selection.price
+        price = site_price(self.ground_object, self.selection.price)
         net = price - self.refund
         budget = self.ground_object.coalition.budget
         after = budget - net

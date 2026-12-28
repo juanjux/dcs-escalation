@@ -20,6 +20,7 @@ from dcs.mapping import Point as DcsPoint
 from dcs.weather import Weather as PydcsWeather, Wind
 from pydantic import BaseModel, Field
 
+from game.highcommand.pricing import price as purchase_price, site_price
 from game.income import Income
 from game.resale import ground_object_sale_value, resale_value
 from game.health import HealthStatus
@@ -200,7 +201,7 @@ class SquadronView(BaseModel):
         None  # already credited and unavailable; still included in owned until turn end
     )
     pilots: int
-    price: int  # cost of ONE aircraft, so budget / price = how many you can afford
+    price: float  # cost of ONE aircraft, so budget / price = how many you can afford
     sale_price: float = (
         0  # Proceeds per healthy aircraft; pending purchases refund fully.
     )
@@ -487,7 +488,7 @@ class RepairView(BaseModel):
 
 class GroundUnitView(BaseModel):
     name: str
-    price: int
+    price: float
     kind: str  # front (tanks/IFVs) / artillery
 
 
@@ -679,7 +680,7 @@ class SettingView(BaseModel):
 
 class UnitTypeOption(BaseModel):
     name: str
-    price: int
+    price: float
 
 
 class GroupSlotView(BaseModel):
@@ -693,7 +694,9 @@ class GroupSlotView(BaseModel):
 class LayoutOption(BaseModel):
     force_group: str
     layout: str
-    price: int  # INDICATIVE: every group at its first unit type and its default count.
+    price: (
+        float  # INDICATIVE: every group at its first unit type and its default count.
+    )
     # A layout whose groups declare a unit-count RANGE rolls a size each time it is
     # asked, so what ground/rebuild charges can differ from this quote. Pin
     # `groups[].count` on the rebuild to pay exactly what you planned for.
@@ -987,7 +990,9 @@ def build_squadron(sq: Squadron, player: Player | None = None) -> SquadronView:
         pending=sq.pending_deliveries or None,
         pending_sales=max(0, -sq.pending_deliveries) or None,
         pilots=sq.number_of_available_pilots,
-        price=math.ceil(sq.aircraft.price),
+        price=purchase_price(
+            getattr(sq, "coalition", None), "aircraft", sq.aircraft.price
+        ),
         sale_price=resale_value(sq.settings, sq.aircraft.price),
         max_ac=(sq.max_size if sq.settings.enable_squadron_aircraft_limits else None),
         grounded=grounded or None,
@@ -1624,7 +1629,11 @@ def build_buyable_ground(game: Game, side: str) -> list[GroundUnitView]:
             out.append(
                 GroundUnitView(
                     name=u.display_name,
-                    price=math.ceil(getattr(u, "price", 0)),
+                    price=purchase_price(
+                        coalition_for_side(game, side),
+                        "ground units",
+                        getattr(u, "price", 0),
+                    ),
                     kind=kind,
                 )
             )
@@ -1974,7 +1983,7 @@ def _resolve_tgo(game: Game, tgo_id: str, side: str):
     return tgo
 
 
-def _layout_option(force_group, layout) -> LayoutOption | None:
+def _layout_option(force_group, layout, site=None) -> LayoutOption | None:
     """Build a LayoutOption for one force-group + layout, or None if it has no usable
     unit group. Mirrors the QTgoLayoutGroupRow LayoutException skip (a unit_group with no
     unit types AND no statics is dropped)."""
@@ -1983,7 +1992,7 @@ def _layout_option(force_group, layout) -> LayoutOption | None:
     for tgo_group in layout.groups:
         for unit_group in tgo_group.unit_groups:
             unit_types = [
-                UnitTypeOption(name=ut.display_name, price=math.ceil(ut.price))
+                UnitTypeOption(name=ut.display_name, price=site_price(site, ut.price))
                 for ut in force_group.unit_types_for_group(unit_group)
             ]
             has_static = (
@@ -2013,7 +2022,7 @@ def _layout_option(force_group, layout) -> LayoutOption | None:
     return LayoutOption(
         force_group=force_group.name,
         layout=layout.name,
-        price=math.ceil(price),
+        price=price,
         groups=slots,
     )
 
@@ -2033,7 +2042,7 @@ def build_ground_object_options(
     for force_group in coalition.armed_forces.groups_for_tasks(tasks):
         for layout in force_group.layouts:
             try:
-                option = _layout_option(force_group, layout)
+                option = _layout_option(force_group, layout, tgo)
             except Exception:
                 continue  # one bad layout must not sink the whole response
             if option is not None:

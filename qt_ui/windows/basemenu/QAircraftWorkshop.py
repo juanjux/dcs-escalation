@@ -179,9 +179,9 @@ def confirm_workshop_sale(parent: QWidget, squadron: object) -> bool:
     count = len(repairs(sq))
     if not count:
         return True
-    from game.highcommand.loans import LOAN_TRADE_ERROR, loan_for
+    from game.highcommand.loans import LOAN_TRADE_ERROR, trade_locked
 
-    if loan_for(sq) is not None:
+    if trade_locked(sq):
         QMessageBox.warning(
             parent,
             "Loaned aircraft cannot be sold",

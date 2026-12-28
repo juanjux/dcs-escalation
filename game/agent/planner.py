@@ -16,6 +16,11 @@ from datetime import datetime, timedelta
 from typing import Any, Iterable, TYPE_CHECKING, Union
 from uuid import UUID
 
+from game.highcommand.pricing import (
+    repair_turns as duration,
+    site_price,
+    price as purchase_price,
+)
 from game.ato.flighttype import FlightType
 from game.ato import prerequisites
 from game.commander.missionproposals import EscortType, ProposedFlight, ProposedMission
@@ -1319,7 +1324,7 @@ def _purchase_limits(game: Game, side: str, squadron) -> str:
     try:
         budget = round(views.coalition_for_side(game, side).budget)
         parts.append(
-            f"budget {budget}, this airframe costs {round(squadron.aircraft.price)} each"
+            f"budget {budget}, this airframe costs {purchase_price(squadron.coalition,'aircraft',squadron.aircraft.price):g} each"
         )
     except Exception:  # pragma: no cover
         pass
@@ -1594,6 +1599,9 @@ def repair(
             game.settings.building_repair_turns
             if is_building
             else game.settings.ground_object_repair_turns
+        )
+        repair_turns = duration(
+            game, player, "buildings" if is_building else "units", repair_turns
         )
         if repair_turns < 0:
             raise ValueError("repairs are disabled in this campaign")
@@ -1919,7 +1927,9 @@ def rebuild_ground_object(
                 f"no usable groups for {force_group}/{layout} at {tgo.name}"
             )
 
-        price = sum(count * unit_price for *_, count, unit_price in selections)
+        price = site_price(
+            tgo, sum(count * unit_price for *_, count, unit_price in selections)
+        )
         from game.resale import ground_object_sale_value
 
         refund = ground_object_sale_value(game, tgo)
@@ -1943,7 +1953,9 @@ def rebuild_ground_object(
                 dcs_unit_type,
                 count,
             )
-        repair_turns = game.settings.ground_object_repair_turns
+        repair_turns = duration(
+            game, player, "units", game.settings.ground_object_repair_turns
+        )
         if game.turn and repair_turns > 0:
             # Player purchases respect repair delays like AI repairs.
             for unit in tgo.units:
@@ -1951,6 +1963,8 @@ def rebuild_ground_object(
                     continue
                 unit.alive = False
                 unit.repair_turns_remaining = repair_turns
+                if unit.unit_type is not None:
+                    unit.repair_cost_paid = site_price(tgo, unit.unit_type.price)
 
         events = _new_map_events()
         events.update_tgo(tgo)

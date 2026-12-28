@@ -48,8 +48,14 @@ def loan_for(squadron: Squadron) -> Optional[Loan]:
     )
 
 
+def trade_locked(squadron: Squadron) -> bool:
+    from game.highcommand.benefits import borrowed
+
+    return loan_for(squadron) is not None or borrowed(squadron)
+
+
 def require_owned_aircraft(squadron: Squadron) -> None:
-    if loan_for(squadron) is not None:
+    if trade_locked(squadron):
         raise ValueError(LOAN_TRADE_ERROR)
 
 

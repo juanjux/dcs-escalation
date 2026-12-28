@@ -1109,7 +1109,11 @@ class Squadron:
             self.coalition.adjust_budget(-sum(receipts[count:]))
             self.pending_sale_values = receipts[:count]
         else:
-            self.coalition.adjust_budget(self.aircraft.price * count)
+            from game.highcommand.pricing import price
+
+            self.coalition.adjust_budget(
+                price(self.coalition, "aircraft", self.aircraft.price) * count
+            )
         self.pending_deliveries -= count
 
     def deliver_orders(self) -> None:

@@ -456,10 +456,10 @@ def _faster_repairs(score: int, context: Context) -> Worked:
     turns = half_up(score)
     what = context.rng.choice(REPAIRS)
     if percent >= 100:
-        line = f"Repairs to our {what} are instant for {_turns(turns)}."
+        line = f"New repairs to our {what} are instant for {_turns(turns)}."
     else:
         line = (
-            f"Repairs to our {what} take {percent}% fewer turns, at least one fewer, "
+            f"New repairs to our {what} take {percent}% fewer turns, at least one fewer, "
             f"for {_turns(turns)}."
         )
     return line, {"percent": percent, "on": what, "turns": turns}
@@ -482,15 +482,15 @@ def _morale_boost(score: int, context: Context) -> Worked:
     return f"+{points} morale for all our pilots.", {"points": points}
 
 
-@_kind("aircraft")
+@_kind("aircraft", ticket=True)
 def _aircraft(score: int, context: Context) -> Worked:
     return (
-        f"{score} new aircraft for a squadron of our choice, up to its limit.",
+        f"Up to {score} new aircraft for a squadron of our choice, subject to parking and its limit.",
         {"aircraft": score},
     )
 
 
-@_kind("loaned-aircraft")
+@_kind("loaned-aircraft", ticket=True)
 def _loaned_aircraft(score: int, context: Context) -> Worked:
     turns = half_up(score)
     return (
@@ -515,7 +515,7 @@ def _sam(score: int, context: Context) -> Worked:
     return None
 
 
-@_kind("armour")
+@_kind("armour", ticket=True)
 def _armour(score: int, context: Context) -> Worked:
     types = sorted(
         (
@@ -535,7 +535,10 @@ def _armour(score: int, context: Context) -> Worked:
     return (
         f"{score} armoured vehicles ({joined([f'{n} {name}' for name, n in parts])}) "
         "for the front or a base of our choice.",
-        {"vehicles": tuple(parts)},
+        {
+            "vehicles": tuple(parts),
+            "variants": tuple((u.variant_id, n) for u, n in zip(chosen, counts) if n),
+        },
     )
 
 
@@ -610,7 +613,12 @@ def _squadron(score: int, context: Context) -> Worked:
     ]
     if not available:
         return None
-    aircraft = fleet[min(available, key=lambda index: (abs(index - pick), index))]
+    # Draw from the nearest price ranks. Sort by distance first so a seeded
+    # draw is repeatable and the nearest unpromised model is most likely.
+    available.sort(key=lambda i: (abs(i - pick), i))
+    pool = available[: max(2, math.ceil(len(fleet) / 3))]
+    weights = list(range(len(pool), 0, -1))
+    aircraft = fleet[context.rng.choices(pool, weights=weights, k=1)[0]]
     count = _squadron_aircraft_limit(aircraft)
     turns = context.squadron_turns
     return (
@@ -1043,3 +1051,104 @@ def _give_squadron(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
         True,
         base,
     )
+
+
+@_gives("discount")
+@_gives("faster-repairs")
+@_gives("enemy-income")
+@_gives("enemy-repairs")
+def _give_economic_effect(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
+    from game.highcommand.benefits import EconomicEffect
+
+    game.high_command_for(prize.side).effects.append(
+        EconomicEffect(
+            prize.kind,
+            prize.line.rstrip("."),
+            "High Command",
+            game.turn + prize.term("turns"),
+            percent=prize.term("percent"),
+            category=dict(prize.terms).get("on", ""),
+        )
+    )
+    return prize.line
+
+
+def _reinforcement_options(
+    game: Game, prize: Prize, picked: tuple[str, ...]
+) -> list[Choice]:
+    from game.highcommand.benefits import reinforcements
+
+    return [
+        Choice(
+            str(s.id),
+            s.name,
+            f"{n} {s.aircraft} at {s.location.name}",
+            s.location.position,
+        )
+        for s, n in reinforcements(game, prize)
+    ]
+
+
+@_gives("aircraft", Step("Which squadron?", _reinforcement_options))
+@_gives("loaned-aircraft", Step("Which squadron?", _reinforcement_options))
+def _give_reinforcements(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
+    from game.highcommand.benefits import EconomicEffect, reinforcements
+
+    for sq, n in reinforcements(game, prize):
+        if picked != (str(sq.id),):
+            continue
+        label = f"{n} {sq.aircraft} delivered to {sq.name}"
+        if prize.kind == "loaned-aircraft":
+            turns = prize.term("turns")
+            label += f" on loan for {_turns(turns)}"
+            game.high_command_for(prize.side).effects.append(
+                EconomicEffect(
+                    prize.kind,
+                    label,
+                    sq.name,
+                    game.turn + turns,
+                    squadron_id=str(sq.id),
+                    aircraft=n,
+                    losses=sq.destroyed_aircraft,
+                )
+            )
+        sq.owned_aircraft += n
+        sq.untasked_aircraft += n
+        return label + "."
+    raise CannotGive("Select a permanent squadron with enough free parking.")
+
+
+def _armour_bases(game: Game, prize: Prize, picked: tuple[str, ...]) -> list[Choice]:
+    return [
+        Choice(
+            str(cp.id),
+            cp.name,
+            "Front line" if cp.front_lines else "Reserve",
+            cp.position,
+        )
+        for cp in game.theater.control_points_for(prize.side)
+        if cp.can_deploy_ground_units
+    ]
+
+
+@_gives("armour", Step("Which base or front?", _armour_bases))
+def _give_armour(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
+    cp = next(
+        (
+            c
+            for c in game.theater.control_points_for(prize.side)
+            if picked == (str(c.id),) and c.can_deploy_ground_units
+        ),
+        None,
+    )
+    if cp is None:
+        raise CannotGive("Select a friendly base that can deploy ground units.")
+    fleet = {
+        u.variant_id: u for u in game.coalition_for(prize.side).faction.frontline_units
+    }
+    try:
+        units = {fleet[key]: n for key, n in prize.term("variants")}
+    except KeyError as exc:
+        raise CannotGive("The faction cannot field these vehicles.") from exc
+    cp.base.commission_units(units)
+    return f"{sum(units.values())} armoured vehicles delivered to {cp.name}."
