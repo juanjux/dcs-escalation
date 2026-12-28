@@ -11,7 +11,7 @@ from typing import Iterator, Optional, TYPE_CHECKING, Type, Dict, Any
 from dcs.unittype import FlyingType
 from pydcs_extensions import eurofighter, f16_pobit, syntax_typhoon
 
-from game.ato.flighttype import FlightType
+from game.ato.flighttype import AGENT_TASKS, FlightType
 from game.ato.reconloadout import equipment, recon_pylons
 from game.data.weapons import Pylon, Weapon, WeaponType
 from game.dcs.aircrafttype import AircraftType
@@ -433,7 +433,13 @@ class Loadout:
         # OCA/Aircraft falls back to BAI, which falls back to CAS.
         loadout_names[FlightType.BAI].extend(loadout_names[FlightType.CAS])
         loadout_names[FlightType.ARMED_RECON].extend(loadout_names[FlightType.CAS])
-        loadout_names[FlightType.SPY].extend(loadout_names[FlightType.FERRY])
+        for agent_task in AGENT_TASKS:
+            names_for_task = loadout_names[agent_task]
+            names_for_task.extend(
+                name.replace(agent_task.value, "Agent transport")
+                for name in names_for_task[:2]
+            )
+            names_for_task.extend(loadout_names[FlightType.FERRY])
         loadout_names[FlightType.RECON].extend(loadout_names[FlightType.FERRY])
         loadout_names[FlightType.OCA_AIRCRAFT].extend(loadout_names[FlightType.BAI])
         # DEAD also falls back to BAI.

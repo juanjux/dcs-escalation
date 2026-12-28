@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from game.groundmovement.orders import GroundPosition
 from game.server import EventStream
-from game.spies.air import schedule, transports
+from game.spies.air import agent_task, radius_nm, schedule, transports
 from game.spies.reports import report, stages
 from game.spies.service import (
     CAP,
@@ -105,7 +105,7 @@ class EspionageTab(QWidget):
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         air.addWidget(self.planes, 1)
-        self.fly = QPushButton("Plan insertion")
+        self.fly = QPushButton()
         self.fly.clicked.connect(self._fly)
         air.addWidget(self.fly)
         layout.addLayout(air)
@@ -123,11 +123,11 @@ class EspionageTab(QWidget):
         site = self.locations.get(a.site) if a.site else None
         dest = self.locations.get(a.destination) if a.destination else None
         if a.extraction is not None:
-            action = "Pickup planned" if a.flight else "Extract this turn"
+            action = "Exfiltration planned" if a.flight else "Exfiltrate this turn"
             return action, f"{site.name if site else ''} · {self._coordinates(a)}"
         if a.journey or a.flight:
             return (
-                "In transit" if a.journey else "Insertion planned",
+                "In transit" if a.journey else "Infiltration planned",
                 self._coordinates(a) + " → " + (dest.name if dest else "GPS"),
             )
         if not site:
@@ -229,11 +229,11 @@ class EspionageTab(QWidget):
                 and (recovery or (dest and not full and owner(dest).is_red))
             )
         )
-        self.fly.setText("Plan extraction" if recovery else "Plan insertion")
+        self.fly.setText(f"Plan {agent_task(recovery)}")
         if a and a.flight:
             text = "Flight scheduled. Edit the flight in the ATO to assign a player or delete it to cancel."
         elif recovery:
-            text = "This turn only. Land a transport helicopter within 1 nm of orange smoke at the coordinates shown."
+            text = f"This turn only. Land a transport helicopter within {radius_nm(recovery)} nm of the orange smoke at the coordinates shown."
         elif a and a.pilot:
             text = "This pilot supplies intelligence while continuing to fly. Informants cannot be reassigned."
         elif full:
@@ -242,7 +242,7 @@ class EspionageTab(QWidget):
             text = (
                 "The two most experienced agents at each allied site provide counterintelligence. "
                 "Move at 150% of ground group speed or insert from a local transport. "
-                "Fly within 10 nm of the enemy site or land a helicopter within 10 nm."
+                f"Fly a transport plane or land a helicopter anywhere within {radius_nm(recovery)} nm of the enemy site."
             )
         self.hint.setText(text)
 
@@ -311,4 +311,8 @@ class EspionageTab(QWidget):
         except (ValueError, RuntimeError) as exc:
             self.message.setText(str(exc))
             return
-        self._done(a, f"{flight.package.target.name} added to the ATO.", flight=flight)
+        self._done(
+            a,
+            f"{flight.flight_type} · {flight.package.target.name} added to the ATO.",
+            flight=flight,
+        )

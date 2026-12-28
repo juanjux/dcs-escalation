@@ -7,7 +7,9 @@ import logging
 import random
 from typing import Any, TYPE_CHECKING
 
+from game.ato.flighttype import FlightType
 from game.espionage import planning_fog
+from game.spies.air import radius_nm
 from game.spies.reports import discover, leave, refresh_live
 from game.spies.service import (
     CAP,
@@ -136,7 +138,8 @@ def resolve(
             network.notify(
                 game,
                 agent.side,
-                f"Exposed at {site.name}. Extract by helicopter this turn. Land within 1 nm of the smoke.",
+                f"Exposed at {site.name}. Plan {FlightType.AGENT_EXFILTRATION} this turn. "
+                f"Land a helicopter within {radius_nm(recovery=True)} nm of the orange smoke.",
                 site,
                 agent,
             )
@@ -278,7 +281,11 @@ def advance(game: Game) -> None:
                 for guard in defenders(network, site):
                     guard.xp += 50
                 network.notify(
-                    game, a.side, f"Capture at {site.name}. Extraction failed.", site, a
+                    game,
+                    a.side,
+                    f"Capture at {site.name}. {FlightType.AGENT_EXFILTRATION} failed.",
+                    site,
+                    a,
                 )
                 network.notify(
                     game, owner(site), f"Enemy spy captured at {site.name}.", site, a

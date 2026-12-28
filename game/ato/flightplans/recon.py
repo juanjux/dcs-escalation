@@ -17,6 +17,7 @@ from .waypointbuilder import WaypointBuilder
 
 if TYPE_CHECKING:
     from ..flightwaypoint import FlightWaypoint
+    from game.spies.air import AgentZone
     from game.theater import MissionTarget
 
 
@@ -68,11 +69,11 @@ class ReconFlightPlan(StandardFlightPlan[ReconLayout], UiZoneDisplay):
         return self.tot
 
     def ui_zone(self) -> UiZone:
-        from game.spies.air import AgentZone
+        from game.spies.air import AgentZone, radius_nm
 
         zone = self.package.target
         if isinstance(zone, AgentZone):
-            return UiZone([zone.center], nautical_miles(1 if zone.recovery else 10))
+            return UiZone([zone.center], nautical_miles(radius_nm(zone.recovery)))
         return UiZone([zone.position], nautical_miles(RECON_RADIUS_NM))
 
 
@@ -134,7 +135,7 @@ class Builder(IBuilder[ReconFlightPlan, ReconLayout]):
             custom_waypoints=[],
         )
 
-    def agent_layout(self, zone: MissionTarget) -> ReconLayout:
+    def agent_layout(self, zone: AgentZone) -> ReconLayout:
         builder = WaypointBuilder(self.flight)
         helo = self.flight.is_helo
         cruise = (
@@ -148,7 +149,8 @@ class Builder(IBuilder[ReconFlightPlan, ReconLayout]):
             else builder.nav(zone.position, cruise, False)
         )
         waypoint.name = "AGENT LZ" if helo else "AGENT DROP"
-        waypoint.pretty_name = waypoint.description = zone.name
+        waypoint.pretty_name = zone.name
+        waypoint.description = zone.waypoint_description(helo)
         waypoint.flyover = not helo
         return ReconLayout(
             departure=builder.takeoff(self.flight.departure),

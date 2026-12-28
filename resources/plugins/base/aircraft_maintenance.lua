@@ -39,7 +39,7 @@ local function agentTransfer(name, object, state, point, inAir, life, now)
     state.agent_transfer = area.token
     agentDone[area.token] = true
     dirty_state = true
-    local text = (area.recover and "AGENT EXTRACTED" or "AGENT INSERTED") .. " · " .. area.label
+    local text = area.task .. " successful · " .. area.label
     if area.helo then text = text .. ". Clear for takeoff." end
     local player = read(object, "getPlayerName")
     if type(player) == "string" and player ~= "" then

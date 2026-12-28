@@ -15,6 +15,7 @@ from dcs.terrain import Caucasus
 
 from game.aircraftmaintenance import parse_reports
 from game.ato.flighttype import FlightType
+from game.ato.package import Package
 from game.dcs.skills import SKILL_LADDER
 from game.espionage import BaseReport, reported_base_name
 from game.groundmovement.journey import GroundRoute
@@ -22,7 +23,14 @@ from game.groundmovement.orders import GroundPosition
 from game.groundmovement.settings import distance_per_turn
 from game.highcommand.intelligence import Intelligence, intelligence_view
 from game.settings import Settings
-from game.spies.air import commit, operations, release, transports
+from game.spies.air import (
+    AgentZone,
+    commit,
+    operations,
+    release,
+    restore_agent_tasks,
+    transports,
+)
 from game.spies.reports import command_history, discover, leave, refresh_live, report
 from game.spies.service import (
     NM,
@@ -330,6 +338,38 @@ def test_command_center_stages_are_private_and_dated(world: Any) -> None:
         assert d.balance == 20 and not d.active
 
 
+@pytest.mark.parametrize(
+    "recovery,expected", [(False, "Agent Infiltration"), (True, "Agent Exfiltration")]
+)
+def test_agent_zone_restores_legacy_ato_task(
+    world: Any, recovery: bool, expected: str
+) -> None:
+    pos = world.away.position
+    prefix = "Extract" if recovery else "Insert"
+    zone = AgentZone(f"{prefix} Agent 001", pos, BLUE, uuid4(), recovery, pos)
+    task = FlightType.from_name(expected)
+    assert list(zone.mission_types(BLUE)) == [task]
+    assert list(zone.mission_types(RED)) == []
+    package = Package(zone, Mock())
+    waypoint = NS(description=zone.name, pretty_name=zone.name)
+    plan = NS(waypoints=[waypoint])
+    flight: Any = NS(
+        flight_type=FlightType("Agent transport"),
+        is_helo=True,
+        _flight_plan_builder=NS(existing_flight_plan=plan),
+    )
+    package.flights.append(flight)
+    world.blue.ato = NS(packages=[package])
+    world.red.ato = NS(packages=[])
+    restore_agent_tasks(world)
+    assert package.primary_task is task and flight.flight_type is task
+    assert package.target.name == waypoint.pretty_name == "Agent 001"
+    assert (
+        "1 nm of the orange smoke" if recovery else "anywhere within 10 nm"
+    ) in waypoint.description
+    assert pickle.loads(pickle.dumps(task)) is task
+
+
 @pytest.mark.parametrize("recovery", [False, True])
 def test_air_transfer_requires_matching_flight_and_turn(
     world: Any, recovery: bool
@@ -339,7 +379,9 @@ def test_air_transfer_requires_matching_flight_and_turn(
     a = net.recruit(BLUE, g.away if recovery else g.home)
     flight: Any = NS(
         id=uuid4(),
-        flight_type=FlightType.SPY,
+        flight_type=(
+            FlightType.AGENT_EXFILTRATION if recovery else FlightType.AGENT_INFILTRATION
+        ),
         blue=BLUE,
         is_helo=recovery,
         departure=g.home,
@@ -360,6 +402,18 @@ def test_air_transfer_requires_matching_flight_and_turn(
     mapping = NS(aircraft={"lift": NS(flight=flight)})
     config = operations(g, mapping.aircraft)["lift"]
     assert config["radius"] == (1 if recovery else 10) * NM
+    assert config["task"] == (
+        "Agent Exfiltration" if recovery else "Agent Infiltration"
+    )
+    assert config["recover"] is recovery
+    center = a.position if recovery else point(g.away)
+    assert (config["x"], config["z"]) == (center.x, center.z)
+    with patch.object(
+        flight,
+        "flight_type",
+        FlightType.AGENT_INFILTRATION if recovery else FlightType.AGENT_EXFILTRATION,
+    ):
+        assert operations(g, mapping.aircraft) == {}
     debrief: Any = NS(
         unit_map=mapping,
         state_data=NS(
@@ -396,7 +450,7 @@ def test_lua_requires_correct_radius_and_flight_state(
             smoke=function() smoke=smoke+1 end}}
         land={getHeight=function() return 0 end}
         env={info=function() end,warning=error}
-        function MISSION_LOG_AGENT_TRANSFER() log=log+1 end
+        function MISSION_LOG_AGENT_TRANSFER(unit, text) log=log+1 logged=text end
         craft={isExist=function() return true end,getLife=function() return 1 end,
             getLife0=function() return 1 end, getPoint=function() return {x=x,y=0,z=0} end,
             inAir=function() return airborne end,getID=function() return 42 end,
@@ -407,6 +461,7 @@ def test_lua_requires_correct_radius_and_flight_state(
     gl = lua.globals()
     gl.area.helo = helo
     gl.area.recover = recover
+    gl.area.task = "Agent Exfiltration" if recover else "Agent Infiltration"
     gl.area.radius = (1 if recover else 10) * NM
     lua.execute(
         Path("resources/plugins/base/aircraft_maintenance.lua").read_text(
@@ -423,6 +478,13 @@ def test_lua_requires_correct_radius_and_flight_state(
     gl.airborne = True
     sample("lift", gl.craft)
     assert state.agent_transfer is None
+    if helo:
+        # A landing just beyond the smoke radius is still within the much
+        # larger area that would count for an infiltration.
+        gl.airborne = False
+        sample("lift", gl.craft)
+        assert state.agent_transfer is None
+        gl.airborne = True
     gl.x = gl.area.radius
     if helo:
         sample("lift", gl.craft)
@@ -432,6 +494,7 @@ def test_lua_requires_correct_radius_and_flight_state(
     sample("lift", gl.craft)
     assert state.agent_transfer == "confirmed" and gl.messages == gl.log == 1
     assert gl.smoke == int(recover)
+    assert gl.logged.startswith(f"{gl.area.task} successful")
 
 
 def test_high_command_ticket_spends_no_money_and_respects_ownership(world: Any) -> None:

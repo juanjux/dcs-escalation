@@ -237,6 +237,10 @@ class Game:
     def __setstate__(self, state: dict[str, Any]) -> None:
         self.__dict__.update(state)
         self.spy_service = state.get("spy_service")
+        if self.spy_service is not None:
+            from game.spies.air import restore_agent_tasks
+
+            restore_agent_tasks(self)
         self.base_reports = state.get("base_reports", {})
         if not hasattr(self, "ground_movements"):
             self.ground_movements = GroundMovementOrders()
