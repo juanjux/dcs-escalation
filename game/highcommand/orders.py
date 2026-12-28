@@ -33,8 +33,9 @@ from enum import Enum
 from typing import TYPE_CHECKING, Optional, Sequence
 
 from game.highcommand.campaign import Task
+from game.highcommand.intelligence import Intelligence
 from game.highcommand.loans import Loan, return_loans
-from game.highcommand.prizes import Prize, Prizes, kind_of, repeats_offer
+from game.highcommand.prizes import CannotGive, Prize, Prizes, kind_of, repeats_offer
 from game.squadrons.experience import SaveCompatible
 from game.theater.player import Player
 from game.theater.theatergroundobject import MotorpoolGroundObject
@@ -161,6 +162,7 @@ class HighCommand(SaveCompatible):
     effects: list[Effect] = field(default_factory=list)
     #: The side whose High Command this is. Its requests are against the other.
     side: Player = Player.BLUE
+    intelligence: Intelligence = field(default_factory=Intelligence)
 
     def migrate_squadron_turns(self, tier_count: int) -> None:
         for order in self.orders:
@@ -292,13 +294,18 @@ class HighCommand(SaveCompatible):
 
     def spend(self, game: Game, ticket: Ticket, picked: tuple[str, ...]) -> str:
         """Spend a ticket on what the player picked for each of its steps, and say
-        what it gave. The ticket is gone once spent; one that cannot be given now
-        raises CannotGive and stays."""
+        what it gave. Only successful choices consume a credit."""
+        if not any(t is ticket for t in self.tickets):
+            raise CannotGive("This ticket is no longer available.")
         kind = kind_of(ticket.prize)
         if kind is None or kind.give is None:
             raise ValueError(f"The game cannot give {ticket.prize.kind} any more")
         line = kind.give(game, ticket.prize, picked)
-        self.tickets.remove(ticket)
+        remaining = ticket.prize.remaining_ticket()
+        if remaining is None:
+            self.tickets[:] = [t for t in self.tickets if t is not ticket]
+        else:
+            ticket.prize = remaining
         self.note(game.turn, SPENT, "Ticket spent", line)
         return line
 

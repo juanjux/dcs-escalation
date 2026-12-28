@@ -123,10 +123,10 @@ class TransferObservation:
 def _transfers(game: Game, cp: ControlPoint) -> Iterator[TransferObservation]:
     """Keep only the orders touching this base. Never retain a live order."""
     from game.groundmovement.report import destination_label, movement_reports
-    from game.theater import Player
 
-    for order in game.red.transfers:
-        if order.completed or not order.player.is_red:
+    owner = game.red if cp.captured.is_red else game.blue
+    for order in owner.transfers:
+        if order.completed or order.player != cp.captured:
             continue
         if cp not in (order.origin, order.destination, order.position) and (
             order.transport is None or order.next_stop != cp
@@ -138,7 +138,7 @@ def _transfers(game: Game, cp: ControlPoint) -> Iterator[TransferObservation]:
             if count
         )
         yield TransferObservation(str(order), f"{units} · {order.description}")
-    for squadron in game.red.air_wing.iter_squadrons():
+    for squadron in owner.air_wing.iter_squadrons():
         if squadron.destination is not None and cp in (
             squadron.location,
             squadron.destination,
@@ -149,7 +149,7 @@ def _transfers(game: Game, cp: ControlPoint) -> Iterator[TransferObservation]:
             )
     sources = {obj.id: obj.name for obj in cp.ground_objects}
     sources[cp.id] = cp.name
-    for movement in movement_reports(game, None, Player.RED, active_only=True):
+    for movement in movement_reports(game, None, cp.captured, active_only=True):
         if (
             movement.source_id not in sources
             and movement.destination.target_id != cp.id
@@ -176,7 +176,9 @@ class BaseReport:
     transfers: tuple[TransferObservation, ...] | None = None
 
     @classmethod
-    def observe(cls, game: Game, cp: ControlPoint, turn: int) -> BaseReport:
+    def observe(
+        cls, game: Game, cp: ControlPoint, turn: int, *, source: str = "Reconnaissance"
+    ) -> BaseReport:
         from game.theater import ParkingType
 
         aircraft: Counter[str] = Counter()
@@ -194,8 +196,8 @@ class BaseReport:
         )
         occupied = min(capacity, sum(aircraft.values()))
         return cls(
-            InventoryReport(turn, "Reconnaissance", tuple(sorted(aircraft.items()))),
-            InventoryReport(turn, "Reconnaissance", tuple(sorted(ground.items()))),
+            InventoryReport(turn, source, tuple(sorted(aircraft.items()))),
+            InventoryReport(turn, source, tuple(sorted(ground.items()))),
             airfield=AirfieldReport(
                 status.damaged if status else None,
                 status.repair_turns_remaining if status else None,

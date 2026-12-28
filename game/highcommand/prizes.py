@@ -128,6 +128,13 @@ class Prize(SaveCompatible):
     def term(self, name: str) -> Any:
         return dict(self.terms)[name]
 
+    def remaining_ticket(self) -> Optional[Prize]:
+        """Recon credits can be redeemed for separate bases over several turns."""
+        if self.kind != "recon" or self.term("sites") <= 1:
+            return None
+        left = self.term("sites") - 1
+        return replace(self, line=_recon_line(left), terms=(("sites", left),))
+
     def migrate_squadron_turns(self, turns: int) -> Prize:
         """Old combat squadron tickets promised four or five turns based on score."""
         terms = dict(self.terms)
@@ -387,15 +394,7 @@ def _morale(settings: Any) -> bool:
 
 
 def _fog_of_war(settings: Any) -> bool:
-    """The game has no fog of war yet: every site is on both sides' maps, and there is
-    nothing to reconnoitre."""
-    return False
-
-
-def _hidden_enemy_plan(settings: Any) -> bool:
-    """The enemy's packages are on the map for anyone to see: its plan is worth nothing
-    as a prize until it is not."""
-    return False
+    return getattr(settings, "espionage_enabled", False) is True
 
 
 # ------------------------------------------------------------------ the kinds
@@ -719,20 +718,30 @@ def _aircraft_limit(score: int, context: Context) -> Worked:
     )
 
 
-@_kind("recon", needs=_fog_of_war)
+@_kind("recon", ticket=True, needs=_fog_of_war)
 def _recon(score: int, context: Context) -> Worked:
-    return (
-        f"Reconnaissance of {counted(score, 'site')} of our choice.",
-        {"sites": score},
-    )
+    if context.game is not None and not any(
+        context.game.theater.control_points_for(context.side.opponent)
+    ):
+        return None
+    return _recon_line(score), {"sites": score}
+
+
+def _recon_line(sites: int) -> str:
+    return f"A ticket for {counted(sites, 'enemy base report')} of our choice."
 
 
 @_kind("sigint", min_score=8, needs=_fog_of_war)
 def _sigint(score: int, context: Context) -> Worked:
+    if context.game is not None:
+        from game.highcommand.intelligence import enemy_nodes
+
+        if not any(enemy_nodes(context.game, context.side)):
+            return None
     return "SIGINT reveals the enemy's whole air defence network.", {}
 
 
-@_kind("enemy-plan", needs=_hidden_enemy_plan)
+@_kind("enemy-plan", needs=_fog_of_war)
 def _enemy_plan(score: int, context: Context) -> Worked:
     if score >= MAX_SCORE:
         return "The enemy's whole plan for next turn.", {"packages": None}
@@ -765,6 +774,46 @@ def _enemy_repairs(score: int, context: Context) -> Worked:
 
 
 # ---------------------------------------------------------------- giving them
+
+
+def _report_choices(game: Game, prize: Prize, picked: tuple[str, ...]) -> list[Choice]:
+    from game.highcommand.intelligence import report_targets
+
+    return [
+        Choice(str(cp.id), cp.name, "Base intelligence", cp.position)
+        for cp in report_targets(game, prize.side)
+    ]
+
+
+@_gives("recon", Step("Which enemy base?", _report_choices))
+def _give_report(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
+    from game.highcommand.intelligence import report_targets, observe
+
+    for cp in report_targets(game, prize.side):
+        if picked == (str(cp.id),):
+            observe(game, prize.side, cp)
+            return f"New intelligence on {cp.name} for turn {game.turn}."
+    raise CannotGive("Select an enemy base without a current report.")
+
+
+@_gives("sigint")
+def _give_sigint(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
+    from game.highcommand.intelligence import network_report
+
+    intel = game.high_command_for(prize.side).intelligence
+    intel.network = network_report(game, prize.side)
+    intel.network_turn = game.turn
+    return f"SIGINT report received for turn {game.turn} ({len(intel.network)} sites)."
+
+
+@_gives("enemy-plan")
+def _give_plan(game: Game, prize: Prize, picked: tuple[str, ...]) -> str:
+    intel = game.high_command_for(prize.side).intelligence
+    # Orders are paid when the next turn begins. A manual planner may still be working.
+    intel.plan_turn = game.turn
+    intel.limit = prize.term("packages")
+    scope = "all packages" if intel.limit is None else f"up to {intel.limit} packages"
+    return f"Enemy air plan available for turn {game.turn} ({scope})."
 
 
 def _our_pilots(game: Game, side: Player) -> list[tuple[Any, Pilot]]:

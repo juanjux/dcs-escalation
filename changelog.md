@@ -5,6 +5,7 @@
 * **[Intelligence]** Review dated enemy forces, runway repairs, parking and transfers in the regular Intelligence tabs.
 * **[Map]** Show forward speed vectors for aircraft and munitions and squares for ground units.
 * **[Campaign]** Enable espionage to hide enemy air plans, base inventories and intelligence reports during planning.
+* **[High Command]** Earn base reports, SIGINT and enemy air plans with Espionage enabled.
 * **[Campaign]** Reconnaissance flights bring back dated reports on enemy squadrons and ground units.
 * **[Intelligence]** Compare the last two reports for each base and get grouped alerts when intelligence is two turns old.
 * **[Campaign]** Confirm recon downloads after landing and show delivered reports in the debriefing.

@@ -35,6 +35,7 @@ PREVIEWS: dict[str, Callable[[Sequence[str]], str]] = {
     "tanker": lambda picked: f"The tanker joins on loan at {picked[0]}.",
     "squadron": lambda picked: f"The squadron joins on loan at {picked[0]}.",
     "sam": lambda picked: f"{picked[1]} set up at {picked[0]}.",
+    "recon": lambda picked: f"Request a current report on {picked[0]}.",
     "runway": lambda picked: f"The runway at {picked[0]} is repaired.",
     "ace": lambda picked: f"An Ace joins {picked[0]}. {picked[1]}.",
     "pilots": lambda picked: f"Temporary pilots join {picked[0]}.",
