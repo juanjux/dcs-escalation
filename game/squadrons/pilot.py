@@ -276,6 +276,9 @@ class Pilot:
         init=False, default_factory=dict, compare=False, repr=False
     )
 
+    # First turn back with the parent unit. Normal recruits stay indefinitely.
+    loan_until: int | None = None
+
     def __setstate__(self, state: dict[str, Any]) -> None:
         state.setdefault("hardened", 0)
         state.setdefault("wounded_turns", 0)

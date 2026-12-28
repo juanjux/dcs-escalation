@@ -51,6 +51,7 @@ from game.theater.theatergroundobject import (
     AirDefenceKind,
     GenericCarrierGroundObject,
     IadsGroundObject,
+    MotorpoolGroundObject,
     NavalGroundObject,
     TheaterGroundObject,
 )
@@ -150,6 +151,13 @@ class Objective:
         return self.difficulty + self.importance
 
     @property
+    def package_credit(self) -> bool:
+        # Only individual sites have both persistent units and DCS kill attribution.
+        return self.task is None and not any(
+            isinstance(t, MotorpoolGroundObject) for t in self.targets
+        )
+
+    @property
     def worth(self) -> float:
         """What losing it costs the enemy, in millions."""
         return sum(reason.worth for reason in self.reasons)
@@ -206,6 +214,7 @@ def enemy_objectives(game: Game, player: Player = Player.BLUE) -> list[Objective
             justification=comical.get(o.name, o.justification),
             prize=prizes.draw(
                 o.score,
+                package_credit=o.package_credit,
                 seed=f"{game.turn}:{o.name}",
                 squadron_turns=priority_band(tier, count) + 1,
             ),

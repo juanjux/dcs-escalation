@@ -30,6 +30,7 @@ from game.squadrons.experience import (
     XP_COMPANY,
     XP_DAMAGE,
     XP_GROUND,
+    XP_COMMAND,
     XP_HELD_BACK,
     XP_LEARNING,
     XP_MISSION,
@@ -187,6 +188,8 @@ class MissionResultsProcessor:
         self.game = game
         # TEMPORARY: see game.squadrons.xplog. Remove with the rest of it.
         self._xp_log: Optional[XpLog] = None
+        self._package_bonuses: dict[int, int] = {}
+        self._faction_bonuses: dict[bool, float] = {}
         #: Morale movements collected during the pass, applied once it is over.
         self._morale_events: dict[int, list[Any]] = {}
         #: What each pilot was paid for, by ``id()``. The totals are worked out by the
@@ -506,9 +509,20 @@ class MissionResultsProcessor:
         if not self.game.settings.high_command_enabled:
             return
         try:
-            self.game.high_command.note_results(self.game, debriefing)
+            commands = [self.game.high_command]
             if self.game.opfor_high_command_active:
-                self.game.opfor_high_command.note_results(self.game, debriefing)
+                commands.append(self.game.opfor_high_command)
+            for command in commands:
+                command.note_results(self.game, debriefing)
+            for command in commands:
+                self._package_bonuses.update(
+                    command.package_bonuses(self.game, debriefing)
+                )
+                self._faction_bonuses[command.side.is_blue] = sum(
+                    e.xp_percent
+                    for e in command.effects
+                    if e.kind == "faction-xp" and e.until > self.game.turn
+                )
         except Exception:
             logging.exception("Could not check the High Command's orders")
 
@@ -1209,6 +1223,14 @@ class MissionResultsProcessor:
                             )
                         )
                         self._note_multiplier(pilot, parts, base, paid - base)
+                    percent = self._package_bonuses.get(
+                        id(package), 0
+                    ) + self._faction_bonuses.get(squadron.player.is_blue, 0)
+                    if percent and paid > 0:
+                        bonus = round(paid * percent / 100)
+                        self._note_xp(pilot, XP_COMMAND, bonus)
+                        extras.append(("High Command", f"+{percent:g}% XP", bonus))
+                        paid += bonus
                     raw = had + paid
                     pilot.record.xp = one_promotion_at_most(
                         had, raw, squadron.base_skill, self.game.settings

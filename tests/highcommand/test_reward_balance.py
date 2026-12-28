@@ -165,7 +165,8 @@ def test_high_scores_cannot_draw_modest_utility_rewards(
     c = campaign
     drawer = Prizes(c.settings, c.faction, c.income, c.forces)
     drawn = {required(drawer.draw(score, seed)).kind for seed in range(200)}
-    assert drawn == {"cash", "morale", "sam", "squadron"}
+    assert {"cash", "morale", "sam", "squadron"} <= drawn
+    assert not drawn & {"heal", "hospital", "runway", "tanker", "awacs"}
 
 
 def test_squadron_size_is_fixed_at_all_eligible_scores(campaign: Any) -> None:

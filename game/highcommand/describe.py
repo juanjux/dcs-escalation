@@ -33,6 +33,10 @@ PREVIEWS: dict[str, Callable[[Sequence[str]], str]] = {
     "squadron": lambda picked: f"The squadron joins on loan at {picked[0]}.",
     "sam": lambda picked: f"{picked[1]} set up at {picked[0]}.",
     "runway": lambda picked: f"The runway at {picked[0]} is repaired.",
+    "ace": lambda picked: f"An Ace joins {picked[0]}. {picked[1]}.",
+    "pilots": lambda picked: f"Temporary pilots join {picked[0]}.",
+    "pilot-limit": lambda picked: f"Increase the pilot limit of {picked[0]}.",
+    "aircraft-limit": lambda picked: f"Increase the aircraft limit of {picked[0]}.",
     "heal": lambda picked: f"{picked[0]} is back on duty.",
 }
 
