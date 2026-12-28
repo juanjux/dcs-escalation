@@ -594,7 +594,8 @@ class QFlightCreator(QDialog):
             )
             summary += (
                 f"\nPass within {RECON_RADIUS_NM} nm of the base {ceiling}. "
-                "Land and stop for 30 seconds to deliver the report next turn."
+                "Then return to a friendly or neutral base, land and remain stopped "
+                "for 30 seconds to deliver the report next turn."
             )
             if (
                 clouds is not None

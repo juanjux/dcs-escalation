@@ -15,9 +15,11 @@ from __future__ import annotations
 import os
 from types import SimpleNamespace
 from typing import Any, cast
+from uuid import uuid4
 
 import pytest
 
+from game.espionage import AirfieldReport, BaseReport, InventoryReport
 from game.settings import Settings
 from game.theater import Player
 
@@ -43,7 +45,9 @@ def _cp(
 ) -> Any:
     alive, total = depots
     return SimpleNamespace(
+        id=uuid4(),
         name="Creech",
+        last_capture_turn=None,
         runway_status=runway,
         runway_is_destroyable=has_runway,
         captured=Player.BLUE,
@@ -59,13 +63,19 @@ def _cp(
     )
 
 
-def _pills(cp: Any, *, espionage: bool = False) -> list[Any]:
+def _pills(
+    cp: Any, *, espionage: bool = False, report: BaseReport | None = None
+) -> list[Any]:
     from qt_ui.windows.basemenu.header import BaseHeader
 
     header = cast(Any, BaseHeader.__new__(BaseHeader))
     header.cp = cp
     header.game_model = SimpleNamespace(
-        game=SimpleNamespace(settings=Settings(espionage_enabled=espionage))
+        game=SimpleNamespace(
+            settings=Settings(espionage_enabled=espionage),
+            turn=10,
+            base_reports={cp.id: report} if report is not None else {},
+        )
     )
     return BaseHeader.status_pills(header)
 
@@ -137,15 +147,37 @@ def test_the_ammo_depots_are_a_figure(qt_app: Any) -> None:
     ]
 
 
-def test_espionage_hides_only_enemy_industry_and_ammunition(qt_app: Any) -> None:
+def test_espionage_hides_unreported_enemy_base_status(qt_app: Any) -> None:
     cp = _cp(runway=_working(), depots=(3, 3), factory=True)
     full = _texts(cp)
     assert [pill.text() for pill in _pills(cp, espionage=True)] == full
     cp.captured = Player.RED
     assert [pill.text() for pill in _pills(cp, espionage=True)] == [
-        "Runway operational"
+        "Runway and parking unknown"
     ]
     assert _texts(cp) == full
+
+
+def test_enemy_header_uses_only_reported_airfield_status(qt_app: Any) -> None:
+    cp = _cp(runway=_working(), depots=(3, 3), factory=True)
+    cp.captured = Player.RED
+    inventory = InventoryReport(8, "Reconnaissance", ())
+    report = BaseReport(
+        inventory,
+        inventory,
+        airfield=AirfieldReport(damaged=True, repair_turns=2, occupied=3, free=5),
+    )
+    assert [pill.text() for pill in _pills(cp, espionage=True, report=report)] == [
+        "Runway damaged · 2 turns to repair",
+        "Parking 3 occupied · 5 free",
+        "Reported turn 8",
+    ]
+
+    # Reports from older saves can contain inventories without airfield data.
+    legacy = BaseReport(inventory, inventory)
+    assert [pill.text() for pill in _pills(cp, espionage=True, report=legacy)] == [
+        "Runway and parking unknown"
+    ]
 
 
 def test_a_base_with_no_depots_says_so_rather_than_going_quiet(qt_app: Any) -> None:

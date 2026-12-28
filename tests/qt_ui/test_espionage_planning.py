@@ -130,6 +130,11 @@ def test_recon_index_filters_and_opens_snapshot_without_reading_live_units(
     )
     open_base = Mock()
     pane = ReconReports(game, open_base)
+    game.base_reports.clear()
+    pane.refresh("")
+    assert "infiltrate a spy" in pane.hint.text()
+    assert "return to a friendly or neutral base" in pane.hint.text()
+    game.base_reports[cp.id] = report
     pane.refresh("other")
     assert not pane.rows.topLevelItemCount()
     pane.refresh("HAR")
