@@ -22,25 +22,68 @@ for _, name in ipairs(config.units) do
 end
 
 local agentDone, agentSmoke = {}, {}
+-- Only the AI extraction waypoint can start a hoist. Keep the timer out
+-- of the debrief state and use the same per-agent receipt as a landing.
+M.agentHoists = {}
+function M.pendingAgentRecovery(name)
+    local area = config.agents and config.agents[name]
+    local state = M.states[name]
+    if area and area.helo and area.recover and not agentDone[area.token]
+            and state and not state.ejected and not state.killed and not state.crash_time then
+        return area
+    end
+end
+
+function M.inHoistRange(area, point, v)
+    return (point.x-area.x)^2 + (point.z-area.z)^2 <= 500^2
+        and v and finite(v.x) and finite(v.y) and finite(v.z)
+        and v.x^2 + v.y^2 + v.z^2 <= 2^2
+end
+
+local function hoistReady(hoist, object, area, point, now)
+    local player = read(object, "getPlayerName")
+    local agl = finite(point.y) and point.y - land.getHeight({x=point.x, y=point.z})
+    if not finite(agl) or agl < 10 or agl > 60 or (player and player ~= "")
+            or not M.inHoistRange(area, point, read(object, "getVelocity")) then
+        hoist.since = nil
+        return false
+    end
+    if not hoist.since or now - hoist.last > 2.5 then hoist.since = now end
+    hoist.last = now
+    return now - hoist.since >= 30
+end
+
 local function agentTransfer(name, object, state, point, inAir, life, now)
     local area = config.agents and config.agents[name]
+    local hoist = M.agentHoists[name]
     if not area or agentDone[area.token] or not finite(life) or life <= 0
-            or state.ejected or state.killed or state.crash_time then return end
+            or state.ejected or state.killed or state.crash_time then
+        if hoist then hoist.since = nil end
+        return
+    end
     if area.recover and now >= (agentSmoke[area.token] or 0) then
         local y = land.getHeight({x=area.x, y=area.z})
         trigger.action.smoke({x=area.x, y=y, z=area.z}, trigger.smokeColor.Orange)
         agentSmoke[area.token] = now + 240
     end
     if not point or not finite(point.x) or not finite(point.z)
-            or (point.x-area.x)^2 + (point.z-area.z)^2 > area.radius^2 then return end
+            or (point.x-area.x)^2 + (point.z-area.z)^2 > area.radius^2 then
+        if hoist then hoist.since = nil end
+        return
+    end
     if area.helo then
-        if inAir ~= false or not state.was_airborne then return end
+        if hoist and inAir ~= true then hoist.since = nil end
+        if not state.was_airborne then return end
+        if inAir ~= false and not (inAir == true and area.recover and hoist
+                and hoistReady(hoist, object, area, point, now)) then return end
     elseif inAir ~= true or area.recover then return end
     state.agent_transfer = area.token
     agentDone[area.token] = true
     dirty_state = true
     local text = area.task .. " successful · " .. area.label
-    if area.helo then text = text .. ". Clear for takeoff." end
+    if area.helo then
+        text = text .. (inAir and ". Hoist complete." or ". Clear for takeoff.")
+    end
     local player = read(object, "getPlayerName")
     if type(player) == "string" and player ~= "" then
         trigger.action.outTextForUnit(object:getID(), text, 20, false)
