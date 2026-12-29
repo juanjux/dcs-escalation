@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Espionage]** Track travelling agents on the map. Each travels in a single jeep and dies if it is destroyed.
 * **[Espionage]** Recruit agents, infiltrate sites by land or air, extract exposed spies and uncover traitorous pilots.
 * **[High Command]** Earn pilot and package XP, temporary crews, Aces and permanent squadron capacity.
 * **[Intelligence]** Review dated enemy forces, runway repairs, parking and transfers in the regular Intelligence tabs.

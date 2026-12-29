@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from game.espionage import flight_visible, planning_fog, visible_flight_by_id
+from game.server.agentmovements import AgentMovementJs
 from game.server.combat.models import FrozenCombatJs
 from game.server.controlpoints.models import ControlPointJs
 from game.server.flights.models import FlightJs
@@ -53,6 +54,7 @@ class GameUpdateEventsJs(BaseModel):
     updated_iads: list[IadsConnectionJs]
     deleted_iads: set[UUID]
     updated_supply_routes: list[SupplyRouteJs]
+    agent_movements: list[AgentMovementJs] | None = None
     reset_on_map_center: LeafletPoint | None
     fly_to: LeafletPoint | None
     fly_to_zoom: int | None
@@ -169,6 +171,11 @@ class GameUpdateEventsJs(BaseModel):
             updated_iads=updated_iads,
             deleted_iads=events.deleted_iads_connections,
             updated_supply_routes=updated_supply_routes,
+            agent_movements=(
+                AgentMovementJs.all_in_game(game)
+                if game is not None and events.agent_movements_changed
+                else None
+            ),
             reset_on_map_center=events.reset_on_map_center,
             fly_to=events.fly_to,
             fly_to_zoom=events.fly_to_zoom,

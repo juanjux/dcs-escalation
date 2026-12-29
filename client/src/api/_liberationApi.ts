@@ -643,6 +643,14 @@ export type Game = {
   unculled_zones: UnculledZone[];
   map_zones: MapZones;
   high_command: HighCommandMark[];
+  agent_movements: AgentMovement[];
+};
+export type AgentMovement = {
+  id: string;
+  name: string;
+  position: LatLng;
+  destination: string;
+  remaining_nm: number;
 };
 export type HighCommandMark = {
   name: string;

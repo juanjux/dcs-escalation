@@ -6,7 +6,8 @@ import itertools
 import math
 import re
 from dataclasses import dataclass
-from typing import Dict, Optional, Any, TYPE_CHECKING
+from typing import Dict, Iterator, Optional, Any, TYPE_CHECKING
+from uuid import UUID
 
 from dcs.triggers import TriggerZone
 from dcs.unit import Unit
@@ -19,6 +20,7 @@ from game.theater import Airfield, ControlPoint, TheaterUnit
 from game.theater.theatergroup import SceneryUnit
 
 if TYPE_CHECKING:
+    from game.theater.player import Player
     from game.transfers import CargoShip, Convoy, TransferOrder
 
 
@@ -47,9 +49,21 @@ class SceneryObjectMapping:
 
 
 @dataclass(frozen=True)
+class AgentConvoy:
+    """One jeep with a passenger, independent of supply transfers and stock."""
+
+    agent_id: UUID
+    player_owned: Player
+    unit_type: GroundUnitType
+
+    def iter_units(self) -> Iterator[GroundUnitType]:
+        yield self.unit_type
+
+
+@dataclass(frozen=True)
 class ConvoyUnit:
     unit_type: GroundUnitType
-    convoy: Convoy
+    convoy: Convoy | AgentConvoy
 
 
 @dataclass(frozen=True)
@@ -165,7 +179,9 @@ class UnitMap:
     def theater_units(self, name: str) -> Optional[TheaterUnitMapping]:
         return self.theater_objects.get(name, None)
 
-    def add_convoy_units(self, group: VehicleGroup, convoy: Convoy) -> None:
+    def add_convoy_units(
+        self, group: VehicleGroup, convoy: Convoy | AgentConvoy
+    ) -> None:
         for unit, unit_type in zip(group.units, convoy.iter_units()):
             # The actual name is a String (the pydcs translatable string), which
             # doesn't define __eq__.

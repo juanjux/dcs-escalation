@@ -1614,6 +1614,7 @@ class QSettingsWidget(QtWidgets.QWizardPage, SettingsContainer):
         fog = planning_fog(self.game)
         if fog != self._planning_fog:
             # Only change the map's copy. The mission still needs both ATOs.
+            events.agent_movements_changed = True
             events.update_supply_routes()
             for cp in self.game.theater.controlpoints:
                 if cp.captured.is_red:

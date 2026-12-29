@@ -1561,10 +1561,16 @@ class MissionResultsProcessor:
 
     @staticmethod
     def commit_convoy_losses(debriefing: Debriefing) -> None:
+        from game.spies.service import lose_travelling_agent
+        from game.unitmap import AgentConvoy
+
         for loss in debriefing.convoy_losses:
             unit_type = loss.unit_type
             convoy = loss.convoy
-            available = loss.convoy.units.get(unit_type, 0)
+            if isinstance(convoy, AgentConvoy):
+                lose_travelling_agent(debriefing.game, convoy.agent_id)
+                continue
+            available = convoy.units.get(unit_type, 0)
             convoy_name = f"convoy from {convoy.origin} to {convoy.destination}"
             if available <= 0:
                 logging.error(

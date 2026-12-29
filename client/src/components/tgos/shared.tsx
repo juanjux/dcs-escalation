@@ -32,7 +32,7 @@ const REPAIRING_ORANGE = "rgb(255,140,0)";
 const MILSYMBOL_INTACT_GREEN = "rgb(0,255,0)";
 const IADS_DARK_GREY = "rgb(130,140,150)";
 const IADS_AUTONOMOUS_VIOLET = "rgb(178,120,255)";
-const RELOCATING_BLUE = "rgb(70,160,255)";
+export const RELOCATING_BLUE = "rgb(70,160,255)";
 
 export function movementBarColor(tgo: TgoModel): string | null {
   return tgo.category === "armor" &&
