@@ -9,7 +9,7 @@ from dcs import Point
 
 from game.coordinates import format_dd
 from game.dcs.groundunittype import GroundUnitType
-from game.espionage import hidden_inventory, reported_base_name
+from game.espionage import hidden_inventory, reported_base_name, visible_coalitions
 from game.health import HealthStatus
 from game.spies.service import badge
 from game.persistentdamage import report_for_tgo
@@ -274,7 +274,7 @@ class TgoJs(BaseModel):
                     }
                 )
                 transit: defaultdict[GroundUnitType, int] = defaultdict(int)
-                for coalition in tgo.control_point.coalition.game.coalitions:
+                for coalition in visible_coalitions(tgo.control_point.coalition.game):
                     for transfer in coalition.transfers:
                         if transfer.origin != tgo.control_point:
                             continue
