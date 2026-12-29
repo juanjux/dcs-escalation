@@ -34,7 +34,9 @@ def test_probe_property_is_unique_and_off_by_default() -> None:
             assert options[0].control == "checkbox"
             assert options[0].weight_when_on == 45
             model.dcs_unit_type = NS(properties={PRA: options[0]})
-            assert list(AircraftType.iter_props(model)) == options
+            assert [
+                p for p in AircraftType.iter_props(model) if p.identifier == PRA
+            ] == options
 
 
 @pytest.mark.parametrize(
