@@ -70,6 +70,7 @@ class AgentZone(MissionTarget):
     def mission_types(self, for_player: Player) -> Iterator[FlightType]:
         if self.is_friendly(for_player):
             yield self.flight_type
+            yield FlightType.ESCORT
 
     def is_friendly(self, to_player: Player) -> bool:
         return self.side == to_player

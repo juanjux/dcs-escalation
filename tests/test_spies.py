@@ -348,7 +348,7 @@ def test_agent_zone_restores_legacy_ato_task(
     prefix = "Extract" if recovery else "Insert"
     zone = AgentZone(f"{prefix} Agent 001", pos, BLUE, uuid4(), recovery, pos)
     task = FlightType.from_name(expected)
-    assert list(zone.mission_types(BLUE)) == [task]
+    assert list(zone.mission_types(BLUE)) == [task, FlightType.ESCORT]
     assert list(zone.mission_types(RED)) == []
     package = Package(zone, Mock())
     waypoint = NS(description=zone.name, pretty_name=zone.name)
