@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QComboBox
 from dcs.unitpropertydescription import UnitPropertyDescription
 
@@ -32,9 +33,7 @@ class PropertyComboBox(QComboBox):
         if prop.default is None:
             raise MissingPropertyDataError("default cannot be None")
 
-        current_value = self.flight_member.properties.get(
-            self.prop.identifier, self.prop.default
-        )
+        current_value = self.member_value()
 
         if self.game.settings.restrict_props_by_date:
             value_ids = self.gate.available_value_ids(prop, self.game.date)
@@ -55,6 +54,14 @@ class PropertyComboBox(QComboBox):
 
         self.currentIndexChanged.connect(self.on_selection_changed)
 
+    def member_value(self) -> bool | float | int | str:
+        default = self.prop.default
+        assert default is not None
+        pilot = self.flight_member.pilot
+        if self.prop.identifier == "PilotGender" and pilot is not None and pilot.female:
+            default = 1
+        return self.flight_member.properties.get(self.prop.identifier, default)
+
     def on_selection_changed(self, _index: int) -> None:
         self.flight_member.properties[self.prop.identifier] = self.currentData()
 
@@ -62,13 +69,13 @@ class PropertyComboBox(QComboBox):
         self.flight_member = flight_member
         if self.prop.values is None or self.prop.default is None:
             return
-        current_value = flight_member.properties.get(
-            self.prop.identifier, self.prop.default
-        )
+        current_value = self.member_value()
         if self.game.settings.restrict_props_by_date:
             current_value = self.gate.period_correct_value(
                 self.prop, current_value, self.game.date
             )
         text = self.prop.values.get(current_value)
         if text is not None:
-            self.setCurrentText(text)
+            # Switching seats must not store an automatic choice as an override.
+            with QSignalBlocker(self):
+                self.setCurrentText(text)

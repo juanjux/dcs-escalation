@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[A-10C II]** Match the pilot model to new recruits unless a model is selected manually.
 * **[Air Assault]** AI helicopters look for flatter, unobstructed ground inside pickup and drop-off zones.
 * **[Espionage]** AI helicopters can extract an agent by hovering near the smoke for 30 seconds if landing fails.
 * **[Espionage]** Recruit agents, infiltrate sites by land or air, extract exposed spies and uncover traitorous pilots.

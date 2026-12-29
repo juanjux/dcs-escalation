@@ -389,6 +389,12 @@ class FlightGroupConfigurator:
         member: FlightMember
         for unit, member in zip(self.group.units, self.flight.iter_members()):
             props = dict(member.properties)
+            if (
+                self.flight.unit_type.dcs_id == "A-10C_2"
+                and member.pilot is not None
+                and member.pilot.female
+            ):
+                props.setdefault("PilotGender", 1)
             self.setup_night_vision(props, member)
             if (code := member.weapon_laser_code) is not None:
                 for laser_code_config in self.flight.unit_type.laser_code_configs:
