@@ -90,7 +90,7 @@ def create_transfer(
     units: dict[GroundUnitType, int],
     now: datetime,
     request_airflift: bool = False,
-) -> TransferOrder:
+) -> TransferOrder | None:
     """Create and register a transfer through the normal model pathway."""
     transfer = TransferOrder(
         origin=origin,
@@ -99,7 +99,8 @@ def create_transfer(
         player=origin.captured,
         request_airflift=request_airflift,
     )
-    game_model.transfer_model.new_transfer(transfer, now)
+    if game_model.transfer_model.new_transfer(transfer, now) is False:
+        return None
     return transfer
 
 
@@ -110,7 +111,7 @@ def submit_transfer(
     selected_units: dict[GroundUnitType, int],
     now: datetime,
     request_airlift: bool = False,
-) -> TransferOrder:
+) -> TransferOrder | None:
     """Submit dialog selections through the normal transfer creation pathway."""
     units = {unit_type: count for unit_type, count in selected_units.items() if count}
     for unit_type, count in units.items():
@@ -860,9 +861,10 @@ class PendingTransfers:
         now: datetime,
         events: GameUpdateEvents | None = None,
     ) -> None:
-        assert (
-            transfer.player == self.player
-        ), "Transfer ownership does not match the collection's player"
+        if transfer.player != self.player:
+            raise ValueError(
+                "Transfer ownership does not match the collection's player"
+            )
         if events is None:
             from game.sim import GameUpdateEvents
 

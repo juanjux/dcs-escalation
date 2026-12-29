@@ -181,10 +181,10 @@ def test_motorpool_tgo_reserve_units_match_popup_display_names(
     assert TgoJs.for_tgo(tgo).reserve_units[0].startswith("2228 |")
 
 
-def test_initial_tgo_serialization_reconciles_new_motorpool_reserve(
+def test_initial_tgo_serialization_does_not_reconcile_motorpools(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Initial /game and /tgos payloads populate caches before reading them."""
+    """Payload building must not reconcile motorpools or mint unit IDs (AC.1)."""
     _patch_latlng(monkeypatch)
     abrams = next(GroundUnitType.for_dcs_type(Armor.M_1_Abrams))
     motorpools, cp = _populated_motorpools({abrams: 3}, cap=3)
@@ -192,13 +192,17 @@ def test_initial_tgo_serialization_reconciles_new_motorpool_reserve(
         tgo.groups = []
         tgo.motorpool_unit_types = {}
         tgo.motorpool_projection_keys = {}
+    game = cp.coalition.game
+    next_unit_id_before = game.next_unit_id()
 
-    payloads = TgoJs.all_in_game(cp.coalition.game)
+    payloads = TgoJs.all_in_game(game)
 
-    assert [len(payload.reserve_units) for payload in payloads] == [3]
-    assert [unit.display_name for unit in motorpools[0].units] == payloads[
-        0
-    ].reserve_units
+    # A motorpool that has not been rendered yet serializes as empty; the
+    # payload build must not render it or advance the ID counters.
+    assert payloads[0].reserve_units == []
+    assert motorpools[0].groups == []
+    # Exactly one increment: the capture call itself.
+    assert game.next_unit_id() == next_unit_id_before + 1
 
 
 def test_motorpool_tgo_expected_inventory_includes_pending_orders(
@@ -224,7 +228,7 @@ def test_motorpool_tgo_expected_inventory_includes_pending_orders(
     ]
 
 
-def test_event_serialization_reconciles_motorpool_payload(
+def test_inventory_change_reconciles_before_event_serialization(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from game.server.eventstream.models import GameUpdateEventsJs
@@ -238,6 +242,7 @@ def test_event_serialization_reconciles_motorpool_payload(
     cp.base.armor[abrams] = 3
     cp.base.total_armor = 3
     events = GameUpdateEvents().update_motorpools_at(cp)
+    assert len(list(tgo.units)) == 3
     monkeypatch.setattr(
         "game.server.eventstream.models.UnculledZoneJs.from_game", lambda _game: []
     )
@@ -589,3 +594,34 @@ def test_destination_in_range_rejects_red(monkeypatch: pytest.MonkeyPatch) -> No
     with pytest.raises(HTTPException) as exc:
         tgo_destination_in_range(uuid4(), 10.0, 0.0, _game(ship))
     assert exc.value.status_code == 403
+
+
+def test_event_serialization_does_not_mutate_motorpool_payload(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Event serialization reads current state without reconciling (AC.1)."""
+    from game.server.eventstream.models import GameUpdateEventsJs
+
+    _patch_latlng(monkeypatch)
+    abrams = next(GroundUnitType.for_dcs_type(Armor.M_1_Abrams))
+    motorpools, cp = _populated_motorpools({abrams: 2}, cap=3)
+    tgo = motorpools[0]
+    game = cp.coalition.game
+    original_ids = [unit.id for unit in tgo.units]
+    cp.base.armor[abrams] = 3
+    cp.base.total_armor = 3
+    events = GameUpdateEvents().update_tgo(tgo)
+    monkeypatch.setattr(
+        "game.server.eventstream.models.UnculledZoneJs.from_game", lambda _game: []
+    )
+
+    payload = GameUpdateEventsJs.from_events(events, game)
+
+    assert len(payload.updated_tgos) == 1
+    # The base gained an unrendered unit, but serialization must not re-render
+    # the motorpool: the payload reflects the already-rendered units and the
+    # unit IDs are unchanged. Turn initialization owns the re-render.
+    assert payload.updated_tgos[0].reserve_units == [
+        unit.display_name for unit in tgo.units
+    ]
+    assert [unit.id for unit in list(tgo.units)[:2]] == original_ids

@@ -289,14 +289,6 @@ def test_motorpool_targeting_matches_shared_projection_across_tgos() -> None:
     )
 
 
-@pytest.mark.xfail(
-    reason="Upstream PRs #959 and #961 disagree: this test is #959's and expects every "
-    "motorpool on a control point to be a target, gated through the populator's "
-    "projected_motorpool_counts, while #961 rewrote the objectivefinder to gate on "
-    "theatergroundobject.motorpool_projected_counts and returns the primary marker "
-    "only. #961 owns the autoplanner, so its behaviour is the one kept.",
-    strict=True,
-)
 def test_motorpool_targeting_projects_once_per_control_point(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -398,11 +390,11 @@ def test_motorpool_bai_sizes_from_shared_cp_allocation() -> None:
 def test_motorpool_attack_effect_removes_target() -> None:
     tgo = _motorpool_target(4)
     other = _motorpool_target(4)
-    state = SimpleNamespace(motorpool_targets=[tgo, other])
+    state = SimpleNamespace(motorpool_targets={tgo: 4, other: 4})
     task = PlanMotorpoolAttack(tgo, FlightType.ARMED_RECON)
     task.package = None  # super().apply_effects is a no-op with no package
     task.apply_effects(state)  # type: ignore[arg-type]
-    assert state.motorpool_targets == [other]
+    assert state.motorpool_targets == {other: 4}
 
 
 def test_motorpool_attack_precondition_accepts_projected_empty_groups(
@@ -413,7 +405,7 @@ def test_motorpool_attack_precondition_accepts_projected_empty_groups(
     cp.coalition.game.settings.motorpool_enabled = True
     cp.coalition.game.settings.motorpool_spawn_cap = 10
     state = SimpleNamespace(
-        motorpool_targets=[tgo],
+        motorpool_targets={tgo: 4},
         context=SimpleNamespace(
             coalition=SimpleNamespace(player=SimpleNamespace(is_blue=False)),
             settings=SimpleNamespace(),
@@ -428,7 +420,7 @@ def test_motorpool_attack_precondition_accepts_projected_empty_groups(
 
 def test_motorpool_attack_precondition_fails_when_rendered_groups_are_empty() -> None:
     tgo = _motorpool_target(0)
-    state = SimpleNamespace(motorpool_targets=[tgo])
+    state = SimpleNamespace(motorpool_targets={tgo: 0})
     task = PlanMotorpoolAttack(tgo, FlightType.ARMED_RECON)
     assert task.preconditions_met(state) is False  # type: ignore[arg-type]
 
@@ -449,7 +441,7 @@ def test_attack_battle_positions_prioritizes_motorpools_before_control_points() 
     control_point = MagicMock(is_fleet=False)
     state = SimpleNamespace(
         enemy_battle_positions={},
-        motorpool_targets=[tgo],
+        motorpool_targets={tgo: 4},
         control_point_priority_queue=[control_point],
     )
 

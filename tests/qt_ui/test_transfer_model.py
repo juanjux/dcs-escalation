@@ -582,7 +582,7 @@ def test_sim_update_resets_rows_when_pending_transfers_are_replaced(
     model.inventory_changed.connect(lambda: inventory_refreshes.append(1))
 
     blue.pending_transfers = []
-    sim_controller.sim_update.emit(GameUpdateEvents())
+    sim_controller.sim_update.emit(GameUpdateEvents().complete_simulation())
 
     assert model.rowCount() == 0
     assert resets == [1]
@@ -604,8 +604,10 @@ def test_sim_update_resets_rows_when_pending_transfer_is_removed(
     resets: list[int] = []
     cast(Any, model).modelReset.connect(lambda: resets.append(1))
 
-    blue.pending_transfers.remove(transfer)
     sim_controller.sim_update.emit(GameUpdateEvents())
+    assert resets == []
+    blue.pending_transfers.remove(transfer)
+    sim_controller.sim_update.emit(GameUpdateEvents().update_supply_routes())
 
     assert model.rowCount() == 0
     assert resets == [1]
@@ -662,17 +664,19 @@ def test_authorized_red_insert_uses_snapshot_visibility(
         lambda parent, first, last: inserts.append((first, last))
     )
 
-    # Authorization is live, while the row list is a visibility snapshot until
-    # sync_game_and_visibility is called.
+    # Hidden rows cannot be modified before the visibility snapshot is updated.
     game.settings.enable_enemy_buy_sell = True
     origin = _cp("Red Origin", captured=Player.RED)
     destination = _cp("Red Dest", captured=Player.RED)
     transfer = _transfer(origin, destination, Player.RED)
-    model.new_transfer(transfer, datetime.now())
-
-    assert red.pending_transfers == [transfer]
+    assert not model.new_transfer(transfer, datetime.now())
+    assert red.pending_transfers == []
     assert inserts == []
     assert model.rowCount() == 0
+    model.sync_game_and_visibility()
+    assert model.new_transfer(transfer, datetime.now())
+    assert red.pending_transfers == [transfer]
+    assert inserts == [(0, 0)]
 
 
 def test_red_insert_appends(app: QApplication) -> None:

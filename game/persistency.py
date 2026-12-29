@@ -656,10 +656,8 @@ def settle(game: Game) -> None:
                 except Exception:
                     logging.exception("Could not settle %s", flight)
 
-    # The undeployed armour a base keeps is not written into the save: the map fills
-    # each motorpool the first time it draws one, so a campaign that had only been
-    # looked at was already different from its own save file and closing it asked
-    # whether to save. Filled here instead, before the fingerprint is taken.
+    # Motorpool groups are ephemeral. Prepare the cache on the game thread
+    # before the initial map snapshot and campaign fingerprint.
     try:
         MotorpoolPopulator(game).populate_control_points(game.theater.controlpoints)
     except Exception:

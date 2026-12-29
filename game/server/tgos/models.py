@@ -19,7 +19,6 @@ from game.groundmovement.dispatch import active_transit
 from game.groundmovement.orders import DestinationKind
 from game.groundmovement.report import destination_label
 from game.missiongenerator.motorpoolpopulator import (
-    MotorpoolPopulator,
     motorpools_at,
     select_capped,
 )
@@ -242,9 +241,6 @@ class TgoJs(BaseModel):
         game = getattr(getattr(tgo.control_point, "coalition", None), "game", None)
         hidden = hidden_inventory(game, tgo)
         if isinstance(tgo, MotorpoolGroundObject) and not hidden:
-            MotorpoolPopulator(
-                tgo.control_point.coalition.game
-            ).populate_control_points([tgo.control_point])
             reserve_units = [unit.display_name for unit in tgo.units]
             motorpools = motorpools_at(tgo.control_point)
             if motorpools and motorpools[0] is tgo:
