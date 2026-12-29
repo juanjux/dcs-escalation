@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel
 from game.espionage import planning_fog, report_for
 from game.health import HealthStatus
-from game.spies.service import badge
+from game.spies.service import agent_exposed, badge
 from game.sidc import Status, SymbolIdentificationCode
 from game.persistentdamage import health_report
 
@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 class ControlPointJs(BaseModel):
     agents: int = 0
+    agent_exposed: bool = False
     health: HealthStatus | None = None
     id: UUID
     name: str
@@ -86,6 +87,7 @@ class ControlPointJs(BaseModel):
                     detection_ranges.append(detection)
 
         tacan, atc_frequency = _comms_summary(control_point)
+        game = getattr(getattr(control_point, "coalition", None), "game", None)
 
         return ControlPointJs(
             health=(
@@ -104,10 +106,8 @@ class ControlPointJs(BaseModel):
                 else None
             ),
             id=control_point.id,
-            agents=badge(
-                getattr(getattr(control_point, "coalition", None), "game", None),
-                control_point,
-            ),
+            agents=badge(game, control_point),
+            agent_exposed=agent_exposed(game, control_point),
             name=control_point.name,
             blue=blue,
             position=control_point.position.latlng(),

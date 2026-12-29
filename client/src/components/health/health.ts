@@ -15,22 +15,26 @@ export function symbolIconOptions(
   symbol: Symbol,
   svg: string,
   agents = 0,
+  exposed = false,
 ): IconOptions {
   const { x, y } = symbol.getAnchor();
   const iconAnchor = new Point(x, y);
-  if (agents > 0) {
+  if (exposed || agents > 0) {
     // Milsymbol crops each viewBox to a different origin. Draw the badge in
     // screen pixels outside that viewBox and keep the symbol on its map point.
     const { width, height } = symbol.getSize();
-    const pad = 8;
+    const pad = exposed ? 11 : 8;
     iconAnchor.y += pad;
+    const badge = exposed
+      ? `<path d="M0 -11 L11 9 H-11 Z" fill="#ffd43b" stroke="#151b22" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M0 -4 V2" stroke="#151b22" stroke-width="3" stroke-linecap="round"/>
+        <circle cy="6" r="1.5" fill="#151b22"/>`
+      : `<circle r="9" fill="#172333"/>
+        <circle r="7.5" fill="#c61b3b" stroke="white" stroke-width="1.5"/>
+        <text y="4" text-anchor="middle" fill="white" font-family="Arial, sans-serif" font-size="11" font-weight="bold">${agents}</text>`;
     svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width + pad}" height="${height + pad}">
       <g transform="translate(0 ${pad})">${svg}</g>
-      <g transform="translate(${width - 1} ${pad + 1})">
-        <circle r="9" fill="#172333"/>
-        <circle r="7.5" fill="#c61b3b" stroke="white" stroke-width="1.5"/>
-        <text y="4" text-anchor="middle" fill="white" font-family="Arial, sans-serif" font-size="11" font-weight="bold">${agents}</text>
-      </g>
+      <g transform="translate(${width - 1} ${pad + 1})">${badge}</g>
     </svg>`;
   }
   return {

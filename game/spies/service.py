@@ -282,6 +282,17 @@ def move(
     )
 
 
+def agent_exposed(game: Game | None, site: Any) -> bool:
+    """Keep the warning visible until the agent is actually recovered."""
+    if game is None or not planning_fog(game):
+        return False
+    network = getattr(game, "spy_service", None)
+    return network is not None and any(
+        a.side.is_blue and a.site == site.id and a.extraction == game.turn
+        for a in network.agents
+    )
+
+
 def badge(game: Game | None, site: Any) -> int:
     if game is None or not planning_fog(game):
         return 0

@@ -10,9 +10,11 @@ Each tab carries its count, so you know whether it is worth opening.
 
 from typing import Optional
 
-from PySide6.QtWidgets import QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QStyle, QTabWidget, QVBoxLayout, QWidget
 
 from game.espionage import planning_fog
+from game.spies.service import agent_exposed
 from game.theater import ControlPoint, ParkingType
 from qt_ui.models import GameModel
 from qt_ui.widgets.cards import make_transparent
@@ -125,9 +127,22 @@ class QBaseMenuTabs(QTabWidget):
         assert self.game_model.game is not None
         tab = EspionageTab(self.game_model.game, self.game_model, cp=self.cp)
         self._add(tab, "Espionage")
-        tab.title_changed.connect(
-            lambda title: self.setTabText(self.indexOf(tab), title)
-        )
+
+        def update_title(title: str) -> None:
+            index = self.indexOf(tab)
+            urgent = agent_exposed(self.game_model.game, self.cp)
+            self.setTabText(index, title)
+            icon = QIcon()
+            if urgent:
+                icon = self.style().standardIcon(
+                    QStyle.StandardPixmap.SP_MessageBoxWarning
+                )
+            self.setTabIcon(index, icon)
+            self.setTabToolTip(
+                index, "Exposed agent. Extract this turn." if urgent else ""
+            )
+
+        tab.title_changed.connect(update_title)
         tab.refresh()
 
     def _refresh_aircraft(self, _index: int) -> None:

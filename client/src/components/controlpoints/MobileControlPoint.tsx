@@ -92,7 +92,11 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
   const icon = useMemo(
     () => iconForControlPoint(props.controlPoint),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.controlPoint.sidc, props.controlPoint.agents]
+    [
+      props.controlPoint.sidc,
+      props.controlPoint.agents,
+      props.controlPoint.agent_exposed,
+    ]
   );
 
   // True between dragstart and dragend. Nothing that redraws the marker may run
