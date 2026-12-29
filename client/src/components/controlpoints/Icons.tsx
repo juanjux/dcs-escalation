@@ -1,7 +1,7 @@
 import { ControlPoint } from "../../api/_liberationApi";
-import { Icon, IconOptions, Point } from "leaflet";
+import { Icon, IconOptions } from "leaflet";
 import ms from "milsymbol";
-import { agentBadgeSvg, healthBarSvg } from "../health/health";
+import { healthBarSvg, symbolIconOptions } from "../health/health";
 
 export class ControlPointIcon extends Icon {
   constructor(
@@ -18,12 +18,8 @@ export const iconForControlPoint = (cp: ControlPoint) => {
     colorMode: "Dark",
   });
 
-  return new ControlPointIcon(cp.id, {
-    iconUrl:
-      "data:image/svg+xml;charset=utf-8," +
-      encodeURIComponent(
-        agentBadgeSvg(healthBarSvg(symbol.asSVG(), cp.health), cp.agents),
-      ),
-    iconAnchor: new Point(symbol.getAnchor().x, symbol.getAnchor().y),
-  });
+  return new ControlPointIcon(
+    cp.id,
+    symbolIconOptions(symbol, healthBarSvg(symbol.asSVG(), cp.health), cp.agents),
+  );
 };
