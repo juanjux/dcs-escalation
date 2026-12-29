@@ -155,6 +155,7 @@
 * **[Campaign]** New *Ignore parking space at airbases* option.
 * **[UI]** Radar sites, missile batteries and jamming sites are interchangeable: buy any of the three where one stands, and the icon follows what is parked there.
 * **[Factions]** WRL Task Force Blue gets an AN/FPS-117, so its EWR markers stop fielding Patriot search radars.
+* **[Plugins]** Ship Radar Damage now requires a direct hit and works with wave explosions disabled.
 * **[Plugins]** Splash Damage updated to 3.4.7, which fixes the Walleye crash, and 65 of its options are offered instead of 33.
 * **[Sim]** Removed fast forward and its two settings. Take Off hands DCS the mission at the time it was planned for.
 * **[Campaign]** New campaign "Marianas - Second Island Chain (2027)": a Taiwan crisis gone kinetic, Guam cratered and Rota, Tinian and Saipan taken. No ground front -- the islands change hands by air assault. Brings the China 2027 faction (adapted from the 414Ret fork).
