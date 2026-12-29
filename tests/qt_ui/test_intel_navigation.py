@@ -11,7 +11,7 @@ from dcs.mapping import LatLng
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QIcon, QMouseEvent, QStandardItemModel
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QTabWidget, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QTabWidget, QWidget
 import pytest
 
 from game.income import BuildingIncome, Income
@@ -140,8 +140,6 @@ def test_espionage_lists_enemy_bases_without_querying_hidden_data(
                 (12, None),
             ]
             assert window.transfers.proxy.index(0, 0).data() == "2 trucks"
-            from PySide6.QtWidgets import QLineEdit
-
             assert isinstance(window.filter, QLineEdit)
             window.filter.setText("Seven")
             assert len(window._forces(AIR).groups[0].rows) == 1
@@ -155,6 +153,47 @@ def test_espionage_lists_enemy_bases_without_querying_hidden_data(
         assert not window.statistics.sides[Player.RED].isEnabled()
         assert not window.statistics.sides[Player.RED].isChecked()
         assert window.statistics.sides[Player.BLUE].isChecked()
+    finally:
+        window.close()
+
+
+def test_espionage_tab_is_allied_only_and_uses_the_intel_filter(intel: Any) -> None:
+    from game.groundmovement.orders import GroundPosition
+    from game.spies.service import Agent, Service
+
+    assert intel.window.espionage is None
+    game = intel.game
+    game.settings = NS(espionage_enabled=True)
+    game.theater.controlpoints = [intel.blue, intel.red]
+    for cp, side in ((intel.blue, Player.BLUE), (intel.red, Player.RED)):
+        cp.captured = side
+        cp.is_invisible = False
+        cp.ground_objects = []
+        cp.last_capture_turn = None
+    game.base_reports = {}
+    game.spy_service = Service()
+    game.spy_service.agents = [
+        Agent("One", Player.BLUE, GroundPosition(0, 0), intel.blue.id),
+        Agent("Two", Player.BLUE, GroundPosition(0, 0), intel.red.id),
+        Agent("Hidden", Player.RED, GroundPosition(0, 0), intel.blue.id),
+    ]
+    window = IntelWindow(game, intel.model)
+    try:
+        tab = window.espionage
+        assert tab is not None
+        window.tabs.setCurrentWidget(tab)
+        assert tab.roster.topLevelItemCount() == 2
+        assert isinstance(window.filter, QLineEdit)
+        assert not window.filter.isHidden()
+        window.filter.setText("two")
+        assert tab.roster.topLevelItemCount() == 1
+        row = tab.roster.topLevelItem(0)
+        assert row is not None and row.text(0) == "Two"
+        window.show_side(Player.RED)
+        assert not window.tabs.isTabVisible(window.tabs.indexOf(tab))
+        assert window.tabs.currentWidget() is not tab
+        window.show_side(Player.BLUE)
+        assert window.tabs.isTabVisible(window.tabs.indexOf(tab))
     finally:
         window.close()
 

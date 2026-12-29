@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from dcs.mapping import LatLng, Point
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QComboBox,
@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
 )
 
+from game.game import Game
 from game.groundmovement.orders import GroundPosition
 from game.server import EventStream
 from game.spies.air import agent_task, radius_nm, schedule, transports
@@ -46,20 +47,25 @@ from qt_ui.windows.GameUpdateSignal import GameUpdateSignal
 class EspionageTab(QWidget):
     title_changed = Signal(str)
 
-    def __init__(self, cp: ControlPoint, game_model: GameModel):
+    def __init__(
+        self,
+        game: Game,
+        game_model: GameModel | None,
+        *,
+        cp: ControlPoint | None = None,
+    ):
         super().__init__()
         self.cp = cp
         self.model = game_model
-        assert game_model.game is not None
-        self.game = game_model.game
-        self.net = service(self.game)
-        self.locations = sites(self.game)
+        self.game = game
+        self.needle = ""
+        self.locations: dict[UUID, Any] = {}
         layout = QVBoxLayout(self)
         header = QHBoxLayout()
         self.summary = QLabel()
         header.addWidget(self.summary, 1)
         self.recruit = QPushButton(f"Recruit here · ${PRICE}M")
-        self.recruit.setVisible(cp.captured.is_blue)
+        self.recruit.setVisible(cp is not None and cp.captured.is_blue)
         self.recruit.clicked.connect(self._buy)
         header.addWidget(self.recruit)
         layout.addLayout(header)
@@ -84,12 +90,7 @@ class EspionageTab(QWidget):
         self.target.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
-        self.target.addItem("GPS position", None)
-        for obj in sorted(self.locations.values(), key=lambda o: o.name):
-            kind = "Base" if is_base(obj) else obj.category
-            side = "Allied" if owner(obj).is_blue else "Enemy"
-            self.target.addItem(f"{obj.name} · {kind} · {side}", str(obj.id))
-        self.target.setCurrentIndex(self.target.findData(str(cp.id)))
+        self.target.setPlaceholderText("Choose a destination or GPS position")
         self.target.currentIndexChanged.connect(self._select)
         row.addWidget(self.target, 2)
         self.gps = QLineEdit()
@@ -115,6 +116,18 @@ class EspionageTab(QWidget):
             label.setWordWrap(True)
             layout.addWidget(label)
 
+    def _load_destinations(self) -> None:
+        self.locations = sites(self.game)
+        with QSignalBlocker(self.target):
+            self.target.addItem("GPS position", None)
+            for obj in sorted(self.locations.values(), key=lambda o: o.name):
+                kind = "Base" if is_base(obj) else obj.category
+                side = "Allied" if owner(obj).is_blue else "Enemy"
+                self.target.addItem(f"{obj.name} · {kind} · {side}", str(obj.id))
+            self.target.setCurrentIndex(
+                self.target.findData(str(self.cp.id)) if self.cp else -1
+            )
+
     def _coordinates(self, a: Agent) -> str:
         pos = Point(a.position.x, a.position.z, self.game.theater.terrain).latlng()
         return f"{pos.lat:.4f}, {pos.lng:.4f}"
@@ -126,9 +139,10 @@ class EspionageTab(QWidget):
             action = "Exfiltration planned" if a.flight else "Exfiltrate this turn"
             return action, f"{site.name if site else ''} · {self._coordinates(a)}"
         if a.journey or a.flight:
+            origin = site.name if site else self._coordinates(a)
             return (
                 "In transit" if a.journey else "Infiltration planned",
-                self._coordinates(a) + " → " + (dest.name if dest else "GPS"),
+                origin + " → " + (dest.name if dest else "GPS"),
             )
         if not site:
             return "In the field", self._coordinates(a)
@@ -139,25 +153,40 @@ class EspionageTab(QWidget):
         task = "Informant" if a.pilot else "Infiltrating"
         return f"{task} · {d.level if d else 0}/{len(stages(site))}", site.name
 
-    def refresh(self, focus: Agent | None = None) -> None:
-        local = self.net.at(Player.BLUE, self.cp.id)
-        idle = max(0, len(local) - CAP)
-        suffix = f" · {idle} idle" if idle else ""
-        self.title_changed.emit(f"Espionage  {len(local)}{suffix}")
-        self.summary.setText(
-            f"{self.cp.name} · {min(len(local), CAP)}/{CAP} active{suffix}    |    All allied agents"
-        )
-        self.recruit.setEnabled(self.game.blue.budget >= PRICE)
+    def refresh(self, focus: Agent | None = None, *, text: str | None = None) -> None:
+        # Opening another Intel tab should not initialize a legacy campaign's agents.
+        self.net = service(self.game)
+        if not self.target.count():
+            self._load_destinations()
+        if text is not None:
+            self.needle = text.strip().casefold()
+        focus = focus or self._selected()
+        cp = self.cp
         agents = sorted(
-            (a for a in self.net.agents if a.side.is_blue),
-            key=lambda a: (a.extraction is None, a.site != self.cp.id, a.name),
+            (
+                a
+                for a in self.net.agents
+                if a.side.is_blue and (cp is None or a.site == cp.id)
+            ),
+            key=lambda a: (a.extraction is None, a.flight is not None, a.name),
         )
+        if cp is not None:
+            active = len(self.net.at(Player.BLUE, cp.id))
+            idle = max(0, active - CAP)
+            suffix = f" · {idle} idle" if idle else ""
+            self.title_changed.emit(f"Espionage  {len(agents)}{suffix}")
+            self.summary.setText(f"{cp.name} · {min(active, CAP)}/{CAP} active{suffix}")
+            self.recruit.setEnabled(self.game.blue.budget >= PRICE)
         self.roster.blockSignals(True)
         self.roster.clear()
+        pending = 0
         for a in agents:
-            item = QTreeWidgetItem(
-                [a.name, f"{a.rank} · {a.xp} XP", *self._assignment(a)]
-            )
+            values = [a.name, f"{a.rank} · {a.xp} XP", *self._assignment(a)]
+            if self.needle and self.needle not in " ".join(values).casefold():
+                continue
+            if a.extraction is not None and not a.flight:
+                pending += 1
+            item = QTreeWidgetItem(values)
             if a.extraction is not None or item.text(2) == "Idle":
                 item.setForeground(2, QColor("#F4B969"))
             elif a.pilot or (a.stationed and a.owner == Player.RED):
@@ -165,8 +194,15 @@ class EspionageTab(QWidget):
             item.setToolTip(3, item.text(3))
             item.setData(0, Qt.ItemDataRole.UserRole, str(a.id))
             self.roster.addTopLevelItem(item)
-            if a is (focus or agents[0]):
+            if a is focus:
                 self.roster.setCurrentItem(item)
+        shown = self.roster.topLevelItemCount()
+        if cp is None:
+            total = f"{shown} of {len(agents)}" if self.needle else str(shown)
+            alert = f" · {pending} awaiting exfiltration" if pending else ""
+            self.summary.setText(f"All allied agents · {total}{alert}")
+        if shown and self.roster.currentItem() is None:
+            self.roster.setCurrentItem(self.roster.topLevelItem(0))
         self.roster.blockSignals(False)
         selected = self.roster.currentItem()
         if selected is not None:
@@ -190,7 +226,13 @@ class EspionageTab(QWidget):
         a = self._selected()
         dest = self._destination()
         self.message.clear()
-        free = bool(a and not a.pilot and not a.flight and a.extraction is None)
+        free = bool(
+            self.model is not None
+            and a
+            and not a.pilot
+            and not a.flight
+            and a.extraction is None
+        )
         self.target.setEnabled(free)
         self.target.setVisible(free)
         self.walk.setVisible(free)
@@ -208,7 +250,7 @@ class EspionageTab(QWidget):
         self.gps.setVisible(gps and free)
         recovery = bool(a and a.extraction is not None)
         self.planes.clear()
-        self.options = transports(self.game, a) if a else []
+        self.options = transports(self.game, a) if a and self.model is not None else []
         for sq in self.options:
             self.planes.addItem(
                 f"{sq.name} · {sq.aircraft.display_name} · {sq.location.name}"
@@ -219,7 +261,7 @@ class EspionageTab(QWidget):
                 if recovery
                 else "No available transport at this agent’s base"
             )
-        can_plan = bool(a and not a.pilot and not a.flight)
+        can_plan = bool(self.model is not None and a and not a.pilot and not a.flight)
         self.planes.setVisible(can_plan)
         self.fly.setVisible(can_plan)
         self.planes.setEnabled(bool(self.options))
@@ -230,7 +272,16 @@ class EspionageTab(QWidget):
             )
         )
         self.fly.setText(f"Plan {agent_task(recovery)}")
-        if a and a.flight:
+        if a is None:
+            if self.cp is not None:
+                text = "No allied agents here. Open Intel → Espionage to manage all agents."
+            elif self.needle:
+                text = "No agents match this filter."
+            else:
+                text = "Recruit an agent from the Espionage tab of an allied base."
+        elif self.model is None:
+            text = "Open Intel from the campaign map to give orders."
+        elif a.flight:
             text = "Flight scheduled. Edit the flight in the ATO to assign a player or delete it to cancel."
         elif recovery:
             text = f"This turn only. Land a transport helicopter within {radius_nm(recovery)} nm of the orange smoke at the coordinates shown."
@@ -262,6 +313,8 @@ class EspionageTab(QWidget):
         self.message.setText(text)
 
     def _buy(self) -> None:
+        if self.cp is None:
+            return
         try:
             a = buy(self.game, Player.BLUE, self.cp)
         except ValueError as exc:
@@ -298,7 +351,7 @@ class EspionageTab(QWidget):
 
     def _fly(self) -> None:
         a = self._selected()
-        if not a or not self.options:
+        if self.model is None or not a or not self.options:
             return
         try:
             flight = schedule(

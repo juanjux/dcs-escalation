@@ -122,7 +122,8 @@ class QBaseMenuTabs(QTabWidget):
 
         if self.cp.is_fleet or self.cp.is_invisible or self.cp.captured.is_neutral:
             return
-        tab = EspionageTab(self.cp, self.game_model)
+        assert self.game_model.game is not None
+        tab = EspionageTab(self.game_model.game, self.game_model, cp=self.cp)
         self._add(tab, "Espionage")
         tab.title_changed.connect(
             lambda title: self.setTabText(self.indexOf(tab), title)

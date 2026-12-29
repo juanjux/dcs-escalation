@@ -569,8 +569,9 @@ def test_spy_tab_never_lists_an_enemy_and_flags_idle_agents(
     model: Any = NS(game=world)
     net = service(world)
     net.recruit(RED, world.home)
+    net.recruit(BLUE, world.away)
     extra = buy(world, BLUE, world.home)
-    tab = EspionageTab(world.home, model)
+    tab = EspionageTab(world, model, cp=world.home)
     titles: list[str] = []
     tab.title_changed.connect(titles.append)
     tab.refresh(extra)
@@ -586,3 +587,49 @@ def test_spy_tab_never_lists_an_enemy_and_flags_idle_agents(
     tab.walk.click()
     assert "decimal degrees" in tab.message.text()
     tab.close()
+
+
+def test_agent_rosters_follow_assignments_and_keep_field_agents_in_intel(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtWidgets import QApplication
+    from qt_ui.windows.basemenu.espionage import EspionageTab
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    assert isinstance(app, QApplication)
+    model: Any = NS(game=world)
+    net = service(world)
+    home, field = net.at(BLUE, world.home.id)
+    field.stop(field.position)
+    hidden = net.recruit(RED, world.home)
+    spy = net.recruit(BLUE, world.away)
+    resolve(world, spy, world.away, 1, {})
+    local = EspionageTab(world, model, cp=world.home)
+    network = EspionageTab(world, model)
+    try:
+        local.refresh()
+        assert local.roster.topLevelItemCount() == 1
+        assert local._selected() is home
+        home.stop(home.position)
+        home.destination = world.away.id
+        home.journey = Mock()
+        local.refresh(home)
+        assert local.roster.topLevelItemCount() == 0
+        assert local._selected() is None and local.walk.isHidden()
+        assert "Intel" in local.hint.text()
+        network.refresh()
+        assert network.roster.topLevelItemCount() == 3
+        assert network._selected() is spy
+        assert network.fly.text() == "Plan Agent Exfiltration"
+        assert network.recruit.isHidden()
+        network.refresh(text="in transit")
+        assert network._selected() is home
+        network.refresh(text="In the FIELD")
+        assert network._selected() is field
+        network.refresh(text=hidden.name)
+        assert network.roster.topLevelItemCount() == 0
+        assert network._selected() is None
+    finally:
+        local.close()
+        network.close()

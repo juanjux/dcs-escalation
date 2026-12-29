@@ -8,9 +8,8 @@ the window: a two-way control beside the side's name, with a coloured band down 
 left edge and the same colour on every share bar, so a number cannot be read without
 knowing whose it is.
 
-Nothing here is editable. The window is for reading, so what it spends its room on is
-making a long list readable: a headline of three figures before the list, groups that
-fold, a filter, a sort, and a total pinned below the scroll.
+The Espionage tab manages allied agents across the campaign. It is only
+available on the player's side when espionage is enabled.
 """
 
 from __future__ import annotations
@@ -42,6 +41,7 @@ from qt_ui.models import GameModel
 from qt_ui.uiconstants import ICONS
 from qt_ui.widgets.cards import CARD_BG, CARD_BORDER, card, make_transparent
 from qt_ui.widgets.controls import mono, style_button, styled_input
+from qt_ui.windows.basemenu.espionage import EspionageTab
 from qt_ui.windows.intel import model as data
 from qt_ui.windows.intel.navigation import IntelListView
 from qt_ui.windows.intel.recon import ReconReports
@@ -478,8 +478,11 @@ class IntelWindow(QDialog):
         if self.transfers is not None:
             self.tabs.addTab(self.transfers, "Transfers")
         self.recon = ReconReports(game, self.open_base) if planning_fog(game) else None
+        self.espionage = None
         if self.recon is not None:
             self.tabs.addTab(self.recon, "Recon")
+            self.espionage = EspionageTab(game, game_model)
+            self.tabs.addTab(self.espionage, "Espionage")
         # All tabs fit at the window's minimum width.
         self.tabs.tabBar().setUsesScrollButtons(False)
         self.tabs.currentChanged.connect(lambda _i: self.redraw())
@@ -516,6 +519,8 @@ class IntelWindow(QDialog):
 
     def show_side(self, player: Player) -> None:
         self.player = player
+        if self.espionage is not None:
+            self.tabs.setTabVisible(self.tabs.indexOf(self.espionage), player.is_blue)
         # The filter belongs to the question, not to the side, so it survives the
         # switch: "where are the Smerch" is usually asked of both.
         self.redraw()
@@ -606,4 +611,9 @@ class IntelWindow(QDialog):
         recon = self.recon is not None and self.tabs.currentWidget() is self.recon
         if self.recon is not None and recon:
             self.recon.refresh(needle)
-        self.filter.setVisible(current in (AIR, GROUND) or recon)
+        agents = (
+            self.espionage is not None and self.tabs.currentWidget() is self.espionage
+        )
+        if self.espionage is not None and agents:
+            self.espionage.refresh(text=needle)
+        self.filter.setVisible(current in (AIR, GROUND) or recon or agents)
