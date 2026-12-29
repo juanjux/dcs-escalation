@@ -382,6 +382,25 @@ def test_motorpool_aggregate_inventory_uses_primary_marker_once(
     assert second.in_transit_units == []
 
 
+def test_captured_motorpool_respects_supply_route_visibility(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_latlng(monkeypatch)
+    tank = next(GroundUnitType.for_dcs_type(Armor.M_1_Abrams))
+    pools, origin = _populated_motorpools({tank: 2}, cap=2)
+    game = origin.coalition.game
+    game.blue = origin.coalition
+    game.blue.transfers = [SimpleNamespace(origin=origin, units={tank: 1})]
+    former_owner = SimpleNamespace(
+        transfers=[SimpleNamespace(origin=origin, units={tank: 5})]
+    )
+    game.coalitions.append(former_owner)
+    for enabled, count in ((False, 6), (True, 1), (False, 6)):
+        game.settings.espionage_enabled = enabled
+        transit = TgoJs.for_tgo(pools[0]).in_transit_units
+        assert [row.count for row in transit] == [count]
+
+
 def test_motorpool_in_transit_units_survive_origin_capture(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
