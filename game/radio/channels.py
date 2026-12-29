@@ -106,8 +106,11 @@ class CommonRadioChannelAllocator(RadioChannelAllocator):
             frequencies.append(freq)
         if flight.arrival != flight.departure and flight.arrival.atc is not None:
             frequencies.append(flight.arrival.atc)
-        # TODO: Skip incompatible tankers.
-        frequencies.extend(tanker.freq for tanker in mission_data.tankers)
+        from game.ato.prerefuel import support_tankers
+
+        frequencies.extend(
+            tanker.freq for tanker in support_tankers(flight, mission_data.tankers)
+        )
         if flight.divert is not None and flight.divert.atc is not None:
             frequencies.append(flight.divert.atc)
         # Several support flights or airfields may share one frequency. Reserve

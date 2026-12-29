@@ -12,6 +12,7 @@ from .patrolling import PatrollingLayout
 from .refuelingflightplan import RefuelingFlightPlan
 from .waypointbuilder import WaypointBuilder
 from ..flightwaypoint import FlightWaypoint
+from ..prerefuel import supports_receiver
 from ..flightwaypointtype import FlightWaypointType
 
 #: How early the tanker is on station relative to when the package is calculated to
@@ -42,13 +43,18 @@ class PackageRefuelingFlightPlan(RefuelingFlightPlan):
         the auto-planner buys -- so use it, and keep the computed time as a floor for
         the case where a big package needs longer than that.
         """
-        # TODO: Only consider aircraft that can refuel with this tanker type.
         refuel_time_minutes = 5
         # `for self.flight in ...` rebound the plan's OWN flight to the last one in
         # the package, so afterwards the tanker was timed and flown off some other
         # aircraft's figures -- patrol_speed, patrol_altitude, takeoff_time. It was
         # dormant while the auto-planner never produced this plan; it does now.
         for member in self.package.flights:
+            if not supports_receiver(
+                getattr(member, "unit_type", None),
+                getattr(self.flight, "unit_type", None),
+                getattr(member, "probe_adapter", False) is True,
+            ):
+                continue
             flight_size = member.roster.max_size
             refuel_time_minutes = refuel_time_minutes + 4 * flight_size + 1
 

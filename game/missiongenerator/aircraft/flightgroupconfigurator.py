@@ -201,6 +201,7 @@ class FlightGroupConfigurator:
             saved_drawings=list(drawings_of(self.flight)),
             aircraft_notes=notes_for_flight(self.flight),
             group_name=str(self.group.name),
+            probe_adapter=self.flight.probe_adapter,
             patrol_speed=(
                 flight_plan.patrol_speed if flight_plan.is_patrol(flight_plan) else None
             ),
@@ -315,6 +316,7 @@ class FlightGroupConfigurator:
                     group_name=str(self.group.name),
                     callsign=callsign,
                     variant=self.flight.unit_type.display_name,
+                    aircraft_type=self.flight.unit_type,
                     freq=channel,
                     tacan=tacan,
                     start_time=self.flight.flight_plan.patrol_start_time,

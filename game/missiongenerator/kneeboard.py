@@ -881,9 +881,10 @@ class SupportPage(KneeboardPage):
             )
         )
 
-        # Tankers
+        from game.ato.prerefuel import support_tankers
+
         tanker_ladder = []
-        for tanker in tankers:
+        for tanker in support_tankers(flight, tankers):
             tot = cls._format_time(tanker.start_time)
             tos = cls._format_duration(tanker.end_time - tanker.start_time)
             tanker_ladder.append(

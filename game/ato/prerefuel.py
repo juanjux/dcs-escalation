@@ -22,6 +22,8 @@ if TYPE_CHECKING:
     from game.ato.flight import Flight
     from game.ato.flightwaypoint import FlightWaypoint
     from game.dcs.aircrafttype import AircraftType
+    from game.missiongenerator.aircraft.flightdata import FlightData
+    from game.missiongenerator.missiondata import TankerInfo
 
 
 @cache
@@ -30,10 +32,46 @@ def profiles() -> dict[str, dict[str, Any]]:
         return dict(json.load(stream))
 
 
-def compatible(receiver: AircraftType, tanker: AircraftType) -> bool:
+def compatible(
+    receiver: AircraftType, tanker: AircraftType, probe_adapter: bool = False
+) -> bool:
     method = profiles().get(receiver.dcs_id, {}).get("air_refuel_type")
     offered = profiles().get(tanker.dcs_id, {}).get("tanker_refuel_types", [])
+    if receiver.dcs_id == "A-10C_2" and probe_adapter and "probe" in offered:
+        return True
     return method in {"boom", "probe"} and method in offered
+
+
+def supports_receiver(
+    receiver: AircraftType | None, tanker: AircraftType | None, probe_adapter: bool
+) -> bool:
+    """Filter known tanker profiles for the A-10C II only.
+
+    Existing briefings and package holds include all support for other aircraft
+    and for tankers without a published profile.
+    """
+    if (
+        receiver is None
+        or tanker is None
+        or getattr(receiver, "dcs_id", None) != "A-10C_2"
+    ):
+        return True
+    if not profiles().get(tanker.dcs_id, {}).get("tanker_refuel_types"):
+        return True
+    return compatible(receiver, tanker, probe_adapter)
+
+
+def support_tankers(flight: FlightData, tankers: list[TankerInfo]) -> list[TankerInfo]:
+    """Use the same tanker list for radio presets and the kneeboard."""
+    return [
+        tanker
+        for tanker in tankers
+        if supports_receiver(
+            getattr(flight, "aircraft_type", None),
+            getattr(tanker, "aircraft_type", None),
+            getattr(flight, "probe_adapter", False) is True,
+        )
+    ]
 
 
 def planned_tanker(flight: Flight, near: Point) -> Flight | None:
@@ -49,7 +87,11 @@ def planned_tanker(flight: Flight, near: Point) -> Flight | None:
         for other in package.flights:
             if other.flight_type is not FlightType.REFUELING:
                 continue
-            if not compatible(flight.unit_type, other.unit_type):
+            if not compatible(
+                flight.unit_type,
+                other.unit_type,
+                getattr(flight, "probe_adapter", False) is True,
+            ):
                 continue
             plan = other.flight_plan
             if isinstance(plan, TheaterRefuelingFlightPlan):

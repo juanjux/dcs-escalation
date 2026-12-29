@@ -79,6 +79,9 @@ if TYPE_CHECKING:
     from game.radio.radios import Radio, RadioFrequency, RadioRegistry
 
 
+PROBE_ADAPTER_PROPERTY = "AirRefuelingProbeAdapter"
+
+
 @dataclass(frozen=True)
 class RadioConfig:
     inter_flight: Optional[Radio]
@@ -490,6 +493,18 @@ class AircraftType(UnitType[Type[FlyingType]]):
 
     def iter_props(self) -> Iterator[UnitPropertyDescription]:
         yield from self.dcs_unit_type.properties.values()
+        # DCS 2.9.34 added the PRA after the pinned pydcs export.
+        if (
+            self.dcs_id == "A-10C_2"
+            and PROBE_ADAPTER_PROPERTY not in self.dcs_unit_type.properties
+        ):
+            yield UnitPropertyDescription(
+                identifier=PROBE_ADAPTER_PROPERTY,
+                control="checkbox",
+                label="Probe Refueling Adapter (PRA)",
+                default=False,
+                weight_when_on=45,
+            )
 
     def should_show_prop(self, prop_id: str) -> bool:
         return prop_id not in self.laser_code_prop_ids

@@ -3,6 +3,7 @@
 from collections.abc import Callable
 
 from PySide6.QtCore import QSignalBlocker
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
@@ -66,6 +67,11 @@ class QPreRefuelOptions(QWidget):
         self.minutes.valueChanged.connect(self.set_minutes)
         self.reset.clicked.connect(self.reset_minutes)
         self.supported = supported
+        self.refresh()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        # Aircraft options can change while the payload tab is open.
         self.refresh()
 
     def refresh(self) -> None:

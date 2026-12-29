@@ -103,3 +103,29 @@ def test_missing_tanker_and_active_flight_disable_controls(
     widget.flight.state.is_waiting_for_start = False
     widget.refresh()
     assert not widget.enabled.isEnabled()
+
+
+def test_returning_from_payload_tab_refreshes_available_tankers(
+    options: Any, monkeypatch: Any
+) -> None:
+    from game.ato import prerefuel
+
+    widget, changed = options
+    widget.flight.probe_adapter = False
+    monkeypatch.setattr(
+        prerefuel,
+        "planned_tanker",
+        lambda flight, _: (
+            SimpleNamespace(unit_type="KC130") if flight.probe_adapter else None
+        ),
+    )
+    widget.show()
+    assert not widget.enabled.isEnabled()
+    widget.hide()
+    widget.flight.probe_adapter = True
+    widget.show()
+    assert widget.enabled.isEnabled()
+    assert "KC130" in widget.status.text()
+    widget.flight.recreate_flight_plan.assert_not_called()
+    changed.assert_not_called()
+    widget.hide()

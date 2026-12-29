@@ -213,6 +213,8 @@ def test_nearest_compatible_theater_tanker_only() -> None:
         ),
     )
     assert prerefuel.planned_tanker(flight, Point(0, 0, TERRAIN)) is near
+    flight.probe_adapter = True
+    assert prerefuel.planned_tanker(flight, Point(0, 0, TERRAIN)) is incompatible
 
 
 @pytest.mark.parametrize("enough", [True, False])
