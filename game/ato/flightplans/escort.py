@@ -13,14 +13,23 @@ from .formationattack import (
     FormationAttackLayout,
 )
 from .patrolling import PatrollingLayout
+from .recon import ReconLayout
 from .waypointbuilder import WaypointBuilder
+from ..flighttype import AGENT_TASKS, FlightType
 from ..flightwaypoint import FlightWaypoint
-from .. import FlightType
 from ..packagewaypoints import PackageWaypoints
-from ...utils import feet
+from ...utils import feet, Speed
 
 if TYPE_CHECKING:
     from ..flight import Flight
+
+
+def _agent_route(primary: Flight | None) -> ReconLayout | None:
+    if primary is not None and primary.flight_type in AGENT_TASKS:
+        layout = primary.flight_plan.layout
+        if isinstance(layout, ReconLayout):
+            return layout
+    return None
 
 
 class EscortFlightPlan(FormationAttackFlightPlan):
@@ -48,17 +57,51 @@ class EscortFlightPlan(FormationAttackFlightPlan):
         return None
 
     @property
+    def target_area_waypoint(self) -> FlightWaypoint:
+        # A player may have moved the drop point within the agent zone.
+        if _agent_route(self.package.primary_flight) is not None:
+            return self.tot_waypoint
+        return super().target_area_waypoint
+
+    def speed_between_waypoints(self, a: FlightWaypoint, b: FlightWaypoint) -> Speed:
+        # A transport is not a formation flight. Plan the shared legs at its
+        # speed, otherwise a fighter joins long after the helicopter has passed.
+        primary = self.package.primary_flight
+        route = _agent_route(primary)
+        if primary is not None and route is not None:
+            plan = primary.flight_plan
+            if a is self.layout.join and route.nav_to:
+                start = route.nav_to[-2] if len(route.nav_to) > 1 else route.departure
+                return plan.speed_between_waypoints(start, route.nav_to[-1])
+            if a is self.layout.join or a is self.layout.ingress:
+                start = route.nav_to[-1] if route.nav_to else route.departure
+                return plan.speed_between_waypoints(start, route.observation)
+            if b is self.layout.split:
+                end = route.nav_from[0] if route.nav_from else route.arrival
+                return plan.speed_between_waypoints(route.observation, end)
+        return super().speed_between_waypoints(a, b)
+
+    @property
     def split_time(self) -> datetime:
         # Avoid infinite recursion when this escort flight is itself the primary flight
         # This can happen when only escort flights remain in a package
-        if (
-            self.package.primary_flight
-            and self.package.primary_flight != self.flight
-            and self.package.primary_flight.flight_plan
-        ):
-            return self.package.primary_flight.flight_plan.mission_departure_time
-        else:
+        primary = self.package.primary_flight
+        if primary is None or primary is self.flight or not primary.flight_plan:
             return super().split_time
+        departure = primary.flight_plan.mission_departure_time
+        if _agent_route(primary) is not None:
+            return departure + self.travel_time_between_waypoints(
+                self.tot_waypoint, self.layout.split
+            )
+        return departure
+
+    @property
+    def landing_time(self) -> datetime:
+        if _agent_route(self.package.primary_flight) is not None:
+            return self.split_time + self.travel_time_between_waypoints(
+                self.layout.split, self.layout.arrival
+            )
+        return super().landing_time
 
 
 class Builder(FormationAttackBuilder[EscortFlightPlan, FormationAttackLayout]):
@@ -85,6 +128,10 @@ class Builder(FormationAttackBuilder[EscortFlightPlan, FormationAttackLayout]):
     def layout(self) -> FormationAttackLayout:
         non_formation_escort = False
         escorted = self.escorted_flight
+        route = _agent_route(escorted)
+        if route is not None:
+            return self._agent_layout(route)
+
         if self.package.waypoints_need_regeneration():
             self.package.waypoints = PackageWaypoints.create(
                 self.package, self.coalition, dump_debug_info=False
@@ -142,13 +189,55 @@ class Builder(FormationAttackBuilder[EscortFlightPlan, FormationAttackLayout]):
                     layout.drop_off.position,
                 )
 
-        refuel = self._build_refuel(builder)
-
         hold = None
         if not (self.flight.is_helo or non_formation_escort):
             hold_position = self._hold_point(join.position)
             if hold_position is not None:
                 hold = builder.hold(hold_position)
+        return self._assemble(builder, hold, join, ingress, initial, target, split)
+
+    def _agent_layout(self, route: ReconLayout) -> FormationAttackLayout:
+        # Agent zones have no attack ingress. Follow the transport's last
+        # approach and first return leg, even if the package has cached points.
+        builder = WaypointBuilder(self.flight)
+        zone = route.observation.position
+        start = route.departure.position
+        if len(route.nav_to) >= 2:
+            join = route.nav_to[-2].position
+        else:
+            first = route.nav_to[0].position if route.nav_to else zone
+            join = start.lerp(first, 0.2)
+        ingress = route.nav_to[-1].position if route.nav_to else join.midpoint(zone)
+        end = route.nav_from[0] if route.nav_from else route.arrival
+        split = end.position
+        if end is route.arrival or end.name == "ALIGN":
+            split = zone.lerp(split, 0.2)
+
+        # Use a single AI-visible point at escort altitude. Copying the
+        # transport's pickup waypoint would also give the escort a Land task.
+        return self._assemble(
+            builder,
+            hold=None,
+            join=builder.join(join),
+            ingress=builder.nav(
+                ingress, builder.get_combat_altitude, self.flight.is_helo
+            ),
+            initial=None,
+            target=builder.escort_hold(zone),
+            split=builder.split(split),
+        )
+
+    def _assemble(
+        self,
+        builder: WaypointBuilder,
+        hold: FlightWaypoint | None,
+        join: FlightWaypoint,
+        ingress: FlightWaypoint,
+        initial: FlightWaypoint | None,
+        target: FlightWaypoint,
+        split: FlightWaypoint,
+    ) -> FormationAttackLayout:
+        refuel = self._build_refuel(builder)
         departure = builder.takeoff(self.flight.departure)
         nav_to = builder.nav_path(
             hold.position if hold else departure.position,

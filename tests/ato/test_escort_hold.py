@@ -7,6 +7,7 @@ primaries and ``None`` for everything else. Attack escorts hold at their ingress
 transport escorts retain their drop-off protection.
 """
 
+from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -17,12 +18,13 @@ from game.ato.flightplans.airassault import AirAssaultLayout
 from game.ato.flightplans.airlift import AirliftLayout
 from game.ato.flightplans.escort import Builder
 from game.ato.flightplans.patrolling import PatrollingLayout
+from game.ato.flightplans.recon import ReconLayout
 from game.ato.flighttype import FlightType
 from game.ato.flightwaypoint import FlightWaypoint
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.ato.packagewaypoints import PackageWaypoints
 from game.theater.player import Player
-from game.utils import feet, nautical_miles
+from game.utils import feet, knots, nautical_miles
 
 
 def _patrolling_primary(start: Point, end: Point) -> SimpleNamespace:
@@ -193,6 +195,83 @@ def test_escort_without_a_protected_flight_uses_ingress(primary: str | None) -> 
     layout = builder.layout()
 
     assert layout.initial.position == layout.ingress.position
+
+
+@pytest.mark.parametrize(
+    "task", [FlightType.AGENT_EXFILTRATION, FlightType.AGENT_INFILTRATION]
+)
+@pytest.mark.parametrize("cached", [False, True])
+@pytest.mark.parametrize("is_helo", [False, True])
+@pytest.mark.parametrize("bends", [0, 1, 2])
+def test_agent_escort_follows_the_transport_through_the_zone(
+    task: FlightType, cached: bool, is_helo: bool, bends: int
+) -> None:
+    builder = _attack_builder(is_helo=is_helo)
+    package = builder.package
+    package.time_over_target = datetime(2026, 1, 1, 12)
+    if not cached:
+        package.waypoints = None
+        package.waypoints_need_regeneration = lambda: True
+    departure = FlightWaypoint(
+        "TAKEOFF", FlightWaypointType.TAKEOFF, Point(0, 5000, None)
+    )
+    early = FlightWaypoint("NAV", FlightWaypointType.NAV, Point(30000, 30000, None))
+    inbound = FlightWaypoint("NAV", FlightWaypointType.NAV, Point(100000, 5000, None))
+    outbound = FlightWaypoint("NAV", FlightWaypointType.NAV, Point(175000, 30000, None))
+    align = FlightWaypoint("ALIGN", FlightWaypointType.NAV, Point(5000, 5000, None))
+    recovery = task is FlightType.AGENT_EXFILTRATION
+    zone = FlightWaypoint(
+        "AGENT LZ" if recovery else "AGENT DROP",
+        FlightWaypointType.PICKUP_ZONE if recovery else FlightWaypointType.NAV,
+        Point(199000, 1000, None),
+    )
+    route = ReconLayout(
+        departure=departure,
+        nav_to=[early, inbound][2 - bends :],
+        observation=zone,
+        nav_from=[outbound, align] if bends else [align],
+        arrival=FlightWaypoint(
+            "LAND", FlightWaypointType.LANDING_POINT, departure.position
+        ),
+        divert=None,
+        bullseye=FlightWaypoint(
+            "BULLSEYE", FlightWaypointType.BULLSEYE, departure.position
+        ),
+        custom_waypoints=[],
+    )
+    primary = SimpleNamespace(
+        flight_type=task,
+        flight_plan=SimpleNamespace(
+            layout=route,
+            speed_between_waypoints=lambda a, b: knots(120),
+            mission_departure_time=package.time_over_target,
+        ),
+    )
+    package.primary_flight = primary
+    package.flights = [primary, builder.flight]
+    original = package.waypoints
+
+    plan = builder.build()
+    layout = plan.layout
+    ai = [w for w in plan.waypoints if not w.only_for_player]
+    at_zone = [w for w in ai if w.position == zone.position]
+    assert at_zone == [plan.tot_waypoint]
+    assert at_zone[0].waypoint_type is FlightWaypointType.CUSTOM
+    assert at_zone[0].alt == (feet(500) if builder.flight.is_helo else feet(21000))
+    assert layout.hold is None
+    assert package.waypoints is original
+    if not bends:
+        assert layout.ingress.position == layout.join.position.midpoint(zone.position)
+        assert layout.split.position == zone.position.lerp(align.position, 0.2)
+    else:
+        if bends == 2:
+            assert layout.join.position == early.position
+        assert layout.ingress.position == inbound.position
+        assert layout.split.position == outbound.position
+    assert layout.ingress in ai
+    assert plan.target_area_waypoint.position == zone.position
+    assert plan.join_time < plan.ingress_time < plan.tot < plan.split_time
+    assert plan.speed_between_waypoints(layout.join, layout.ingress) == knots(120)
 
 
 @pytest.mark.parametrize("primary_type", [FlightType.AIR_ASSAULT, FlightType.TRANSPORT])
