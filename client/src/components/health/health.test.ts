@@ -43,6 +43,27 @@ it.each([
   expect(cx + radius).toBeLessThanOrEqual(Number(root.getAttribute("width")));
 });
 
+it.each([0, 1, 2])(
+  "prioritizes an exposed agent over the count (%i)",
+  (count) => {
+    const symbol = new ms.Symbol("10061020001301000000", { size: 24 });
+    const options = symbolIconOptions(symbol, symbol.asSVG(), count, true);
+    const root = new DOMParser().parseFromString(
+      decodeURIComponent(options.iconUrl!.split(",")[1]),
+      "image/svg+xml",
+    ).documentElement;
+    const warning = root.lastElementChild!;
+    expect(warning.querySelector('path[fill="#ffd43b"]')).not.toBeNull();
+    expect(warning.querySelector("text")).toBeNull();
+    const pad = Number(root.getAttribute("height")) - symbol.getSize().height;
+    expect(pad).toBeGreaterThanOrEqual(11);
+    expect(options.iconAnchor).toEqual({
+      x: symbol.getAnchor().x,
+      y: symbol.getAnchor().y + pad,
+    });
+  },
+);
+
 const health: HealthStatus = {
   health_percent: 65,
   damage_repaired_per_turn_percent: 30,

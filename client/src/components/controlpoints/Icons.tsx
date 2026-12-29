@@ -20,6 +20,11 @@ export const iconForControlPoint = (cp: ControlPoint) => {
 
   return new ControlPointIcon(
     cp.id,
-    symbolIconOptions(symbol, healthBarSvg(symbol.asSVG(), cp.health), cp.agents),
+    symbolIconOptions(
+      symbol,
+      healthBarSvg(symbol.asSVG(), cp.health),
+      cp.agents,
+      cp.agent_exposed,
+    ),
   );
 };

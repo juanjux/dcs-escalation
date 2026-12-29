@@ -156,7 +156,8 @@ export function iconForTgo(tgo: TgoModel) {
   const movementColor = movementBarColor(tgo);
   const barColor = movementColor ?? iadsBarColor(tgo);
   const damaged = hasPersistentDamage(tgo.health);
-  if (!repairing && !jammer && !store && !barColor && !damaged && !tgo.agents) {
+  const agentBadge = tgo.agents || tgo.agent_exposed;
+  if (!repairing && !jammer && !store && !barColor && !damaged && !agentBadge) {
     const { x, y } = symbol.getAnchor();
     return new TgoIcon(tgo.id, {
       iconUrl: symbol.toDataURL(),
@@ -183,7 +184,10 @@ export function iconForTgo(tgo: TgoModel) {
   if (jammer) {
     svg = relabelAsGps(svg);
   }
-  return new TgoIcon(tgo.id, symbolIconOptions(symbol, svg, tgo.agents));
+  return new TgoIcon(
+    tgo.id,
+    symbolIconOptions(symbol, svg, tgo.agents, tgo.agent_exposed),
+  );
 }
 
 export function formatInventory(inventory: string[]): string {

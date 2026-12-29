@@ -11,7 +11,7 @@ from game.coordinates import format_dd
 from game.dcs.groundunittype import GroundUnitType
 from game.espionage import hidden_inventory, reported_base_name
 from game.health import HealthStatus
-from game.spies.service import badge
+from game.spies.service import agent_exposed, badge
 from game.persistentdamage import report_for_tgo
 from game.ground_forces.ai_ground_planner import reserve_armor_for
 from game.groundmovement.presentation import empty_movement_group
@@ -47,6 +47,7 @@ class AggregateGroundUnitEntry(BaseModel):
 
 class TgoJs(BaseModel):
     agents: int = 0
+    agent_exposed: bool = False
     health: Optional[HealthStatus] = None
     id: UUID
     name: str
@@ -285,6 +286,7 @@ class TgoJs(BaseModel):
             health=None if hidden else HealthStatus(**report_for_tgo(tgo)),
             id=tgo.id,
             agents=badge(game, tgo),
+            agent_exposed=agent_exposed(game, tgo),
             name=tgo.name,
             control_point_name=reported_base_name(game, tgo),
             category=category,

@@ -34,6 +34,7 @@ from game.spies.air import (
 from game.spies.reports import command_history, discover, leave, refresh_live, report
 from game.spies.service import (
     NM,
+    agent_exposed,
     badge,
     budgets,
     buy,
@@ -238,6 +239,43 @@ def test_partial_report_keeps_older_recon_ground_data(world: Any) -> None:
     discover(g, base, a)
     refresh_live(g)
     assert g.base_reports[base.id].ground == old.ground
+
+
+def test_exposure_warning_is_private_and_lasts_until_recovery(world: Any) -> None:
+    g = world
+    assert not agent_exposed(g, g.away)
+    net = service(g)
+    enemy = net.recruit(RED, g.home)
+    resolve(g, enemy, g.home, 1, {})
+    assert not agent_exposed(g, g.home)
+    agent = net.recruit(BLUE, g.away)
+    resolve(g, agent, g.away, 1, {})
+    assert not badge(g, g.away) and agent_exposed(g, g.away)
+    agent.flight = uuid4()
+    net.recruit(BLUE, g.away)
+    assert badge(g, g.away) == 1 and agent_exposed(g, g.away)
+    g.settings.espionage_enabled = False
+    assert not agent_exposed(g, g.away)
+    g.settings.espionage_enabled = True
+    agent.stop(point(g.home), g.home)
+    assert not agent_exposed(g, g.away)
+
+
+@pytest.mark.parametrize("side", [BLUE, RED])
+def test_capturing_the_site_rescues_an_exposed_agent(world: Any, side: Player) -> None:
+    g = world
+    base = g.away if side == BLUE else g.home
+    net = service(g)
+    agent = net.recruit(side, base)
+    resolve(g, agent, base, 1, {})
+    deadline = agent.extraction
+    assert deadline == g.turn
+    base.captured = side
+    g.turn += 1
+    advance(g)
+    assert agent.extraction is None and agent.position == point(base)
+    assert agent in net.at(side, base.id) and agent.owner == side
+    assert not agent_exposed(g, base)
 
 
 def test_capture_after_one_turn_pays_only_two_defenders(world: Any) -> None:
@@ -555,6 +593,33 @@ def test_enemy_gets_an_extraction_attempt(world: Any) -> None:
     with patch("game.spies.air.schedule") as schedule, patch("game.spies.turn.move"):
         after_planning(world, Mock())
     schedule.assert_called_once_with(world, a, sq, None)
+
+
+def test_enemy_base_espionage_tab_warns_until_recovery(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtWidgets import QApplication
+    from qt_ui.windows.basemenu.QBaseMenuTabs import QBaseMenuTabs
+    from qt_ui.windows.basemenu.espionage import EspionageTab
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    assert isinstance(app, QApplication)
+    agent = service(world).recruit(BLUE, world.away)
+    resolve(world, agent, world.away, 1, {})
+    model: Any = NS(game=world)
+    tabs = QBaseMenuTabs(world.away, model)
+    try:
+        index = tabs.sections["Espionage"]
+        roster = tabs.widget(index)
+        assert isinstance(roster, EspionageTab)
+        assert not tabs.tabIcon(index).isNull()
+        assert "Extract this turn" in tabs.tabToolTip(index)
+        agent.stop(point(world.home), world.home)
+        roster.refresh()
+        assert tabs.tabIcon(index).isNull() and not tabs.tabToolTip(index)
+    finally:
+        tabs.close()
 
 
 def test_spy_tab_never_lists_an_enemy_and_flags_idle_agents(
