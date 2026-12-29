@@ -1070,14 +1070,16 @@ class PendingTransfers:
                 transfer.transport.ground_managed or self._movement_enabled()
             ):
                 convoy = transfer.transport
-                if convoy.origin.is_friendly(
-                    transfer.player
-                ) or convoy.destination.is_friendly(transfer.player):
+                side = transfer.player
+                if convoy.origin.is_friendly(side) or convoy.destination.is_friendly(
+                    side
+                ):
                     completable_transfers.append(transfer)
                 else:
                     logging.info("Convoy cut off at both ends, losing %s", transfer)
                     self.convoys.remove(convoy, transfer)
                     transfer.kill_all()
+                    events.update_motorpools_at(transfer.origin, convoy.origin)
                     events.update_supply_routes()
                 continue
             if not transfer.is_completable(self.network_for(transfer.position)):
