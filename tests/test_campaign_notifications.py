@@ -222,6 +222,28 @@ def test_front_uses_planned_counts_when_current_and_no_enemy_stock(alerts: Any) 
     assert any(item.category == "weak_front" for item in n.refresh(w.game))
 
 
+def test_same_turn_events_show_latest_outcome_first(alerts: Any) -> None:
+    game = alerts.game
+    for key, title in (
+        ("recruited", "Agent 036"),
+        ("arrived", "Agent 034"),
+        ("jailed", "Agent 036"),
+    ):
+        n.post(
+            game,
+            n.CampaignNotice(
+                key, "espionage", title, key, game.turn, "base", str(alerts.a.id)
+            ),
+        )
+    events = [item for item in n.refresh(game) if item.category == "espionage"]
+    assert [item.id for item in events] == ["jailed", "arrived", "recruited"]
+    n.mark_read(game, [events[1]])
+    assert [item.id for item in n.refresh(game) if item.category == "espionage"] == [
+        "jailed",
+        "recruited",
+    ]
+
+
 def test_old_save_lazy_state_and_event_history_cleanup(alerts: Any) -> None:
     w = alerts
     assert not hasattr(w.game, "campaign_notifications")
