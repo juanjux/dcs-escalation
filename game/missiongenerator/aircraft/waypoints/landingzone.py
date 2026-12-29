@@ -47,6 +47,7 @@ class LandingZoneBuilder(PydcsWaypointBuilder):
                 plan["split"] = split
                 flight_plan = self.flight.flight_plan
                 if isinstance(flight_plan, AirAssaultFlightPlan):
+                    plan["remain"] = flight_plan.layout.remain
                     target = flight_plan.layout.targets[0].position
                     plan["target"] = {
                         "x": target.x,

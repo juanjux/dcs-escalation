@@ -42,6 +42,7 @@ def landing_tasks(
     helo: bool = True,
     count: int = 1,
     target_offset: int = 0,
+    remain: bool = False,
 ) -> Any:
     terrain = Caucasus()
     point = Point(100, 200, terrain)
@@ -66,7 +67,8 @@ def landing_tasks(
     if assault:
         flight.flight_plan = Mock(spec=AirAssaultFlightPlan)
         flight.flight_plan.layout = NS(
-            targets=[NS(position=Point(100 + target_offset, 200, terrain))]
+            targets=[NS(position=Point(100 + target_offset, 200, terrain))],
+            remain=remain,
         )
         flight.flight_plan.ctld_target_zone_radius.meters = 2500
     group = Mock()
@@ -217,3 +219,56 @@ def test_assault_does_not_land_outside_the_zone_or_strand_the_escort() -> None:
     )
     assert state.task is None and "No clear" in state.warning
     assert state.released.startswith("split-")
+
+
+CTLD = """
+    function timer.scheduleFunction(fn, _, t)
+        if t==10 then run=fn else monitor=fn end
+    end
+    ctld = {callbacks={}, addCallback=function(fn) transfer=fn end,
+            inAir=function(u) return u.airborne end}
+    function helicopter(name)
+        return {isExist=function() return true end, getLife=function() return 58 end,
+            getName=function() return name end,
+            getPoint=function() return {x=220, y=205, z=200} end}
+    end
+    lead, wing = helicopter("Lead"), helicopter("Wing")
+    function group:getUnits() return {lead, wing} end
+    function confirm(unit, action, t)
+        timer.getTime=function() return t end
+        transfer({unit=unit,action=action})
+    end
+"""
+
+
+@pytest.mark.parametrize("dropoff", [False, True])
+def test_stalled_landing_waits_for_both_ctld_transfers(dropoff: bool) -> None:
+    state = run_landing(CTLD, role=FlightType.AIR_ASSAULT, count=2, dropoff=dropoff)
+    landing = state.task.params.tasks[1] if dropoff else state.task
+    assert landing.id == "ControlledTask" and landing.params.task.id == "Land"
+    flag = landing.params.stopCondition.userFlag
+    assert landing.params.stopCondition.userFlagValue and flag
+    action = "dropped_troops" if dropoff else "load_troops"
+    state.confirm(state.lead, action, 144)
+    state.confirm(state.wing, "load_troops" if dropoff else "dropped_troops", 145)
+    assert state.monitor(None, 184) == 186 and state.released is None
+    state.confirm(state.wing, action, 186)
+    assert state.monitor(None, 215) == 217 and state.released is None
+    assert state.monitor(None, 216) is None
+    assert state.released == flag
+    if dropoff:
+        # The following waypoint action still owns the escort release.
+        state.loadstring(state.task.params.tasks[2].params.action.params.command)()
+        assert state.released != flag
+
+
+def test_landing_release_ignores_departed_groups_and_remain_orders() -> None:
+    state = run_landing(CTLD, role=FlightType.AIR_ASSAULT, count=2)
+    for unit in (state.lead, state.wing):
+        state.confirm(unit, "load_troops", 144)
+    state.lead.airborne = True
+    assert state.monitor(None, 180) is None and state.released is None
+    staying = run_landing(CTLD, role=FlightType.AIR_ASSAULT, dropoff=True, remain=True)
+    assert staying.task.params.tasks[1].id == "Land" and staying.monitor is None
+    agent = run_landing(CTLD)
+    assert agent.task.id == "Land" and agent.monitor is None

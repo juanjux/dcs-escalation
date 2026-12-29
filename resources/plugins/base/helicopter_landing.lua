@@ -71,10 +71,58 @@ local function findLanding(group, plan)
     return best, spread
 end
 
+-- DCS can leave a whole formation in Land even after CTLD has serviced
+-- every helicopter. Record actual transfers so an empty helicopter at the
+-- drop-off cannot be mistaken for one that has unloaded.
+local transfers = {}
+local listening = false
+local function recordTransfer(event)
+    if event.action == "load_troops" or event.action == "dropped_troops" then
+        transfers[event.unit:getName()] = {action = event.action, time = timer.getTime()}
+    end
+end
+
+local function assaultLanding(plan, task)
+    if not ctld or not ctld.callbacks or not ctld.addCallback then return task end
+    if not listening then
+        ctld.addCallback(recordTransfer)
+        listening = true
+    end
+    local action = plan.pickup and "load_troops" or "dropped_troops"
+    local start = timer.getTime()
+    local flag = "escalation-land-" .. plan.name .. "-" .. action .. "-" .. start
+    -- Stop only this landing, leaving the route and escort actions intact.
+    timer.scheduleFunction(function(_, now)
+        local group = Group.getByName(plan.name)
+        if not group or not group:isExist() or now - start > 600 then return end
+        local alive = 0
+        for _, unit in ipairs(group:getUnits()) do
+            if unit:isExist() and unit:getLife() > 0 then
+                alive = alive + 1
+                local event = transfers[unit:getName()]
+                if not event or event.action ~= action or event.time < start
+                    or now - event.time < task.params.duration then return now + 2 end
+                local p = unit:getPoint()
+                if ctld.inAir(unit) or (p.x-plan.center.x)^2 + (p.z-plan.center.y)^2 > plan.radius^2 then
+                    return
+                end
+            end
+        end
+        if alive == 0 then return end
+        env.info("[Escalation] Ending Land after CTLD " .. action .. " for " .. plan.name)
+        trigger.action.setUserFlag(flag, true)
+    end, nil, start + task.params.duration)
+    return {id = "ControlledTask", params = {task = task,
+        stopCondition = {userFlag = flag, userFlagValue = true}}}
+end
+
 local function landingTask(plan, point)
     local landTask = {id = "Land", params = {
         point = point, durationFlag = true, duration = 30, combatLandingFlag = plan.combat,
     }}
+    if plan.pickup or (plan.split and not plan.remain) then
+        landTask = assaultLanding(plan, landTask)
+    end
     if not plan.split then return landTask end
 
     -- Keep the escort on station until the drop-off task finishes.
