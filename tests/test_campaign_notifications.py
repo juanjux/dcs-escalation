@@ -284,6 +284,36 @@ def morale_popup(alerts: Any, controls: Any) -> Any:
     bell.deleteLater()
 
 
+def test_operational_buildings_share_one_collapsible_group(morale_popup: Any) -> None:
+    p = morale_popup
+    game = p.world.game
+    for building in ("Depot", "Factory"):
+        n.post(
+            game,
+            n.CampaignNotice(
+                building,
+                "building_ready",
+                f"{building} is operational",
+                "Repairs complete",
+                game.turn,
+                "tgo",
+                str(uuid4()),
+            ),
+        )
+    p.bell.refresh()
+    toggles = p.popup.findChildren(QToolButton, "building-ready-toggle")
+    assert len(toggles) == 1 and toggles[0].text() == "Buildings now operational (2)"
+    group = p.popup.findChild(QWidget, "building-ready-notices")
+    assert group.isHidden()
+    toggles[0].click()
+    assert group.isVisible()
+    group.findChild(QPushButton).click()
+    assert p.shown[0].category == "building_ready"
+    assert (
+        len([item for item in p.bell.notices if item.category == "building_ready"]) == 1
+    )
+
+
 def test_morale_alerts_start_collapsed_without_hiding_other_categories(
     morale_popup: Any,
 ) -> None:

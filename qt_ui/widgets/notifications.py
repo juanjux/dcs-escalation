@@ -58,6 +58,7 @@ class NotificationList(QDialog):
         if not self.bell.notices:
             column.addWidget(QLabel("No campaign alerts."))
         groups = {
+            "building_ready": ("building-ready", "Buildings now operational"),
             "pilot_morale": ("low-morale", "Low morale"),
             "espionage": ("espionage", "Espionage"),
             "stale_intel": ("stale-intel", "Outdated intelligence"),
