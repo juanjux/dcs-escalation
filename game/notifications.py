@@ -276,9 +276,13 @@ def refresh(game: Game) -> list[CampaignNotice]:
     ]
     current_ids = {notice.id for notice in active + store.events}
     store.read.intersection_update(current_ids)
+    # Events are appended in occurrence order. Show the newest first even when
+    # an agent is recruited and then jailed in the same turn.
+    notices = [*reversed(store.events), *active]
     return sorted(
-        (notice for notice in active + store.events if notice.id not in store.read),
-        key=lambda notice: (-notice.turn, notice.category, notice.title),
+        (notice for notice in notices if notice.id not in store.read),
+        key=lambda notice: notice.turn,
+        reverse=True,
     )
 
 
