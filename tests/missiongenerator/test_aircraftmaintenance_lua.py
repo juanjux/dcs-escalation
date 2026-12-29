@@ -127,16 +127,42 @@ def test_recon_confirmation_is_private_for_players_and_logged_for_ai(
         assert message[1] == 2 and "RECON RECORDED: Harbour" in message[2]
         assert vm.globals().mission_log_events[1].kind == "recon"
 
-    vm.execute(
-        "plane.airborne=false; plane.velocity=0; step(10); emit('LAND'); step(39)"
-    )
-    assert len(vm.globals().private) == int(player)
-    vm.execute("step(40); step(41); step(60)")
-    assert state(vm)["recovered"]
+    vm.execute("plane.airborne=false; plane.velocity=0; step(10); emit('LAND')")
     assert len(vm.globals().private) == 2 * int(player)
     if player:
         message = vm.globals().private[2]
+        assert message[1] == 7 and "RECON DOWNLOAD STARTED: Harbour" in message[2]
+        assert "30 seconds" in message[2]
+    vm.execute("step(11); step(39)")
+    assert len(vm.globals().private) == 2 * int(player)
+    vm.execute("step(40); step(41); step(60)")
+    assert state(vm)["recovered"]
+    assert len(vm.globals().private) == 3 * int(player)
+    if player:
+        message = vm.globals().private[3]
         assert message[1] == 7 and "RECON DATA DOWNLOADED: Harbour" in message[2]
+
+
+def test_recon_download_restarts_only_after_another_stop(vm: Any) -> None:
+    vm.execute("""
+        private = {}
+        trigger = {action={outTextForUnit=function(id, text) private[#private+1]=text end}}
+        function plane:getID() return 7 end
+        function plane:getPlayerName() return "Pilot" end
+        area={x=30,z=40,radius=50,token="pass",base="Harbour"}
+        ESCALATION_AIRCRAFT_MAINTENANCE.recon={tracked=area}
+        step(1); private={}; plane.airborne=false; emit('LAND'); step(2)
+    """)
+    assert not len(vm.globals().private)
+    vm.execute("plane.velocity=0; step(5); step(6); plane.velocity=3; step(12)")
+    assert len(vm.globals().private) == 1
+    vm.execute("plane.velocity=0; step(17); step(46)")
+    assert len(vm.globals().private) == 2
+    assert "DOWNLOAD STARTED" in vm.globals().private[2]
+    assert not state(vm)["recovered"]
+    vm.execute("step(47); step(48)")
+    assert "DATA DOWNLOADED" in vm.globals().private[3]
+    assert len(vm.globals().private) == 3
 
 
 @pytest.mark.parametrize("reason", ["no_pass", "hostile", "crash", "no_landing"])
@@ -151,14 +177,14 @@ def test_no_download_confirmation_without_a_valid_return(vm: Any, reason: str) -
     """)
     if reason == "no_pass":
         vm.execute("area.x=500")
-    vm.execute("step(1); private={}; plane.airborne=false; plane.velocity=0; step(2)")
+    vm.execute("step(1); private={}; plane.airborne=false; step(2)")
     if reason != "no_landing":
         vm.execute("emit('LAND')")
     if reason == "hostile":
         state(vm)["landing_coalition"] = 1
     if reason == "crash":
         vm.execute("emit('CRASH')")
-    vm.execute("step(35)")
+    vm.execute("plane.velocity=0; step(3); step(35)")
     assert not len(vm.globals().private)
 
 

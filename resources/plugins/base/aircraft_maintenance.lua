@@ -60,12 +60,16 @@ local function confirmRecon(object, area)
     end
 end
 
-local function confirmDownload(object, area)
+local downloadStarted = {}
+local function confirmDownload(object, area, complete)
     local player = read(object, "getPlayerName")
     if type(player) == "string" and player ~= "" then
-        local text = "RECON DATA DOWNLOADED: " .. area.base
-            .. "\nTransfer complete. You can leave the aircraft."
-        trigger.action.outTextForUnit(object:getID(), text, 20, false)
+        local text = complete
+            and ("RECON DATA DOWNLOADED: " .. area.base
+                .. "\nTransfer complete. You can leave the aircraft.")
+            or ("RECON DOWNLOAD STARTED: " .. area.base
+                .. "\nRemain stationary for 30 seconds. Moving restarts the timer.")
+        trigger.action.outTextForUnit(object:getID(), text, complete and 20 or 10, false)
     end
 end
 
@@ -151,13 +155,15 @@ function M.sample(name, object)
     end
     -- A native LAND event plus a surviving, stationary aircraft is evidence.
     -- A disappeared unit, an airborne change or an F10 marker alone is not.
-    if state.landing_time and state.stopped_since and now - state.stopped_since >= 30
+    if state.landing_time and state.stopped_since
             and finite(life) and life > 0 and not state.crash_time
             and not state.ejected and not state.killed then
-        state.recovered = true
+        if now - state.stopped_since >= 30 then state.recovered = true end
         if not oldRecovered and area and state.recon_pass == area.token
-                and state.landing_coalition ~= 1 then
-            local ok, err = pcall(confirmDownload, object, area)
+                and state.landing_coalition ~= 1
+                and (state.recovered or downloadStarted[name] ~= state.stopped_since) then
+            downloadStarted[name] = state.stopped_since
+            local ok, err = pcall(confirmDownload, object, area, state.recovered)
             if not ok and env then env.warning("Recon download: " .. tostring(err)) end
         end
     end
