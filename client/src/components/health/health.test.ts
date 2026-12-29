@@ -1,12 +1,46 @@
 import ms from "milsymbol";
 import { HealthStatus } from "../../api/liberationApi";
-import { agentBadgeSvg, healthBarSvg } from "./health";
+import { healthBarSvg, symbolIconOptions } from "./health";
 
-it("shows only the count of active agents without changing the map anchor", () => {
-  const icon = '<svg viewBox="0 0 48 48"><path/></svg>';
-  expect(agentBadgeSvg(icon)).toBe(icon);
-  expect(agentBadgeSvg(icon, 0)).toBe(icon);
-  expect(agentBadgeSvg(icon, 2)).toContain(">2</text></svg></svg>");
+it("keeps the original symbol and anchor when no agents are present", () => {
+  const symbol = new ms.Symbol("10032020001213010000", { size: 24 });
+  const svg = symbol.asSVG();
+  const options = symbolIconOptions(symbol, svg, 0);
+  expect(options.iconAnchor).toEqual(symbol.getAnchor());
+  expect(decodeURIComponent(options.iconUrl!.split(",")[1])).toBe(svg);
+});
+
+it.each([
+  ["10032020001213010000", 2],
+  ["10061020001301000000", 1],
+] as const)("keeps the whole agent badge visible on %s", (sidc, agents) => {
+  const symbol = new ms.Symbol(sidc, { size: 24 });
+  const svg = symbol.asSVG();
+  const options = symbolIconOptions(symbol, svg, agents);
+  const doc = new DOMParser().parseFromString(
+    decodeURIComponent(options.iconUrl!.split(",")[1]),
+    "image/svg+xml",
+  );
+  const root = doc.documentElement;
+  const { width, height } = symbol.getSize();
+  const pad = Number(root.getAttribute("height")) - height;
+  const { x, y } = symbol.getAnchor();
+  expect(options.iconAnchor).toEqual({ x, y: y + pad });
+  expect(root.firstElementChild?.getAttribute("transform")).toBe(
+    `translate(0 ${pad})`,
+  );
+  expect(
+    root.firstElementChild?.querySelector("svg")?.getAttribute("viewBox"),
+  ).toMatch(/^[1-9]\d* [1-9]\d* /);
+  const badge = root.lastElementChild!;
+  expect(badge.querySelector("text")?.textContent).toBe(String(agents));
+  const radius = Number(badge.querySelector("circle")!.getAttribute("r"));
+  const [, cx, cy] = /translate\(([\d.]+) ([\d.]+)\)/
+    .exec(badge.getAttribute("transform")!)!
+    .map(Number);
+  expect(cx).toBeCloseTo(width, -1);
+  expect(cy - radius).toBeGreaterThanOrEqual(0);
+  expect(cx + radius).toBeLessThanOrEqual(Number(root.getAttribute("width")));
 });
 
 const health: HealthStatus = {

@@ -96,15 +96,11 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
   // if a re-render happens mid-drag (the busy TGO event stream churns this
   // component while unrelated ships/SAMs update), react-leaflet would call
   // marker.setIcon() with the new ref and abort the in-progress drag. Memoize
-  // on the sidc so the ref only changes when the symbol actually changes.
-  // Keyed on sidc + repairing: the icon must stay referentially stable across
-  // drags so a re-render can't swap it mid-drag; both change only at turn
-  // processing, never during a drag. `repairing` is needed because a repairing
-  // group keeps the same (damaged) sidc but must show the orange bar.
+  // on the symbol, repair status and agent count, not the whole TGO.
   const icon = useMemo(
     () => iconForTgo(props.tgo),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.tgo.sidc, props.tgo.repairing]
+    [props.tgo.sidc, props.tgo.repairing, props.tgo.agents]
   );
 
   const [hasDestination, setHasDestination] = useState<boolean>(
@@ -291,7 +287,7 @@ function SecondaryMarker(props: SecondaryMarkerProps) {
   const icon = useMemo(
     () => iconForTgo(props.tgo),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.tgo.sidc, props.tgo.repairing]
+    [props.tgo.sidc, props.tgo.repairing, props.tgo.agents]
   );
   const [openInfoDialog] = useOpenTgoInfoDialogMutation();
   const [openNewPackageDialog] = useOpenNewTgoPackageDialogMutation();

@@ -1,4 +1,6 @@
 import { HealthStatus } from "../../api/liberationApi";
+import { IconOptions, Point } from "leaflet";
+import type { Symbol } from "milsymbol";
 
 export function hasPersistentDamage(health?: HealthStatus | null): boolean {
   return (
@@ -9,16 +11,32 @@ export function hasPersistentDamage(health?: HealthStatus | null): boolean {
   );
 }
 
-// Keep the anchor and viewBox of the original military symbol intact.
-export function agentBadgeSvg(svg: string, count = 0): string {
-  if (count < 1) return svg;
-  const badge =
-    '<svg x="57%" y="0" width="43%" height="43%" viewBox="0 0 16 16">' +
-    '<circle cx="8" cy="8" r="7.5" fill="#d92e47" stroke="white"/>' +
-    '<text x="8" y="12" text-anchor="middle" fill="white" font-family="sans-serif" font-size="11" font-weight="bold">' +
-    count +
-    "</text></svg>";
-  return svg.replace(/<\/svg>$/, badge + "</svg>");
+export function symbolIconOptions(
+  symbol: Symbol,
+  svg: string,
+  agents = 0,
+): IconOptions {
+  const { x, y } = symbol.getAnchor();
+  const iconAnchor = new Point(x, y);
+  if (agents > 0) {
+    // Milsymbol crops each viewBox to a different origin. Draw the badge in
+    // screen pixels outside that viewBox and keep the symbol on its map point.
+    const { width, height } = symbol.getSize();
+    const pad = 8;
+    iconAnchor.y += pad;
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width + pad}" height="${height + pad}">
+      <g transform="translate(0 ${pad})">${svg}</g>
+      <g transform="translate(${width - 1} ${pad + 1})">
+        <circle r="9" fill="#172333"/>
+        <circle r="7.5" fill="#c61b3b" stroke="white" stroke-width="1.5"/>
+        <text y="4" text-anchor="middle" fill="white" font-family="Arial, sans-serif" font-size="11" font-weight="bold">${agents}</text>
+      </g>
+    </svg>`;
+  }
+  return {
+    iconUrl: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
+    iconAnchor,
+  };
 }
 
 export function healthBarSvg(

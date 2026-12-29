@@ -88,11 +88,11 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
   // called inline, so every render passed react-leaflet a new reference and it
   // answered with marker.setIcon(). setIcon replaces the marker's DOM element,
   // which Leaflet's drag handler is bound to, so any re-render during a drag
-  // ended it. The symbol only changes with the sidc, so that is the key.
+  // ended it. Keep the same icon until the symbol or badge changes.
   const icon = useMemo(
     () => iconForControlPoint(props.controlPoint),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.controlPoint.sidc]
+    [props.controlPoint.sidc, props.controlPoint.agents]
   );
 
   // True between dragstart and dragend. Nothing that redraws the marker may run

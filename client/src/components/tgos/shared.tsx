@@ -4,9 +4,9 @@ import {
 } from "../../api/liberationApi";
 import SplitLines from "../splitlines/SplitLines";
 import {
-  agentBadgeSvg,
   hasPersistentDamage,
   healthBarSvg,
+  symbolIconOptions,
 } from "../health/health";
 import { Point } from "leaflet";
 import TgoIcon from "./TgoIcon";
@@ -150,7 +150,6 @@ function relabelStore(svg: string, category: string): string {
 
 export function iconForTgo(tgo: TgoModel) {
   const symbol = new ms.Symbol(tgo.sidc, { size: 24 });
-  const iconAnchor = new Point(symbol.getAnchor().x, symbol.getAnchor().y);
   const repairing = isRepairing(tgo);
   const jammer = isJammer(tgo);
   const store = isStore(tgo);
@@ -158,7 +157,11 @@ export function iconForTgo(tgo: TgoModel) {
   const barColor = movementColor ?? iadsBarColor(tgo);
   const damaged = hasPersistentDamage(tgo.health);
   if (!repairing && !jammer && !store && !barColor && !damaged && !tgo.agents) {
-    return new TgoIcon(tgo.id, { iconUrl: symbol.toDataURL(), iconAnchor });
+    const { x, y } = symbol.getAnchor();
+    return new TgoIcon(tgo.id, {
+      iconUrl: symbol.toDataURL(),
+      iconAnchor: new Point(x, y),
+    });
   }
   let svg = healthBarSvg(symbol.asSVG(), tgo.health);
   if (store) {
@@ -180,12 +183,7 @@ export function iconForTgo(tgo: TgoModel) {
   if (jammer) {
     svg = relabelAsGps(svg);
   }
-  return new TgoIcon(tgo.id, {
-    iconUrl:
-      "data:image/svg+xml;charset=utf-8," +
-      encodeURIComponent(agentBadgeSvg(svg, tgo.agents)),
-    iconAnchor,
-  });
+  return new TgoIcon(tgo.id, symbolIconOptions(symbol, svg, tgo.agents));
 }
 
 export function formatInventory(inventory: string[]): string {
