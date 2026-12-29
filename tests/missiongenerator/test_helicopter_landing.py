@@ -272,3 +272,129 @@ def test_landing_release_ignores_departed_groups_and_remain_orders() -> None:
     assert staying.task.params.tasks[1].id == "Land" and staying.monitor is None
     agent = run_landing(CTLD)
     assert agent.task.id == "Land" and agent.monitor is None
+
+
+def recovery_flight(*, flat: bool = False) -> Any:
+    # Run both the generated waypoint and the campaign's normal telemetry poll.
+    return run_landing("""
+        local clock, queue = 9, {}
+        function timer.getTime() return clock end
+        function timer.scheduleFunction(fn, _, t) queue[fn]=t end
+        function advance(t)
+            while true do
+                local nextFn, at = nil, math.huge
+                for fn, due in pairs(queue) do
+                    if due < at then nextFn, at = fn, due end
+                end
+                if at > t then clock=t return end
+                clock=at
+                queue[nextFn]=nextFn(nil, clock)
+            end
+        end
+        function run() advance(10) end
+        distance, altitude, speed, flying, life, logs = 600, 40, 20, true, 1, 0
+        local unit = {
+            getName=function() return 'lift' end, isExist=function() return true end,
+            inAir=function() return flying end, getLife=function() return life end,
+            getPlayerName=function() return nil end,
+            getPoint=function() return {x=100-distance, y=10+altitude, z=200} end,
+            getVelocity=function() return {x=speed,y=0,z=0} end,
+        }
+        Unit={getByName=function() return unit end}
+        group.getUnit=Unit.getByName
+        world.event={}
+        world.addEventHandler=function() end
+        trigger.smokeColor={Orange=3}
+        trigger.action.smoke=function() end
+        controller.pushTask=function(_, t) active=t end
+        controller.popTask=function() active=nil end
+        function MISSION_LOG_AGENT_TRANSFER(_, text) logs=logs+1 message=text end
+        ESCALATION_AIRCRAFT_MAINTENANCE={units={"lift"}, agents={lift={
+            task="Agent Exfiltration", recover=true, helo=true, radius=1852,
+            token="receipt", label="Agent", x=100, z=200}}}
+        dofile("resources/plugins/base/aircraft_maintenance.lua")
+        report=aircraft_damage_state[1]
+        """ + ("" if flat else "land.getSurfaceType=function() return 2 end"))
+
+
+def test_exfiltration_hoist_approaches_and_records_one_pickup() -> None:
+    sim = recovery_flight()
+    sim.advance(11)
+    assert sim.active.id == "Mission"
+    sim.distance = 99
+    sim.advance(12)
+    assert sim.active.id == "Orbit" and sim.active.params.speed == 0
+    assert sim.active.params.altitude == 40
+    sim.distance, sim.altitude, sim.speed = 227, 53, 0.7
+    sim.advance(42)
+    assert sim.report.agent_transfer is None
+    sim.advance(44)
+    assert sim.report.agent_transfer == "receipt" and sim.active is None
+    assert sim.report.in_air and not sim.report.recovered
+    assert "Hoist complete" in sim.message
+    sim.flying = False
+    sim.advance(50)
+    assert sim.logs == 1
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("distance", 501), ("altitude", 9), ("altitude", 61), ("speed", 2.1)],
+)
+def test_hoist_needs_30_continuous_seconds(field: str, value: float) -> None:
+    sim = recovery_flight()
+    sim.distance, sim.altitude, sim.speed = 500, 60, 2
+    sim.advance(32)
+    prior = sim[field]
+    sim[field] = value
+    sim.advance(33)
+    sim[field] = prior
+    sim.advance(63)
+    assert sim.report.agent_transfer is None
+    sim.advance(65)
+    assert sim.logs == 1 and sim.report.agent_transfer == "receipt"
+
+
+def test_failed_landing_triggers_one_bounded_hoist_attempt() -> None:
+    sim = recovery_flight(flat=True)
+    assert sim.active.params.task.id == "Land"
+    assert sim.active.params.stopCondition.duration == 240
+    sim.distance, sim.speed = 239, 0
+    sim.advance(250)
+    assert sim.report.agent_transfer is None
+    sim.advance(252)
+    assert sim.active.id == "Orbit"
+    sim.distance = 501
+    sim.advance(493)
+    assert sim.active is None and sim.report.agent_transfer is None
+    sim.distance = 100
+    sim.advance(530)
+    assert sim.logs == 0
+
+
+def test_confirmed_landing_cancels_the_hoist_after_departure() -> None:
+    sim = recovery_flight(flat=True)
+    sim.flying = False
+    sim.advance(15)
+    assert sim.report.agent_transfer == "receipt"
+    sim.flying, sim.active = True, None
+    sim.advance(300)
+    assert sim.active is None and sim.logs == 1
+
+
+def test_timed_out_landing_does_not_recall_a_diverted_helicopter() -> None:
+    sim = recovery_flight(flat=True)
+    sim.distance, sim.active = 5000, None
+    sim.advance(252)
+    assert sim.active is None and sim.logs == 0
+
+
+def test_hover_before_landing_timeout_cannot_complete_the_extraction() -> None:
+    sim = recovery_flight(flat=True)
+    sim.distance, sim.speed = 239, 0
+    sim.advance(250)
+    assert sim.report.agent_transfer is None
+    sim.advance(281)
+    assert sim.active.id == "Orbit" and sim.logs == 0
+    sim.advance(284)
+    assert sim.active is None and sim.report.agent_transfer == "receipt"

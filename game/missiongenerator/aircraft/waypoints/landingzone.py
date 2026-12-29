@@ -40,6 +40,7 @@ class LandingZoneBuilder(PydcsWaypointBuilder):
                 "radius": radius,
                 "combat": combat_land,
                 "pickup": assault and not dropoff,
+                "recover": self.flight.flight_type is FlightType.AGENT_EXFILTRATION,
                 # CTLD checks each aircraft, so leave space for the wingmen.
                 "margin": min(150, 50 * self.flight.count) if assault else 50,
             }

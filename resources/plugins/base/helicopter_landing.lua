@@ -133,11 +133,73 @@ local function landingTask(plan, point)
     return {id = "ComboTask", params = {tasks = {landTask, release}}}
 end
 
+local function approachPoint(x, z, altitude)
+    return {x=x, y=z, alt=altitude, alt_type="RADIO", speed=80/3.6,
+        type="Turning Point", action="Turning Point", speed_locked=true,
+        ETA_locked=false, task={id="ComboTask", params={tasks={}}}}
+end
+
+local function attemptHoist(group, unit, area)
+    local telemetry = EscalationAircraftMaintenance
+    local name = unit:getName()
+    local controller = group:getController()
+    local started = timer.getTime()
+    local approaching, hovering
+    local function check(_, now)
+        if not group:isExist() or not unit:isExist() or unit:getLife() <= 0 then
+            telemetry.agentHoists[name] = nil
+            return
+        end
+        local player = unit:getPlayerName()
+        local expired = now - (hovering or started) >= (hovering and 240 or 180)
+        if not telemetry.pendingAgentRecovery(name) or (player and player ~= "")
+                or not unit:inAir() or expired then
+            telemetry.agentHoists[name] = nil
+            if approaching or hovering then controller:popTask() end
+            if expired then
+                env.info("[Escalation] Agent hoist timed out for " .. name)
+            end
+            return
+        end
+        if hovering then return now + 1 end
+
+        -- A waypoint can fire hundreds of metres early. Fly through the
+        -- smoke before braking, unless already stationary nearby.
+        local p, v = unit:getPoint(), unit:getVelocity()
+        local dx, dz = area.x - p.x, area.z - p.z
+        local distance = math.sqrt(dx^2 + dz^2)
+        local stopped = telemetry.inHoistRange(area, p, v)
+        if distance > 100 and not stopped then
+            if not approaching then
+                approaching = true
+                local points = {
+                    approachPoint(p.x, p.z, 85),
+                    approachPoint(area.x, area.z, 40),
+                    approachPoint(area.x + dx*1500/distance, area.z + dz*1500/distance, 70),
+                }
+                controller:pushTask({id="Mission", params={airborne=true, route={points=points}}})
+            end
+            return now + 0.25
+        end
+        if approaching then controller:popTask() end
+        local point = stopped and {x=p.x,y=p.z} or {x=area.x,y=area.z}
+        controller:pushTask({id="Orbit", params={pattern="Circle", point=point,
+            speed=0, altitude=land.getHeight(point)+30}})
+        hovering = now
+        telemetry.agentHoists[name] = {}
+        env.info("[Escalation] Starting agent hoist for " .. name)
+        return now + 1
+    end
+    timer.scheduleFunction(check, nil, started + 0.25)
+end
+
 function EscalationLandHelicopter(plan)
     -- Let the waypoint action finish before temporarily suspending the route.
     timer.scheduleFunction(function()
         local group = Group.getByName(plan.name)
         if not group or not group:isExist() then return end
+        local unit = plan.recover and EscalationAircraftMaintenance and group:getUnit(1)
+        local area = unit and EscalationAircraftMaintenance.pendingAgentRecovery(unit:getName())
         local ok, point, spread = pcall(findLanding, group, plan)
         if not ok then
             env.warning("[Escalation] Landing terrain check failed for " .. plan.name .. ": " .. tostring(point))
@@ -147,6 +209,10 @@ function EscalationLandHelicopter(plan)
             elseif distanceSquared(point, plan.center) > (plan.radius - plan.margin)^2 then
                 point = plan.center
             end
+        elseif area and (not point or spread > 1) then
+            env.info("[Escalation] No level landing site, trying a hoist for " .. plan.name)
+            attemptHoist(group, unit, area)
+            return
         elseif not point then
             env.warning("[Escalation] No clear landing site for " .. plan.name)
             -- The transport will continue its route without unloading.
@@ -157,6 +223,24 @@ function EscalationLandHelicopter(plan)
             env.info(string.format("[Escalation] Landing %s: %.0f m from zone centre, %.2f m relief",
                 plan.name, distance, spread))
         end
-        group:getController():pushTask(landingTask(plan, point))
+        local task = landingTask(plan, point)
+        if area then
+            -- Bound the landing attempt without replacing the return route.
+            -- A successful pickup cancels the fallback, even after takeoff.
+            local limit = 240
+            task = {id="ControlledTask", params={task=task, stopCondition={duration=limit}}}
+            timer.scheduleFunction(function()
+                if not group:isExist() or not unit:isExist() or not unit:inAir()
+                        or not EscalationAircraftMaintenance.pendingAgentRecovery(unit:getName()) then
+                    return
+                end
+                -- Do not recall a helicopter that has already left the area.
+                local p = unit:getPoint()
+                if (p.x-area.x)^2 + (p.z-area.z)^2 <= area.radius^2 then
+                    attemptHoist(group, unit, area)
+                end
+            end, nil, timer.getTime() + limit + 1)
+        end
+        group:getController():pushTask(task)
     end, nil, timer.getTime() + 1)
 end
