@@ -1065,13 +1065,20 @@ class PendingTransfers:
         """
         completable_transfers = []
         for transfer in self.pending_transfers:
-            # An in-transit convoy is not physically at its origin CP. Preserve its
-            # owner, cargo and position if either base changes hands; pause instead
-            # of commissioning it at a distant base or deleting it on a capture.
+            # Only the endpoints of the current leg matter for a convoy on the road.
             if isinstance(transfer.transport, Convoy) and (
                 transfer.transport.ground_managed or self._movement_enabled()
             ):
-                completable_transfers.append(transfer)
+                convoy = transfer.transport
+                if convoy.origin.is_friendly(
+                    transfer.player
+                ) or convoy.destination.is_friendly(transfer.player):
+                    completable_transfers.append(transfer)
+                else:
+                    logging.info("Convoy cut off at both ends, losing %s", transfer)
+                    self.convoys.remove(convoy, transfer)
+                    transfer.kill_all()
+                    events.update_supply_routes()
                 continue
             if not transfer.is_completable(self.network_for(transfer.position)):
                 origin = transfer.position
