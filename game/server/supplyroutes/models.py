@@ -54,9 +54,10 @@ class TransportFinder:
 
         descriptions = []
         for transport in transports:
+            side = "BLUFOR" if transport.player_owned.is_blue else "REDFOR"
             units = "units" if transport.size > 1 else "unit"
             description = (
-                f"{transport.size} {units} transferring from {transport.origin} to "
+                f"{side} · {transport.size} {units} transferring from {transport.origin} to "
                 f"{transport.destination}"
             )
             from game.transfers import Convoy
