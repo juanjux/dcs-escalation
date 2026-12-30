@@ -997,6 +997,8 @@ class Game:
         with logged_duration("Threat zone computation"):
             self.compute_threat_zones(events)
 
+        events.update_motorpools_at(*self.theater.controlpoints)
+
         # Plan Coalition specific turn
         if for_blue:
             self.blue.initialize_turn(self.turn == 0 and squadrons_start_full, events)

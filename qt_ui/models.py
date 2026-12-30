@@ -501,7 +501,7 @@ class TransferModel(QAbstractListModel):
     def _is_transfer_authorized(self, transfer: TransferOrder) -> bool:
         """Whether the UI is allowed to mutate this transfer's ownership."""
         return transfer.player.is_blue or (
-            transfer.player.is_red and self._compute_red_visible()
+            transfer.player.is_red and self._red_visible and self._compute_red_visible()
         )
 
     def _all_transfers(self) -> list[TransferOrder]:
@@ -529,8 +529,16 @@ class TransferModel(QAbstractListModel):
         self._red_visible = new_red_visible
         self.endResetModel()
 
-    def on_sim_update(self, _events: GameUpdateEvents) -> None:
-        """Refresh pending transfers replaced during turn processing."""
+    def on_sim_update(self, events: GameUpdateEvents) -> None:
+        """Keep the current selection on position-only simulation ticks."""
+        if not (
+            events.updated_supply_routes
+            or events.updated_tgos
+            or events.deleted_tgos
+            or events.new_turn
+            or events.simulation_complete
+        ):
+            return
         self.beginResetModel()
         self.endResetModel()
         self.inventory_changed.emit()
@@ -557,25 +565,21 @@ class TransferModel(QAbstractListModel):
         """Returns the icon that should be displayed for the transfer."""
         return None
 
-    def new_transfer(self, transfer: TransferOrder, now: datetime) -> None:
-        """Updates the game with the new unit transfer."""
+    def new_transfer(self, transfer: TransferOrder, now: datetime) -> bool:
+        """Only insert an order that belongs to a visible, authorized coalition."""
         if not self._is_transfer_authorized(transfer):
-            return
-        visible = transfer.player.is_blue or (
-            transfer.player.is_red and self._red_visible
-        )
-        if visible:
-            if transfer.player.is_blue:
-                insert_row = len(self._transfers_for(Player.BLUE).pending_transfers)
-            else:
-                insert_row = self.rowCount()
-            self.beginInsertRows(QModelIndex(), insert_row, insert_row)
+            return False
+        if transfer.player.is_blue:
+            insert_row = len(self._transfers_for(Player.BLUE).pending_transfers)
+        else:
+            insert_row = self.rowCount()
+        self.beginInsertRows(QModelIndex(), insert_row, insert_row)
         events = GameUpdateEvents()
         self._transfers_for(self.owner_of(transfer)).new_transfer(transfer, now, events)
-        if visible:
-            self.endInsertRows()
+        self.endInsertRows()
         EventStream.put_nowait(events)
         self.inventory_changed.emit()
+        return True
 
     def cancel_transfer_at_index(self, index: QModelIndex) -> None:
         """Cancels the planned unit transfer at the given index."""

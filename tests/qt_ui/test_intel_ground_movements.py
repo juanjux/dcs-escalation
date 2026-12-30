@@ -122,7 +122,7 @@ def test_regular_transfers_keep_their_cancel_mapping_next_to_gps_movements(
     dispatch(stock, controls)
     transfer = TransferOrder(stock.a, stock.b, {stock.units[7]: 1}, Player.BLUE)
     intel.blue.pending_transfers.append(transfer)
-    intel.model.on_sim_update(GameUpdateEvents())
+    intel.model.on_sim_update(GameUpdateEvents().update_supply_routes())
     assert intel.pane.proxy.rowCount() == 2
     assert intel.pane.proxy.index(0, 0).data(TransferModel.TransferRole) is transfer
     canceled = []
@@ -161,8 +161,9 @@ def test_arrived_movements_leave_the_pending_view_but_keep_the_group(
 ) -> None:
     transit = dispatch(stock, controls)
     stock.game.turn += 1
-    advance_armor(stock.game, GameUpdateEvents())
-    intel.model.on_sim_update(GameUpdateEvents())
+    events = GameUpdateEvents()
+    advance_armor(stock.game, events)
+    intel.model.on_sim_update(events)
     assert transit.finished
     assert intel.pane.proxy.rowCount() == 0
     assert len(list(stock.game.db.tgos.get(transit.detachment_id).units)) == 11

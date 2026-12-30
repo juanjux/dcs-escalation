@@ -45,6 +45,7 @@
 * **[DTC]** Include modded threats and friendly CAP and AEW&C stations on the F-16 HSD.
 * **[IMAC]** Make routine debug messages, including out-of-range intercept rejections, opt-in by category.
 * **[Pilots]** Add an opt-in setting to show pilot names in the Latin alphabet in Escalation and DCS.
+* **[Motorpools]** Keep vehicle placement stable, refresh inventory before map updates and repair conflicting transfers on load.
 * **[Plugins]** Remove Moose Soundhandler and its sound files.
 * **[Mission Generator]** Integrate GPS Jamming, Mission Log, Ground Movement and IMAC. Remove Carsten’s Arty Spotter.
 * **[Mission Generation]** Retire automatic frontline JTAC drones and CTLD-deployed JTACs.

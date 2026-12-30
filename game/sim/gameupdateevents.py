@@ -152,19 +152,23 @@ class GameUpdateEvents:
         return self
 
     def update_motorpools_at(self, *control_points: ControlPoint) -> GameUpdateEvents:
-        """Adds every authored motorpool TGO at the given control points.
+        """Reconcile changed depots on the game thread before publishing them."""
+        from game.missiongenerator.motorpoolpopulator import (
+            MotorpoolPopulator,
+            motorpools_at,
+        )
+        from game.theater.player import Player
 
-        Event serialization reconciles the affected control points immediately
-        before building TGO payloads. Because :attr:`updated_tgos` is a set, a
-        motorpool refreshed by multiple operations in one batch is deduplicated
-        to a single refresh.
-        """
-        from game.theater.theatergroundobject import MotorpoolGroundObject
-
-        for control_point in control_points:
-            for tgo in getattr(control_point, "ground_objects", []):
-                if isinstance(tgo, MotorpoolGroundObject):
-                    self.updated_tgos.add(tgo)
+        for cp in control_points:
+            if not getattr(cp, "ground_objects", None) or cp.captured is Player.NEUTRAL:
+                continue
+            pools = motorpools_at(cp)
+            if not pools:
+                continue
+            game = getattr(cp.coalition, "game", None)
+            if game is not None:
+                MotorpoolPopulator(game).populate_control_points([cp])
+            self.updated_tgos.update(pools)
         return self
 
     def update_control_point(self, control_point: ControlPoint) -> GameUpdateEvents:

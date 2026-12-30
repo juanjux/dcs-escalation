@@ -23,22 +23,26 @@ class PlanMotorpoolAttack(PackagePlanningTask[MotorpoolGroundObject]):
     #: is the fallback so the package can still form when no BAI-capable aircraft
     #: are available. Both match what the manual planner offers for a motorpool.
     task: FlightType
+    projected_unit_count: int = 0
 
     def preconditions_met(self, state: TheaterState) -> bool:
-        if self.target not in state.motorpool_targets:
+        # Reset any count captured by an earlier precondition pass so a retried
+        # task instance never sizes flights from a stale planning state.
+        self.projected_unit_count = 0
+        projected = state.motorpool_targets.get(self.target, 0)
+        if projected <= 0:
             return False
-        if self._rendered_unit_count() <= 0:
-            return False
+        self.projected_unit_count = projected
         if not self.target_area_preconditions_met(state):
             return False
         return super().preconditions_met(state)
 
     def apply_effects(self, state: TheaterState) -> None:
-        state.motorpool_targets.remove(self.target)
+        del state.motorpool_targets[self.target]
         super().apply_effects(state)
 
     def propose_flights(self) -> None:
-        target_count = self._rendered_unit_count()
+        target_count = self.projected_unit_count or self._rendered_unit_count()
         if self.task is FlightType.BAI:
             self.propose_flight(FlightType.BAI, min(4, (target_count // 4) + 1))
         else:

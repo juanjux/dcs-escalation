@@ -586,7 +586,7 @@ class NewUnitTransferDialog(QDialog):
         destination = self.dest_panel.current
         if destination is None:
             return
-        submit_transfer(
+        transfer = submit_transfer(
             self.game_model,
             self.origin,
             destination,
@@ -594,7 +594,13 @@ class NewUnitTransferDialog(QDialog):
             self.game_model.sim_controller.current_time_in_sim,
             request_airlift=self.dest_panel.request_airlift,
         )
-        self.close()
+        if transfer is None:
+            self.set_details(
+                "Transfer unavailable. Check ownership and enemy inventory settings.",
+                blocked=True,
+            )
+            return
+        self.accept()
 
     def on_transfer_quantity_changed(self) -> None:
         self.preview = None
