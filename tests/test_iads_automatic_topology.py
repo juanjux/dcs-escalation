@@ -253,7 +253,9 @@ def test_both_sides_rebuild_before_threat_zones_and_planning() -> None:
 
     game: Any = NS(
         theater=NS(
-            iads_network=network, ground_objects=iter([sam, tower, command, power])
+            iads_network=network,
+            ground_objects=iter([sam, tower, command, power]),
+            controlpoints=[],
         ),
         check_win_loss=lambda: TurnState.CONTINUE,
         set_bullseye=lambda: None,

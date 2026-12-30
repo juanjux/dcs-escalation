@@ -263,15 +263,24 @@ def test_destination_capture_pauses_without_deleting_or_commissioning(
 def test_surrounded_convoy_loses_all_orders_without_refund(
     world: Any, plan: bool
 ) -> None:
-    from unittest.mock import Mock
+    from itertools import count
 
+    from game.data.groups import GroupTask
     from game.server.supplyroutes.models import TransportFinder
+    from game.theater.presetlocation import PresetLocation
     from game.theater.theatergroundobject import MotorpoolGroundObject
+    from game.utils import Heading
 
     orders = [_order(world), _order(world, 3)]
     _advance(world)
     world.a.captured = world.b.captured = Player.RED
-    motorpool = Mock(spec=MotorpoolGroundObject)
+    world.a.connected_points = [world.b]
+    world.game.next_unit_id = count(1).__next__
+    world.game.next_group_id = count(1).__next__
+    location = PresetLocation("Garage", world.a.position, Heading.from_degrees(0))
+    motorpool = MotorpoolGroundObject(
+        "A Motorpool", location, world.a, GroupTask.MOTORPOOL
+    )
     world.a.ground_objects.append(motorpool)
     finder = TransportFinder(world.game, world.a, world.b)
     assert finder.describe_active_transports(False)[0].startswith("BLUFOR · 5 units")
@@ -282,6 +291,7 @@ def test_surrounded_convoy_loses_all_orders_without_refund(
         world.pending.perform_transfers(events)
     assert events.updated_supply_routes
     assert motorpool in events.updated_tgos
+    assert motorpool.alive_unit_count == 5
     assert all(not order.size and order.transport is None for order in orders)
     assert not world.pending.pending_transfers and not list(world.pending.convoys)
     assert not finder.describe_active_transports(False)
