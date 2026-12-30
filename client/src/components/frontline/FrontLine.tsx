@@ -2,7 +2,7 @@ import {
   FrontLine as FrontLineModel,
   useOpenNewFrontLinePackageDialogMutation,
 } from "../../api/liberationApi";
-import { Polyline } from "react-leaflet";
+import { Polyline, Tooltip } from "react-leaflet";
 
 interface FrontLineProps {
   front: FrontLineModel;
@@ -20,7 +20,11 @@ function FrontLine(props: FrontLineProps) {
           openNewPackageDialog({ frontLineId: props.front.id });
         },
       }}
-    />
+    >
+      <Tooltip sticky pane="tooltipPane">
+        Front - {props.front.blue_cp_name} - {props.front.red_cp_name}
+      </Tooltip>
+    </Polyline>
   );
 }
 

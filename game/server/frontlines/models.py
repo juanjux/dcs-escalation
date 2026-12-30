@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 
 class FrontLineJs(BaseModel):
     id: UUID
+    blue_cp_name: str
+    red_cp_name: str
     extents: list[LeafletPoint]
 
     class Config:
@@ -27,6 +29,8 @@ class FrontLineJs(BaseModel):
         bounds = FrontLineConflictDescription.frontline_bounds(front_line, theater)
         return FrontLineJs(
             id=front_line.id,
+            blue_cp_name=front_line.blue_cp.name,
+            red_cp_name=front_line.red_cp.name,
             extents=[bounds.left_position.latlng(), bounds.right_position.latlng()],
         )
 

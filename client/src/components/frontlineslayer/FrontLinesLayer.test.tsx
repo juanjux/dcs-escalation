@@ -6,6 +6,7 @@ const mockPolyline = jest.fn();
 const mockLayerGroup = jest.fn();
 const mockPane = jest.fn();
 jest.mock("react-leaflet", () => ({
+  Tooltip: () => null,
   Pane: (props: PropsWithChildren<any>) => {
     mockPane(props);
     return <>{props.children}</>;
@@ -53,10 +54,14 @@ describe("FrontLinesLayer", () => {
           fronts: {
             foo: {
               id: "foo",
+              blue_cp_name: "Kallax",
+              red_cp_name: "Kittila",
               extents: extents,
             },
             bar: {
               id: "bar",
+              blue_cp_name: "Ivalo",
+              red_cp_name: "Kirkenes",
               extents: extents,
             },
           },
