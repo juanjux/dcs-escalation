@@ -27,6 +27,10 @@
         {
             "file": "land_relocate.lua",
             "mnemonic": "land_relocate"
+        },
+        {
+            "file": "helicopter_landing.lua",
+            "mnemonic": "helicopter_landing"
         }
     ],
     "configurationWorkOrders": []
