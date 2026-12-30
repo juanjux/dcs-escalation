@@ -144,7 +144,7 @@ class QPylonEditor(QWidget):
                 QMessageBox.warning(
                     self,
                     "Incompatible stores",
-                    "PIDS+ cannot be combined with LAU-88 on stations 3 and 7.",
+                    f16_pobit.PIDS_CONFLICT_MESSAGE,
                 )
                 current = self.flight_member.loadout.pylons.get(self.pylon.number)
                 with block_signals(self.weapon_combo):

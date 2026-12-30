@@ -3,7 +3,7 @@ from __future__ import annotations
 import inspect
 import logging
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache, cached_property
 from pathlib import Path
 from typing import Any, ClassVar, Dict, Iterator, Optional, TYPE_CHECKING, Type
@@ -505,7 +505,23 @@ class AircraftType(UnitType[Type[FlyingType]]):
                 w_ctrl=150,
                 values={0: "Male", 1: "Female"},
             )
-        yield from self.dcs_unit_type.properties.values()
+        for prop in self.dcs_unit_type.properties.values():
+            if (
+                prop.identifier == "HelmetMountedDevice"
+                and getattr(self, "variant_id", None) == f16_pobit.VARIANT
+            ):
+                # Keep the shared Block 50 property and its date gate unchanged.
+                prop = replace(
+                    prop,
+                    default=-1,
+                    values={
+                        **(prop.values or {}),
+                        3: "Scorpion HMD",
+                        4: "Scorpion NVG",
+                        -1: "Auto (PoBIT profile)",
+                    },
+                )
+            yield prop
         # DCS 2.9.34 added the PRA after the pinned pydcs export.
         if (
             self.dcs_id == "A-10C_2"

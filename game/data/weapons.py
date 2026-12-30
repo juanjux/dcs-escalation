@@ -506,7 +506,7 @@ class WeaponGroup:
 class Pylon:
     number: int
     allowed: set[Weapon]
-    extra_station: bool = False
+    is_pobit: bool = False
 
     def can_equip(self, weapon: Weapon) -> bool:
         # TODO: Fix pydcs to support the <CLEAN> "weapon".
@@ -529,12 +529,16 @@ class Pylon:
             logging.error(f"Pylon {self.number} cannot equip {weapon.name}")
             if (
                 unit.unit_type is eurofighter.Eurofighter
-                or self.extra_station
+                or self.is_pobit
                 or weapon.clsid in f16_pobit.stations_by_clsid
             ):
                 return
+        if weapon.clsid in f16_pobit.PIDS_SELECTORS:
+            unit.chaff, unit.flare, settings = f16_pobit.pids_load(
+                settings or {}, unit.unit_type.chaff, unit.unit_type.flare
+            )
         assignment = self.make_pydcs_assignment(weapon, settings)
-        if self.extra_station and self.number not in unit.unit_type.pylons:
+        if self.is_pobit and self.number not in unit.unit_type.pylons:
             # pydcs only knows the stock airframe's stations. DCS reads the
             # extra stations from the same payload table as the stock ones.
             data = assignment[1]
@@ -551,6 +555,9 @@ class Pylon:
         # Add settings if provided and weapon supports them
         if settings and weapon.has_settings():
             weapon_data["settings"] = settings
+        elif self.is_pobit:
+            # The catalogue's list describes editor controls, not saved values.
+            weapon_data.pop("settings", None)
         return self.number, weapon_data
 
     def available_on(self, date: datetime.date, faction: Faction) -> Iterator[Weapon]:
@@ -587,13 +594,13 @@ class Pylon:
                 allowed.clear()
             elif number in (4, 6):
                 allowed = {w for w in allowed if w.clsid not in f16_pobit.idf_stores}
-            for clsid, stations in f16_pobit.stations_by_clsid.items():
+            for clsid, stations in f16_pobit.all_mounts.items():
                 if (
                     number in stations
                     and (store := Weapon.with_clsid(clsid)) is not None
                 ):
                     allowed.add(store)
-            return cls(number, allowed, extra_station=number in (13, 14, 15))
+            return cls(number, allowed, is_pobit=True)
         return cls(number, allowed)
 
     @classmethod

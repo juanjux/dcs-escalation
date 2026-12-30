@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout
 
 from game.campaignloader import Campaign
 from game.campaignloader.campaign import DEFAULT_BUDGET
+from pydcs_extensions import f16_pobit
 from qt_ui.widgets.spinsliders import CurrencySpinner
 
 DEFAULT_MISSION_LENGTH: timedelta = timedelta(minutes=60)
@@ -296,7 +297,7 @@ class GeneratorOptions(QtWidgets.QWizardPage):
             ("F-15EX / F-15EX (CFTs) / F-15IA (v3.0 by Spino)", self.f15ex),
             ("F-15I Ra'am (v1.0 by IDF Mods Project)", self.f_15_idf),
             ("F-16I Sufa & F-16D (v3.6 by IDF Mods Project)", self.f_16_idf),
-            ("F-16V PoBIT (v2.95)", self.f16_pobit),
+            (f"{f16_pobit.VARIANT} (v{f16_pobit.VERSION})", self.f16_pobit),
             ("F-22A Raptor (v2.1.0)", self.f22_raptor),
             ("F-35A/B/C Lightning II (v2.9.2.103 FC3 EFM)", self.vsnf35),
             ("F-4B/C Phantom II (2.8.7.204)", self.f4bc_phantom),

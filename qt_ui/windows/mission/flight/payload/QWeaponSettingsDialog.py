@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from dcs.weapon_settings import WeaponSettings, WeaponSetting
 from game.data.weapons import Weapon
+from pydcs_extensions import f16_pobit
 
 
 class QWeaponSettingsDialog(QDialog):
@@ -189,6 +190,12 @@ class QWeaponSettingsDialog(QDialog):
         """Handle setting value change."""
         try:
             self.settings_instance.set_value(setting_id, value)
+            if self.weapon.clsid in f16_pobit.PIDS_SELECTORS:
+                # Each wing shares three magazines between chaff and flares.
+                prefix, kind = setting_id.rsplit("_", 1)
+                other = prefix + ("_FLARE" if kind == "CHAFF" else "_CHAFF")
+                if self.settings_instance.to_dict()[other] > 90 - value:
+                    self.settings_instance.set_value(other, 90 - value)
             self.rebuild_settings()
         except Exception as e:
             QMessageBox.warning(

@@ -3,3 +3,5 @@ name: F-16V landing drag chute
 type: SUPPORT
 clsids:
   - "{F16V_aux_02}"
+  - "{POBIT_F16V_AUX_TYPE2}"
+  - "{POBIT_F16V_AUX_TYPE3}"

@@ -3,6 +3,7 @@ range: 15  # nm - release range, planned from the mid-twenties
 year: 2012
 fallback: GBU-38
 clsids:
+  - "{POBIT_F16V_GBU54}"
   - "{CFT_L_GBU_54_x_3}"   # GBU-54B * 3
   - "{CFT_R_GBU_54_x_3}"   # GBU-54B * 3
   - "{BRU-70A_2*GBU-54_SIDE_LEFT}"   # 2 GBU-54(V)1/B *-*
