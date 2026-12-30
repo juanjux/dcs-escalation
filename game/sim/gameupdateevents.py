@@ -41,6 +41,7 @@ class GameUpdateEvents:
     updated_iads: set[IadsNetworkNode] = field(default_factory=set)
     deleted_iads_connections: set[UUID] = field(default_factory=set)
     updated_supply_routes: bool = False
+    agent_movements_changed: bool = False
     reset_on_map_center: LatLng | None = None
     #: Somewhere the player asked to be shown, rather than somewhere the campaign
     #: has moved to, and how close to look at it. The map keeps its own zoom when

@@ -10,6 +10,7 @@ from dcs.task import OptAlarmState, OptROE
 
 from game.groundmovement.airfields import runway_clearances
 from game.groundmovement.dispatch import active_transit, validate_transit
+from game.groundmovement.journey import GroundJourney
 from game.groundmovement.orders import GroundPosition
 from game.groundmovement.settings import distance_per_turn, enabled
 from game.unitmap import TheaterUnitMapping
@@ -17,6 +18,9 @@ from game.utils import kph
 from game.theater.theatergroundobject import IadsGroundObject
 
 if TYPE_CHECKING:
+    from dcs.terrain.terrain import Terrain
+    from dcs.unitgroup import VehicleGroup
+
     from game.missiongenerator.tgogenerator import GroundObjectGenerator
 
 
@@ -76,29 +80,43 @@ def generate_armor_movement(generator: GroundObjectGenerator) -> None:
                 OptROE(OptROE.Values.WeaponHold),
             ]
         )
+    # Use the convoy's default alert posture, not a parked site's alarm override.
+    # Keep unrelated initial commands such as EPLRS and ROE.
+    if not is_sam and len(points) > 1:
+        departure.tasks[:] = [
+            task for task in departure.tasks if not isinstance(task, OptAlarmState)
+        ]
+    apply_ground_route(group, journey, points, generator.m.terrain)
+
+
+def apply_ground_route(
+    group: VehicleGroup,
+    journey: GroundJourney,
+    points: tuple[GroundPosition, ...],
+    terrain: Terrain,
+    speed_factor: float = 1.0,
+) -> None:
+    """Write the current turn's route with the saved road mode of each leg."""
+    departure = group.points[0]
     if len(points) == 1:
         departure.speed = 0
         departure.action = PointAction.OffRoad
         return
-    # Use the convoy's default alert posture, not a parked site's alarm override.
-    # Keep unrelated initial commands such as EPLRS and ROE.
-    if not is_sam:
-        departure.tasks[:] = [
-            task for task in departure.tasks if not isinstance(task, OptAlarmState)
-        ]
     first = journey.route.segments[journey.segment_index]
     departure.action = PointAction.OnRoad if first.on_road else PointAction.OffRoad
-    departure.speed = kph(40 if first.on_road else 20).meters_per_second
+    departure.speed = kph(
+        (40 if first.on_road else 20) * speed_factor
+    ).meters_per_second
     # Keep the mission-start time anchor required by the native editor.
     departure.ETA_locked = True
     departure.speed_locked = True
     group.units[0].heading = departure.position.heading_between_point(
-        Point(points[1].x, points[1].z, generator.m.terrain)
+        Point(points[1].x, points[1].z, terrain)
     )
     for index, point in enumerate(points[1:], journey.segment_index):
         on_road = journey.route.segments[index].on_road
         group.add_waypoint(
-            Point(point.x, point.z, generator.m.terrain),
-            speed=40 if on_road else 20,
+            Point(point.x, point.z, terrain),
+            speed=(40 if on_road else 20) * speed_factor,
             move_formation=PointAction.OnRoad if on_road else PointAction.OffRoad,
         )

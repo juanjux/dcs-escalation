@@ -9,6 +9,7 @@ from typing import Any, TYPE_CHECKING
 
 from game.ato.flighttype import FlightType
 from game.espionage import planning_fog
+from game.groundmovement.airfields import runway_clearances
 from game.spies.air import radius_nm
 from game.spies.reports import discover, leave, refresh_live
 from game.spies.service import (
@@ -239,7 +240,11 @@ def advance(game: Game) -> None:
 
             a.xp = 100 * SKILL_LADDER.index(sq.pilot_skill(pilot))
         if a.journey:
-            a.journey.advance(game.turn, *budgets(game))
+            a.journey.advance(
+                game.turn,
+                *budgets(game),
+                can_stop=runway_clearances(game.theater.terrain).permits,
+            )
             a.position = a.journey.position
             if not a.journey.completed:
                 continue
@@ -304,6 +309,7 @@ def after_planning(game: Game, events: GameUpdateEvents) -> None:
     network = service(game)
     locations = sites(game)
     _red_orders(game, network, locations)
+    events.agent_movements_changed = True
     refresh_live(game)
     for site in locations.values():
         if (

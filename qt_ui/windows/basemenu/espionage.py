@@ -301,6 +301,7 @@ class EspionageTab(QWidget):
         self, a: Agent, text: str, previous: UUID | None = None, flight: Any = None
     ) -> None:
         with EventStream.event_context() as events:
+            events.agent_movements_changed = a.journey is not None
             if flight:
                 events.new_flight(flight)
             for key in {a.site, previous}:

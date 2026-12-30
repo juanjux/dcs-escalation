@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Iterator
 from uuid import UUID, uuid4
 
 from game.espionage import planning_fog
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 PRICE = 20
 CAP = 2
 NM = 1852
+TRAVEL_SPEED_FACTOR = 1.5
 RANKS = ("Cadet", "Rookie", "Trained", "Veteran", "Ace")
 INSTALLATIONS = {
     "factory",
@@ -141,8 +142,8 @@ class Service(SaveCompatible):
                     agent.name,
                     text,
                     game.turn,
-                    "base" if is_base(site) else "tgo",
-                    str(site.id),
+                    ("base" if is_base(site) else "tgo") if site else "agent",
+                    str(site.id if site else agent.id),
                 ),
             )
 
@@ -240,8 +241,35 @@ def check_order(game: Game, agent: Agent, target: Any) -> None:
 
 def budgets(game: Game) -> tuple[float, float]:
     return (
-        1.5 * distance_per_turn(game.settings, on_road=True),
-        1.5 * distance_per_turn(game.settings, on_road=False),
+        TRAVEL_SPEED_FACTOR * distance_per_turn(game.settings, on_road=True),
+        TRAVEL_SPEED_FACTOR * distance_per_turn(game.settings, on_road=False),
+    )
+
+
+def travelling_agents(game: Game) -> Iterator[Agent]:
+    """Only independent ground journeys put an agent on the road."""
+    network = getattr(game, "spy_service", None)
+    if not planning_fog(game) or network is None:
+        return
+    for agent in network.agents:
+        if agent.journey is not None and not agent.journey.completed:
+            yield agent
+
+
+def lose_travelling_agent(game: Game, agent_id: UUID) -> None:
+    agent = next((a for a in travelling_agents(game) if a.id == agent_id), None)
+    if agent is None:
+        return
+    network = service(game)
+    network.agents.remove(agent)
+    site = sites(game).get(agent.destination) if agent.destination else None
+    destination = f" en route to {site.name}" if site else " in transit"
+    network.notify(
+        game,
+        agent.side,
+        f"{agent.name} killed{destination}. Jeep destroyed.",
+        site,
+        agent,
     )
 
 

@@ -18,6 +18,7 @@ import {
   setShowDestroyedRepairable,
 } from "../../api/mapSlice";
 import { useAppDispatch } from "../../app/hooks";
+import AgentMovementsLayer from "../agentmovements/AgentMovementsLayer";
 import AircraftLayer from "../aircraftlayer";
 import AirDefenseRangeLayer from "../airdefenserangelayer";
 import CombatLayer from "../combatlayer";
@@ -54,6 +55,7 @@ type LayerId =
   | "aircraft"
   | "combat"
   | "supplyRoutes"
+  | "agentMovements"
   | "frontLines"
   | "highCommand"
   | "factories"
@@ -102,6 +104,7 @@ const OVERLAYS: Record<LayerId, { label: string; node: ReactNode }> = {
   aircraft: { label: "Aircraft", node: <AircraftLayer /> },
   combat: { label: "Active combat", node: <CombatLayer /> },
   supplyRoutes: { label: "Supply routes", node: <SupplyRoutesLayer /> },
+  agentMovements: { label: "Agents in transit", node: <AgentMovementsLayer /> },
   frontLines: { label: "Front lines", node: <FrontLinesLayer /> },
   highCommand: { label: "High Command requests", node: <HighCommandLayer /> },
   factories: { label: "Factories", node: <TgosLayer categories={["factory"]} /> },
@@ -210,6 +213,7 @@ const GROUPS: GroupDef[] = [
       { id: "aircraft" },
       { id: "combat" },
       { id: "supplyRoutes" },
+      { id: "agentMovements" },
       { id: "frontLines" },
       { id: "factories" },
       { id: "ships" },
@@ -298,6 +302,7 @@ const DEFAULT_ON: LayerId[] = [
   "ships",
   "otherGround",
   "supplyRoutes",
+  "agentMovements",
   "frontLines",
   "highCommand",
   "enemySamThreat",
@@ -326,6 +331,7 @@ const PRESETS: Record<string, LayerId[]> = {
   ],
   Recon: [
     "controlPoints",
+    "agentMovements",
     "frontLines",
     "highCommand",
     "airDefenses",
