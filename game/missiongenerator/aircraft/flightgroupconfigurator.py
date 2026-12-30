@@ -44,6 +44,7 @@ from game.missiongenerator.missiondata import EscortInfo
 from game.squadrons import Pilot
 from game.squadrons.pilotnameformat import format_pilot_name
 from game.theater.daytimecalculator import includes_darkness
+from pydcs_extensions import f16_pobit
 from .aircraftbehavior import AircraftBehavior
 from .aircraftpainter import AircraftPainter
 from .bingoestimator import BingoEstimator
@@ -389,8 +390,14 @@ class FlightGroupConfigurator:
     def setup_props(self) -> None:
         unit: FlyingUnit
         member: FlightMember
+        is_pobit = (
+            getattr(self.flight.unit_type, "variant_id", None) == f16_pobit.VARIANT
+        )
         for unit, member in zip(self.group.units, self.flight.iter_members()):
             props = dict(member.properties)
+            if is_pobit and props.get("HelmetMountedDevice") == -1:
+                # Auto uses the installed profile and the usual night-flight policy.
+                del props["HelmetMountedDevice"]
             if (
                 self.flight.unit_type.dcs_id == "A-10C_2"
                 and member.pilot is not None
@@ -405,6 +412,12 @@ class FlightGroupConfigurator:
                 self.set_datalink(props, unit.callsign_as_str())
             if self.game.settings.restrict_props_by_date:
                 self.degrade_props_for_date(props)
+            if is_pobit and "HelmetMountedDevice" in props:
+                # PoBIT treats a native 1 as Auto unless HelmetFront is explicit.
+                helmet = props["HelmetMountedDevice"]
+                props["F16V_HelmetFront"] = helmet
+                if helmet in (3, 4):
+                    props["HelmetMountedDevice"] = 1 if helmet == 3 else 2
             for prop_id, value in props.items():
                 unit.set_property(prop_id, value)
 

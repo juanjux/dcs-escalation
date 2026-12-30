@@ -3,6 +3,7 @@ type: LGB
 year: 1976
 fallback: 2xMk 82
 clsids:
+  - "{POBIT_F16V_BRU57_2_GBU12}"
   - "{M2KC_RAFAUT_GBU12}"
   - "{BRU33_2X_GBU-12}"
   - "DIS_GBU_12_DUAL_GDJ_II19_L"

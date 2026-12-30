@@ -3,5 +3,6 @@ range: 15  # nm - release range, planned from the mid-twenties
 year: 2012
 fallback: 2xGBU-38
 clsids:
+  - "{POBIT_F16V_BRU57_2_GBU54}"
   - "{BRU-70A_2*GBU-54_RIGHT}"
   - "{BRU-70A_2*GBU-54_LEFT}"

@@ -189,7 +189,9 @@ def validate_payload(
     if not errors and not aircraft.supports_payload(
         {int(n): {"CLSID": c} for n, c in (payload or {}).items()}
     ):
-        errors[15] = "PIDS+ is incompatible with LAU-88 on stations 3 and 7"
+        from pydcs_extensions.f16_pobit import PIDS_CONFLICT_MESSAGE
+
+        errors[15] = PIDS_CONFLICT_MESSAGE
     return {
         "ok": not errors,
         "aircraft": aircraft.display_name,

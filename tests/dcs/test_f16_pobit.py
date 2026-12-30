@@ -3,6 +3,9 @@
 import json
 import pickle
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import MagicMock
 from zipfile import ZipFile
 
 import pytest
@@ -20,6 +23,9 @@ from game.data.fueltanks import external_fuel
 from game.data.weapons import Pylon, Weapon
 from game.dcs.aircrafttype import AircraftType
 from game.factions.faction import Faction
+from game.missiongenerator.aircraft.flightgroupconfigurator import (
+    FlightGroupConfigurator,
+)
 from game.theater.start_generator import ModSettings
 from pydcs_extensions import f16_pobit as pobit
 
@@ -59,14 +65,49 @@ def test_campaign_switch_and_shared_dcs_id() -> None:
     assert pickle.loads(pickle.dumps(mod)).variant_id == pobit.VARIANT
 
 
+def test_pobit_helmet_uses_the_installed_profile_unless_overridden() -> None:
+    mod = AircraftType.named(pobit.VARIANT)
+    key = "HelmetMountedDevice"
+    helmet = next(p for p in mod.iter_props() if p.identifier == key)
+    assert helmet.default == -1 and helmet.values is not None
+    assert helmet.values[3] == "Scorpion HMD" and helmet.values[4] == "Scorpion NVG"
+    stock = next(
+        p for p in AircraftType.named(STOCK).iter_props() if p.identifier == key
+    )
+    assert stock.default == 1 and stock.values is not None and 3 not in stock.values
+
+    generator: Any = MagicMock()
+    generator.flight.unit_type = mod
+    generator.game.settings.restrict_props_by_date = False
+    choices = [{}, {key: -1}, {key: 1}, {key: 3}, {key: 4}]
+    generator.flight.iter_members.return_value = [
+        SimpleNamespace(properties=props, weapon_laser_code=None) for props in choices
+    ]
+    units = [MagicMock() for _ in choices]
+    generator.group.units = units
+    for unit in units:
+        unit.unit_type.datalink_networkable.return_value = False
+    FlightGroupConfigurator.setup_props(generator)
+    for unit in units[:2]:
+        unit.set_property.assert_not_called()
+    for unit, selected, native in zip(units[2:], (1, 3, 4), (1, 1, 2)):
+        unit.set_property.assert_any_call("F16V_HelmetFront", selected)
+        unit.set_property.assert_any_call(key, native)
+    assert choices[-1] == {key: 4}
+
+
 def test_catalogue_and_shared_preset_isolation() -> None:
     mod = AircraftType.named(pobit.VARIANT)
     available = {p.number: {w.clsid for w in p.allowed} for p in Pylon.iter_pylons(mod)}
     assert set(available) == set(range(1, 16))
     for clsid, stations in pobit.stations_by_clsid.items():
         assert {n for n, ids in available.items() if clsid in ids} == set(stations)
-    assert available[14] == {pobit.AUX}
-    assert available[15] == {pobit.PIDS}
+    assert available[14] == {
+        pobit.AUX,
+        "{POBIT_F16V_AUX_TYPE2}",
+        "{POBIT_F16V_AUX_TYPE3}",
+    }
+    assert available[15] == {pobit.PIDS, pobit.PIDSU}
     assert "{POBIT_F16V_APKWS_M151_BRU42_2R}" in available[7]
     assert "{POBIT_F16V_APKWS_M151_BRU42_2R}" not in available[3]
     assert PRESET in {load.name for load in Loadout.iter_for_aircraft(mod)}
@@ -99,6 +140,56 @@ def test_catalogue_and_shared_preset_isolation() -> None:
     assert tank_fuel is not None and tank_fuel.pounds == pytest.approx(3060, abs=1)
 
 
+def test_beast_loadouts_are_variant_specific_even_for_shared_stores() -> None:
+    mod = AircraftType.named(pobit.VARIANT)
+    available = {p.number: {w.clsid for w in p.allowed} for p in Pylon.iter_pylons(mod)}
+    assert "{TER_9A_2L*GBU-12}" in available[4] - available[6]
+    assert "{TER_9A_2R*GBU-12}" in available[6] - available[4]
+    assert not mod.supports_payload({6: {"CLSID": "{TER_9A_2L*GBU-12}"}})
+    assert "{POBIT_F16V_BRU57_2_LJDAM_ER}" in available[3] - available[4]
+    assert "{POBIT_F16V_TER9_3_GBU54}" in available[4] & available[6]
+    assert "{POBIT_F16V_AIM2000}" in available[1] - available[4]
+    for name in (STOCK, "F-2A"):
+        base = AircraftType.named(name)
+        assert base.supports_payload({3: {"CLSID": "{GBU-38}"}})
+        for clsid, stations in pobit.extra_stations.items():
+            for station in stations:
+                # The shared payload file uses a list index separate from num.
+                preset = {1: {"num": station, "CLSID": clsid}}
+                assert mod.supports_payload(preset)
+                assert clsid in available[station]
+                assert not base.supports_payload(preset)
+                assert clsid not in {
+                    w.clsid for w in Pylon.for_aircraft(base, station).allowed
+                }
+
+
+@pytest.mark.parametrize("selector", [pobit.PIDS, pobit.PIDSU])
+def test_both_pids_racks_must_remain_fitted(selector: str) -> None:
+    mod = AircraftType.named(pobit.VARIANT)
+    for station in (3, 7):
+        for clsid in (
+            "{POBIT_F16V_AIM120C7}",
+            "{POBIT_F16V_AIM2000}",
+            "{5CE2FF2A-645A-4197-B48D-8720AC69394F}",
+            "LAU_88_AGM_65H_3",
+            "{AIS_ASQ_T50}",
+            "<CLEAN>",
+        ):
+            assert not mod.supports_payload(
+                {station: {"CLSID": clsid}, 15: {"CLSID": selector}}
+            )
+            assert mod.supports_payload({station: {"CLSID": clsid}})
+    assert mod.supports_payload(
+        {
+            15: {"CLSID": selector},
+            2: {"CLSID": "{POBIT_F16V_AIM120C7}"},
+            3: {"CLSID": "{POBIT_F16V_GBU54}"},
+            7: {"CLSID": ""},
+        }
+    )
+
+
 def test_pobit_and_idf_keep_their_own_stations() -> None:
     from pydcs_extensions.f16i_idf.f16i_idf import inject_F16I, eject_F16I
 
@@ -116,7 +207,20 @@ def test_pobit_and_idf_keep_their_own_stations() -> None:
         eject_F16I()
 
 
-def test_player_aircraft_serializes_its_optional_equipment(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "selector, settings, counts",
+    [
+        (pobit.PIDS, None, (150, 150)),
+        (pobit.PIDSU, {"F16V_PIDS_L_CHAFF": 30, "F16V_PIDS_L_FLARE": 60}, (120, 180)),
+        (pobit.PIDS, {"F16V_PIDS_R_CHAFF": 89, "F16V_PIDS_R_FLARE": 60}, (210, 90)),
+    ],
+)
+def test_player_aircraft_serializes_its_optional_equipment(
+    tmp_path: Path,
+    selector: str,
+    settings: dict[str, int] | None,
+    counts: tuple[int, int],
+) -> None:
     mod = AircraftType.named(pobit.VARIANT)
     mission = Mission(Caucasus())
     group = mission.flight_group_inflight(
@@ -133,12 +237,12 @@ def test_player_aircraft_serializes_its_optional_equipment(tmp_path: Path) -> No
     payload = {
         1: "{POBIT_F16V_AIM120C7}",
         3: "{F16V_BRU61_4*GBU53}",
+        4: "{GBU-38}",
         10: "{F16V_aaq13_pod}",
         13: pobit.CFT,
         14: pobit.AUX,
-        15: pobit.PIDS,
+        15: selector,
     }
-    settings = {"F16V_PIDS_L_CHAFF": 30, "F16V_PIDS_L_FLARE": 60}
     for station, clsid in payload.items():
         weapon = Weapon.with_clsid(clsid)
         assert weapon is not None
@@ -156,4 +260,14 @@ def test_player_aircraft_serializes_its_optional_equipment(tmp_path: Path) -> No
     assert player["type"] == "F-16C_50" and player["skill"] == "Player"
     pylons = player["payload"]["pylons"]
     assert {n: p["CLSID"] for n, p in pylons.items()} == payload
-    assert pylons[15]["settings"] == settings
+    assert "settings" not in pylons[3]
+    assert "settings" not in pylons[4]
+    assert (player["payload"]["chaff"], player["payload"]["flare"]) == counts
+    saved = pylons[15]["settings"]
+    assert saved["F16V_PIDS_MAGAZINES"] == 1
+    for side in ("L", "R"):
+        assert saved[f"F16V_PIDS_{side}_FITTED"] == 1
+        assert saved[f"F16V_PIDS_{side}_CHAFF"] + saved[f"F16V_PIDS_{side}_FLARE"] == 90
+    for kind, total in zip(("CHAFF", "FLARE"), counts):
+        assert saved[f"F16V_PIDS_BODY_{kind}"] == 60
+        assert saved[f"F16V_PIDS_L_{kind}"] + saved[f"F16V_PIDS_R_{kind}"] == total - 60
