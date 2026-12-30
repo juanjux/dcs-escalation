@@ -34,7 +34,8 @@
 * **[Mission Generation]** Give guided DEAD flights compact unit-targeted salvos, radar priority and shared target rotation.
 * **[OPFOR API]** Create, inspect and edit package prerequisites through REST and MCP, with dependency and timing validation.
 * **[Settings]** Choose feet, meters or coalition-native altitude units for mission messages.
-* **[Engine]** Update the DCS 2.9.32 catalog, fill in missing ground units and distinguish duplicate variants.
+* **[Engine]** Update the catalog to DCS 2.9.33.31054, add the stock F-104G Starfighter, fill in missing ground units and distinguish duplicate variants.
+* **[Aircraft]** Existing F-104G Starfighter entries now use the stock aircraft. The mod is available as [VSN] F-104G Starfighter.
 * **[Plugins]** Remove AirBoss, MarkerOps and their mission resources.
 * **[Mods]** Update Eurofighter Typhoon support to v2.0, including its 14 stations, cockpit options, payloads and Spanish liveries.
 * **[Mods]** Add the F-16V PoBIT with its weapons, conformal tanks, drag chute and PIDS+.
