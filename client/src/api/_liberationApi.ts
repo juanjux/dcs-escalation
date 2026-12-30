@@ -529,6 +529,8 @@ export type Flight = {
 };
 export type FrontLine = {
   id: string;
+  blue_cp_name: string;
+  red_cp_name: string;
   extents: LatLng[];
 };
 export type AggregateGroundUnitEntry = {
