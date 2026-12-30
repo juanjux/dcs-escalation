@@ -114,3 +114,14 @@ def test_squadron_recruits_named_pilots_from_country_locale() -> None:
     squadron._recruit_pilots(3)
     assert len(squadron.current_roster) == 3
     assert all(pilot.name for pilot in squadron.current_roster)
+
+
+@pytest.mark.parametrize("percentage,female", [(0, False), (100, True)])
+def test_recruits_record_a_female_name(percentage: int, female: bool) -> None:
+    squadron = _squadron("Greece", FALLBACK_LOCALES)
+    squadron.female_pilot_percentage = percentage
+    squadron.pilot_pool = []
+    squadron.current_roster = []
+    squadron.available_pilots = []
+    squadron._recruit_pilots(3)
+    assert all(pilot.female is female for pilot in squadron.current_roster)

@@ -279,8 +279,10 @@ class Pilot:
 
     # First turn back with the parent unit. Normal recruits stay indefinitely.
     loan_until: int | None = None
+    female: bool = False
 
     def __setstate__(self, state: dict[str, Any]) -> None:
+        state.setdefault("female", False)
         state.setdefault("hardened", 0)
         state.setdefault("wounded_turns", 0)
         state.setdefault("wounded_on_turn", -1)

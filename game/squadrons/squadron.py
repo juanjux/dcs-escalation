@@ -514,7 +514,7 @@ class Squadron:
             if random.randint(1, 100) > self.female_pilot_percentage:
                 new_pilots.append(Pilot(faker.name_male()))
             else:
-                new_pilots.append(Pilot(faker.name_female()))
+                new_pilots.append(Pilot(faker.name_female(), female=True))
         self.current_roster.extend(new_pilots)
         self.available_pilots.extend(new_pilots)
 

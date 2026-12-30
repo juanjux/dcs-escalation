@@ -489,6 +489,19 @@ class AircraftType(UnitType[Type[FlyingType]]):
         return laser_code_props
 
     def iter_props(self) -> Iterator[UnitPropertyDescription]:
+        # DCS 2.9.34 added this option after the pinned pydcs export.
+        if (
+            self.dcs_id == "A-10C_2"
+            and "PilotGender" not in self.dcs_unit_type.properties
+        ):
+            yield UnitPropertyDescription(
+                identifier="PilotGender",
+                control="comboList",
+                label="Pilot Gender",
+                default=0,
+                w_ctrl=150,
+                values={0: "Male", 1: "Female"},
+            )
         yield from self.dcs_unit_type.properties.values()
 
     def should_show_prop(self, prop_id: str) -> bool:
