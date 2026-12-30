@@ -169,6 +169,7 @@
 * **[UI]** Double-clicking a log entry that names a base or site moves the map to it, without zooming.
 
 ## Fixes
+* **[Strike]** Keep custom F-15E points when the assigned site has no surviving units.
 * **[GeneraLLM]** Preserve the OPFOR air plan when a targeted site changes.
 * **[OPFOR API]** Keep armor and SAM route previews responsive and reduce repeated off-road validation.
 * **[Kneeboard]** Recover missing runway ILS links from DCS beacons, including both Kallax approaches.

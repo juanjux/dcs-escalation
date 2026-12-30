@@ -1,4 +1,5 @@
 import copy
+import logging
 from collections.abc import Sequence
 from typing import Any, Union
 
@@ -19,6 +20,15 @@ class StrikeIngressBuilder(PydcsWaypointBuilder):
     _special_wpts_injected: bool = False
 
     def add_tasks(self, waypoint: MovingPoint) -> None:
+        if not self.waypoint.targets and not (
+            isinstance(self.package.target, MotorpoolGroundObject)
+            and self.package.target.strike_targets
+        ):
+            logging.warning(
+                "Strike group %s has no live targets at %s",
+                self.group.name,
+                self.package.target,
+            )
         if self.group.units[0].unit_type is C_130J_30 and any(
             unit.pylons.get(3, {}).get("CLSID") == "{GBU-43}"
             for unit in self.group.units
@@ -112,17 +122,15 @@ class StrikeIngressBuilder(PydcsWaypointBuilder):
     def add_strike_tasks(
         self, waypoint: MovingPoint, weapon_type: WeaponType = WeaponType.Auto
     ) -> None:
-        if not self.waypoint.targets:
-            # Nothing to strike (e.g. an objective whose units are all already
-            # destroyed). Skip -- as add_bombing_tasks does -- so we neither add
-            # an empty attack task nor divide by zero on the units/targets ratio.
-            return
-        self.add_bombing_task_per_target(waypoint, self.waypoint.targets, weapon_type)
+        if self.waypoint.targets:
+            self.add_bombing_task_per_target(
+                waypoint, self.waypoint.targets, weapon_type
+            )
 
-        # Register special waypoints
+        # A Strike Eagle can have custom points even after the site is empty.
         if not self._special_wpts_injected:
             self.register_special_strike_points(self.waypoint.targets)
-            if self.flight.unit_type.dcs_unit_type == F_15ESE:
+            if self.group.units[0].unit_type == F_15ESE:
                 self.register_special_strike_points(self.flight.custom_targets, 2)
             self._special_wpts_injected = True
 
