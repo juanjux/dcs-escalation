@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
+from game.server.agentmovements import AgentMovementJs
 from game.server.controlpoints.models import ControlPointJs
 from game.server.flights.models import FlightJs
 from game.server.frontlines.models import FrontLineJs
@@ -75,6 +76,7 @@ class GameJs(BaseModel):
     unculled_zones: list[UnculledZoneJs]
     map_zones: MapZonesJs
     high_command: list[HighCommandMarkJs]
+    agent_movements: list[AgentMovementJs]
 
     class Config:
         title = "Game"
@@ -96,4 +98,5 @@ class GameJs(BaseModel):
             unculled_zones=UnculledZoneJs.from_game(game),
             map_zones=MapZonesJs.from_game(game),
             high_command=HighCommandMarkJs.all_in_game(game),
+            agent_movements=AgentMovementJs.all_in_game(game),
         )

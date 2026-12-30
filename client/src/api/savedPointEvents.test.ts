@@ -1,4 +1,5 @@
 import { handleStreamedEvents } from "./eventstream";
+import { replaceAgentMovements } from "./agentMovementsSlice";
 import { unculledZonesUpdated } from "./unculledZonesSlice";
 import tgosReducer, { deleteTgo, updateTgo } from "./tgosSlice";
 import { Tgo } from "./liberationApi";
@@ -31,6 +32,14 @@ const emptyEvents = {
   game_unloaded: false,
   new_turn: false,
 };
+
+it("clears agent icons on an empty update and leaves them alone on unrelated events", () => {
+  const dispatch = jest.fn();
+  handleStreamedEvents(dispatch, { ...emptyEvents, agent_movements: null });
+  expect(dispatch).not.toHaveBeenCalled();
+  handleStreamedEvents(dispatch, { ...emptyEvents, agent_movements: [] });
+  expect(dispatch).toHaveBeenCalledWith(replaceAgentMovements([]));
+});
 
 it.each([
   { saved_points_updated: true },

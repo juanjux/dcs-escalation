@@ -1,5 +1,6 @@
 import { AppDispatch } from "../app/store";
 import { gameUnloaded } from "./actions";
+import { replaceAgentMovements } from "./agentMovementsSlice";
 import Combat from "./combat";
 import { endCombats, newCombats, updateCombats } from "./combatSlice";
 import { updateControlPoint } from "./controlPointsSlice";
@@ -17,6 +18,7 @@ import {
 } from "./frontLinesSlice";
 import reloadGameState from "./gamestate";
 import {
+  AgentMovement,
   ControlPoint,
   Flight,
   FrontLine,
@@ -59,6 +61,7 @@ interface GameUpdateEvents {
   updated_iads: IadsConnection[];
   deleted_iads: string[];
   updated_supply_routes: SupplyRoute[];
+  agent_movements?: AgentMovement[] | null;
   reset_on_map_center: LatLng | null;
   fly_to: LatLng | null;
   fly_to_zoom: number | null;
@@ -178,6 +181,10 @@ export const handleStreamedEvents = (
 
   if (events.updated_supply_routes.length > 0) {
     dispatch(supplyRoutesUpdated(events.updated_supply_routes));
+  }
+
+  if (events.agent_movements != null) {
+    dispatch(replaceAgentMovements(events.agent_movements));
   }
 
   if (events.reset_on_map_center != null) {

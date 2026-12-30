@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[Espionage]** Track travelling agents on the map. Each travels in a single jeep and dies if it is destroyed.
 * **[Air Assault]** AI helicopters look for flatter, unobstructed ground inside pickup and drop-off zones.
 * **[Espionage]** AI helicopters can extract an agent by hovering near the smoke for 30 seconds if landing fails.
 * **[Espionage]** Recruit agents, infiltrate sites by land or air, extract exposed spies and uncover traitorous pilots.

@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import pytest
+from dcs import Mission
 from dcs.mapping import Point
 from dcs.terrain import Caucasus
 
@@ -17,12 +18,18 @@ from game.aircraftmaintenance import parse_reports
 from game.ato.flighttype import FlightType
 from game.ato.package import Package
 from game.dcs.skills import SKILL_LADDER
+from game.debriefing import Debriefing
 from game.espionage import BaseReport, reported_base_name
-from game.groundmovement.journey import GroundRoute
+from game.groundmovement.journey import GroundJourney, GroundRoute, GroundSegment
 from game.groundmovement.orders import GroundPosition
 from game.groundmovement.settings import distance_per_turn
 from game.highcommand.intelligence import Intelligence, intelligence_view
+from game.missiongenerator.convoygenerator import ConvoyGenerator
+from game.server.agentmovements import AgentMovementJs
+from game.server.eventstream.models import GameUpdateEventsJs
 from game.settings import Settings
+from game.sim.gameupdateevents import GameUpdateEvents
+from game.sim.missionresultsprocessor import MissionResultsProcessor
 from game.spies.air import (
     AgentZone,
     commit,
@@ -46,6 +53,7 @@ from game.spies.service import (
 from game.spies.turn import advance, chances, defenders, difficulty, resolve, traitor
 from game.squadrons.pilot import PilotStatus
 from game.theater.player import Player
+from game.unitmap import AgentConvoy, UnitMap
 
 BLUE, RED = Player.BLUE, Player.RED
 
@@ -143,6 +151,103 @@ def test_loading_existing_campaign_uses_initial_owner(world: Any) -> None:
     assert badge(world, world.away) == 0
     with pytest.raises(ValueError):
         buy(world, RED, world.away)
+
+
+def test_agent_jeeps_move_once_and_only_the_destroyed_passenger_is_lost(
+    world: Any,
+) -> None:
+    g = world
+    for coalition, country in [(g.blue, "USA"), (g.red, "Russia")]:
+        coalition.faction = NS(country=NS(name=country))
+        coalition.transfers = NS(convoys=[])
+    net = service(g)
+    road, offroad = budgets(g)
+    start = point(g.home)
+    turn = GroundPosition(road / 2, 0)
+    end = GroundPosition(turn.x, offroad)
+    route = GroundRoute((GroundSegment(start, turn), GroundSegment(turn, end, False)))
+    first, second = net.at(BLUE, g.home.id)
+    enemy = net.at(RED, g.away.id)[0]
+    for agent in (first, second, enemy):
+        agent.stop(start)
+        agent.journey = GroundJourney(route, last_advanced_turn=g.turn)
+    first.destination = g.away.id
+    markers = AgentMovementJs.all_in_game(g)
+    assert [m.id for m in markers] == [first.id, second.id]
+    assert [m.destination for m in markers] == [g.away.name, "GPS position"]
+    assert markers[0].position.lat == pytest.approx(g.home.position.latlng().lat)
+    change = GameUpdateEvents(agent_movements_changed=True)
+    assert not change.empty
+    assert GameUpdateEventsJs.from_events(change, g).agent_movements == markers
+
+    def generate() -> tuple[Mission, UnitMap]:
+        mission = Mission(g.theater.terrain)
+        units = UnitMap()
+        ConvoyGenerator(mission, g, units).generate()
+        return mission, units
+
+    mission, units = generate()
+    assert len(units.convoys) == 3
+    groups = mission.country("USA").vehicle_group
+    assert len(groups) == 2
+    assert groups[0].start_time != groups[1].start_time
+    jeep = groups[0]
+    assert len(jeep.units) == 1 and jeep.units[0].type == "UAZ-469"
+    assert len(jeep.points) == 3
+    assert [p.action.value for p in jeep.points] == ["On Road", "On Road", "Off Road"]
+    assert jeep.points[-1].position.y == pytest.approx(offroad / 2)
+    assert all(
+        a.journey and a.journey.position == start for a in (first, second, enemy)
+    )
+    name = str(jeep.units[0].name)
+    passenger = units.convoys[name].convoy
+    assert isinstance(passenger, AgentConvoy) and passenger.agent_id == first.id
+    debrief = Debriefing({"dead_events": [name], "kill_events": [name]}, g, units)
+    assert len(debrief.ground_losses.player_convoy) == 1
+    assert first in net.agents
+    MissionResultsProcessor.commit_convoy_losses(debrief)
+    MissionResultsProcessor.commit_convoy_losses(debrief)
+    assert first not in net.agents and second in net.agents and enemy in net.agents
+    assert net.reserved(BLUE, g.away.id) == 0
+    assert len(net.news) == 1 and "Jeep destroyed" in net.news[0][2]
+    enemy_name = str(mission.country("Russia").vehicle_group[0].units[0].name)
+    enemy_debrief = Debriefing({"dead_events": [enemy_name]}, g, units)
+    assert len(enemy_debrief.ground_losses.enemy_convoy) == 1
+    MissionResultsProcessor.commit_convoy_losses(enemy_debrief)
+    assert enemy not in net.agents and second in net.agents
+    assert net.news[-1][1] == RED
+    g.turn += 1
+    advance(g)
+    assert second.position.z == pytest.approx(jeep.points[-1].position.y)
+    moved = AgentMovementJs.all_in_game(g)
+    assert len(moved) == 1 and moved[0].position != markers[1].position
+    next_mission, _ = generate()
+    vehicle = next_mission.country("USA").vehicle_group[0].units[0]
+    assert vehicle.position.y == pytest.approx(second.position.z)
+    g.turn += 1
+    advance(g)
+    assert GameUpdateEventsJs.from_events(change, g).agent_movements == []
+    assert not generate()[1].convoys
+
+
+def test_agent_markers_and_jeeps_respect_espionage_and_convoy_settings(
+    world: Any,
+) -> None:
+    g = world
+    assert AgentMovementJs.all_in_game(g) == [] and not hasattr(g, "spy_service")
+    agent = service(g).at(BLUE, g.home.id)[0]
+    agent.stop(point(g.home))
+    agent.journey = GroundJourney(
+        GroundRoute.from_points([point(g.home), point(g.away)])
+    )
+    g.settings.perf_disable_convoys = True
+    units = UnitMap()
+    ConvoyGenerator(Mission(g.theater.terrain), g, units).generate()
+    assert not units.convoys and len(AgentMovementJs.all_in_game(g)) == 1
+    g.settings.espionage_enabled = False
+    assert AgentMovementJs.all_in_game(g) == []
+    ConvoyGenerator(Mission(g.theater.terrain), g, units).generate_agent_convoys()
+    assert not units.convoys
 
 
 def test_overland_uses_shared_budgets_and_reserves_slots(world: Any) -> None:

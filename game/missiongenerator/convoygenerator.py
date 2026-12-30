@@ -11,10 +11,14 @@ from dcs.unit import Vehicle
 from dcs.unitgroup import VehicleGroup
 
 from game.dcs.groundunittype import GroundUnitType
+from game.groundmovement.airfields import runway_clearances
+from game.groundmovement.orders import GroundPosition
 from game.groundmovement.settings import enabled as movement_enabled
+from game.missiongenerator.armormovement import apply_ground_route
 from game.missiongenerator.groundforcepainter import GroundForcePainter
+from game.spies.service import TRAVEL_SPEED_FACTOR, budgets, travelling_agents
 from game.transfers import Convoy
-from game.unitmap import UnitMap
+from game.unitmap import AgentConvoy, UnitMap
 from game.utils import kph
 
 if TYPE_CHECKING:
@@ -36,6 +40,35 @@ class ConvoyGenerator:
             for coalition in self.game.coalitions:
                 for convoy in coalition.transfers.convoys:
                     self.generate_convoy(convoy, used)
+            self.generate_agent_convoys()
+
+    def generate_agent_convoys(self) -> None:
+        departures: dict[GroundPosition, int] = {}
+        for agent in travelling_agents(self.game):
+            journey = agent.journey
+            assert journey is not None
+            terrain = self.mission.terrain
+            points = journey.preview(
+                *budgets(self.game), can_stop=runway_clearances(terrain).permits
+            )
+            start = points[0]
+            faction = self.game.coalition_for(agent.side).faction
+            jeep = GroundUnitType.named("LUV UAZ-469 Jeep")
+            group = self.mission.vehicle_group(
+                self.mission.country(faction.country.name),
+                f"Utility vehicle {agent.id.hex}",
+                jeep.dcs_unit_type,
+                position=Point(start.x, start.z, terrain),
+                group_size=1,
+            )
+            # Stagger departures from a shared base access point.
+            group.start_time = departures.get(start, 0)
+            departures[start] = group.start_time + 15
+            group.manualHeading = True
+            apply_ground_route(group, journey, points, terrain, TRAVEL_SPEED_FACTOR)
+            self.unit_map.add_convoy_units(
+                group, AgentConvoy(agent.id, agent.side, jeep)
+            )
 
     def generate_convoy(
         self, convoy: Convoy, used: set[str] | None = None
