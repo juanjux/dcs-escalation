@@ -4386,15 +4386,6 @@ function track_wpns()
                                                             if explosion_size > explosionPower then explosion_size = explosionPower end
                                                         end
                                                     end
-                                                    --DCS Retribution: an anti-radiation hit silences a ship's radar.
-                                                    if splash_damage_options.shipRadarDamageEnable and sub == Unit.Category.SHIP
-                                                        and retributionAntiRadiationMissiles[wpnData.name] then
-                                                        obj:enableEmission(false)
-                                                        env.info("BDA: " .. obj:getTypeName() .. " radar destroyed")
-                                                        if splash_damage_options.game_messages then
-                                                            gameMsg("BDA: " .. obj:getTypeName() .. " radar destroyed")
-                                                        end
-                                                    end
                                                 end
                                                 local waveDelay = dist / waveSpeed
                                             if isUnit then
@@ -7341,9 +7332,31 @@ end
 
 
 
+-- Only an actual DCS hit identifies which ship was struck. A blast
+-- search can include several ships and may be disabled altogether.
+local function onArmShipHit(event)
+    if not splash_damage_options.shipRadarDamageEnable or not event.weapon or not event.target then
+        return
+    end
+    local ok, weapon = pcall(function() return event.weapon:getTypeName() end)
+    if not ok or not weapon or not retributionAntiRadiationMissiles[trim(weapon)] then
+        return
+    end
+    local target = event.target
+    local valid, ship = pcall(function()
+        return target:getCategory() == Object.Category.UNIT and target:getDesc().category == Unit.Category.SHIP
+    end)
+    if not valid or not ship then return end
+    target:enableEmission(false)
+    local text = "BDA: " .. target:getTypeName() .. " radar destroyed"
+    env.info(text)
+    gameMsg(text)
+end
+
 function WpnHandler:onEvent(event)
 	protectedCall(onWpnEvent, event)
 		if event.id == world.event.S_EVENT_HIT then
+			protectedCall(onArmShipHit, event)
 			logEvent("HIT", event)
 		elseif event.id == world.event.S_EVENT_KILL then
 			logEvent("KILL", event)
