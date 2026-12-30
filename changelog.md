@@ -66,6 +66,7 @@
 * **[Ground Movement]** Relocate whole mobile SAM/radar sites with audited mobility, towing/carrier checks, offline transit, legacy-save compatibility and player/API controls.
 * **[F10 Map]** Include installation types in objective marker labels alongside codenames and allegiance.
 * **[UI]** Add an aircraft payload library editor for Escalation and Custom presets, accessible from Edit → Payloads and flight payloads.
+* **[A-10C II]** Enable drogue tanker support by fitting the optional Probe Refueling Adapter in the payload editor.
 * **[Mission Generation]** Automatically equip player A-10C II aircraft with HMCS + NVG at night, respecting disabled helmets and era restrictions.
 * **[Flight Plans]** Optional shared package routes, enabled by default for BARCAP, TARCAP and Refueling, with map edits and OPFOR API support.
 * **[Weather]** Show estimated base and top heights for each active cloud layer from the matching installed preset.

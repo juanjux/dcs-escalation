@@ -62,7 +62,11 @@ def configure(game: Any, mission: Any, mission_data: Any) -> list[dict[str, Any]
             if (
                 info is None
                 or other.friendly != flight.friendly
-                or not compatible(aircraft, other.aircraft_type)
+                or not compatible(
+                    aircraft,
+                    other.aircraft_type,
+                    getattr(flight, "probe_adapter", False) is True,
+                )
             ):
                 continue
             available.append(

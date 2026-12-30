@@ -93,6 +93,7 @@ class FlightData:
 
     #: The engagement zone shown on the campaign map, when the plan defines one.
     work_zone: Optional[UiZone] = None
+    probe_adapter: bool = False
 
     callsign: str = field(init=False)
 

@@ -10,7 +10,7 @@ from dcs import Point
 from dcs.planes import C_101CC, C_101EB, Su_33, FA_18C_hornet, C_130J_30
 
 from game.ato.savedpoints import SavedPoint, points_of, SavedDrawing, drawings_of
-from game.dcs.aircrafttype import AircraftType
+from game.dcs.aircrafttype import AircraftType, PROBE_ADAPTER_PROPERTY
 from game.theater import ControlPoint, MissionTarget
 from game.utils import max_optional_distance
 from .flightmembers import FlightMembers
@@ -316,6 +316,14 @@ class Flight(
 
     def iter_members(self) -> Iterator[FlightMember]:
         yield from self.roster.members
+
+    @property
+    def probe_adapter(self) -> bool:
+        """Plan drogue support if at least one A-10C II has a probe."""
+        return self.unit_type.dcs_id == "A-10C_2" and any(
+            member.properties.get(PROBE_ADAPTER_PROPERTY) is True
+            for member in self.iter_members()
+        )
 
     def set_flight_type(self, var: FlightType) -> None:
         if var.is_afac and self.client_count:
