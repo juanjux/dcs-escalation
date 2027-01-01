@@ -286,7 +286,7 @@ class Loadout:
             return
 
         presets = {item.name: item for item in cls.iter_for_aircraft(aircraft)}
-        names = list(cls.default_loadout_names_for(task))
+        names = list(cls.default_loadout_names_for(task, aircraft))
         if aircraft.dcs_unit_type is syntax_typhoon.SYN_TyphoonFGR4:
             names.extend(name for name in presets if name.startswith("Range / ferry:"))
         # Keep a complete preset (including tanks and settings) when possible.
@@ -331,6 +331,14 @@ class Loadout:
                 )
                 and not aircraft.supports_payload(payload["pylons"])
             ):
+                # PoBIT and the stock jet share a payload cache. Skipping
+                # mod-only stores on the stock jet is expected.
+                if (
+                    aircraft.dcs_unit_type.id == f16_pobit.DCS_ID
+                    and aircraft.variant_id != f16_pobit.VARIANT
+                    and payload["name"].startswith("PoBIT ")
+                ):
+                    continue
                 msg = f'Incompatible loadout for {aircraft} skipped: {payload["name"]}'
                 logging.warning(msg)
                 continue
@@ -364,7 +372,9 @@ class Loadout:
         return True
 
     @classmethod
-    def default_loadout_names_for(cls, task: FlightType) -> Iterator[str]:
+    def default_loadout_names_for(
+        cls, task: FlightType, variant: Optional[AircraftType] = None
+    ) -> Iterator[str]:
         # This is a list of mappings from the FlightType of a Flight to the type of
         # payload defined in the resources/payloads/UNIT_TYPE.lua file. A Flight has no
         # concept of a PyDCS task, so COMMON_OVERRIDE cannot be used here. This is used
@@ -419,6 +429,12 @@ class Loadout:
             name.replace("Anti-ship", "Antiship") for name in antiship_names[:2]
         )
         antiship_names.append("Antiship")
+        # Insert before building the fallback chains so Intercept also picks
+        # the PoBIT BARCAP preset and Armed Recon picks PoBIT CAS.
+        if variant is not None and variant.variant_id == f16_pobit.VARIANT:
+            for role, candidates in loadout_names.items():
+                label = "Fighter Sweep" if role is FlightType.SWEEP else role.value
+                candidates.insert(0, f"PoBIT {label}")
         # A SEAD escort typically does not need a different loadout than a regular
         # SEAD flight, so fall back to SEAD if needed.
         loadout_names[FlightType.SEAD_ESCORT].extend(loadout_names[FlightType.SEAD])
@@ -506,7 +522,7 @@ class Loadout:
                         return next((lo for lo in choices if lo.name == saved), default)
                 return default
 
-        names = list(cls.default_loadout_names_for(task))
+        names = list(cls.default_loadout_names_for(task, variant))
         if dcs_unit_type is eurofighter.Eurofighter:
             # Distinct names also work when Saved Games contains 1.1.4 defaults.
             if task.is_air_to_air:

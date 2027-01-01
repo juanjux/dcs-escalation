@@ -39,7 +39,8 @@
 * **[Aircraft]** Existing F-104G Starfighter entries now use the stock aircraft. The mod is available as [VSN] F-104G Starfighter.
 * **[Plugins]** Remove AirBoss, MarkerOps and their mission resources.
 * **[Mods]** Update Eurofighter Typhoon support to v2.0, including its 14 stations, cockpit options, payloads and Spanish liveries.
-* **[Mods]** Support F-16V PoBIT 3.5.5 with Beast Loadouts, AUX options and PIDS+/PIDSU.
+* **[Mods]** Support F-16V PoBIT 3.5.6 with separate AIM-120D3 presets, both CFTs, Beast Loadouts, AUX options and PIDS+/PIDSU.
+* **[Payloads]** Show AGM-154A-1 on single and twin mounts when the JSOW replacement mod is installed.
 * **[High Command]** Add reinforcements, discounts, repair bonuses, economic sabotage and varied loan aircraft.
 * **[High Command]** Squadron tickets grant six aircraft or two bombers for one to three turns by request priority.
 * **[Realistic CAS]** JTACs complete a search lap before marking targets.

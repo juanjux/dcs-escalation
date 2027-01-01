@@ -262,7 +262,7 @@ def test_creator_only_uses_player_default_for_own_side(
     monkeypatch.setattr(
         Loadout,
         "default_loadout_names_for",
-        classmethod(lambda cls, task: iter(["Strike preset"])),
+        classmethod(lambda cls, task, variant: iter(["Strike preset"])),
     )
     creator._init_loadout_selector()
     assert creator.current_loadout().name == (

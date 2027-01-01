@@ -20,6 +20,34 @@ def _bare_weapon(clsid: str) -> Weapon:
     return Weapon(clsid=clsid, weapon_group=group)
 
 
+def test_jsow_replacement_uses_installed_names_without_changing_ids(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Weapon, "_jsow_a1", False)
+    path = tmp_path / "CoreMods/aircraft/AircraftWeaponPack/glide_bombs.lua"
+    ids = ("{AGM-154A}", "{BRU55_2*AGM-154A}", "{BRU57_2*AGM-154A}")
+    stores = [_bare_weapon(clsid) for clsid in ids]
+    original = [w.name for w in stores]
+    other = _bare_weapon("{AGM-154C}")
+    other_name = other.name
+    path.parent.mkdir(parents=True)
+    replacement = 'AGM_154A =\n{\n    user_name = _("AGM-154A-1"),\n}'
+    path.write_text(replacement, encoding="utf-8-sig")
+    Weapon.set_installation(str(tmp_path))
+    for store, clsid in zip(stores, ids):
+        assert "AGM-154A-1" in store.name and "CBU" not in store.name
+        assert store.pydcs_data["clsid"] == clsid
+    assert "BRU-55 with 2 x" in stores[1].name
+    assert "BRU-57 with 2 x" in stores[2].name
+    assert other.name == other_name
+    Weapon.set_installation(str(tmp_path / "missing"))
+    assert [w.name for w in stores] == original
+    # A separate store coexisting with the stock JSOW is not a replacement.
+    path.write_text(replacement.replace("AGM_154A =", "AGM_154A_1 ="), encoding="utf-8")
+    Weapon.set_installation(str(tmp_path))
+    assert [w.name for w in stores] == original
+
+
 @pytest.mark.parametrize(
     "clsid", ["{F-15E_AAQ-13_LANTIRN}", "{AN_ASQ_213}", "{AWW-13}"]
 )
