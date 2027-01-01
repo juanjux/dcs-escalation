@@ -276,8 +276,12 @@ class AirWingTabs(QTabWidget):
             )
         self.addTab(AirInventoryView(game_model), "Inventory")
 
-        if not fog and game_model.game.settings.enable_air_wing_adjustments:
+        if game_model.game.settings.enable_air_wing_adjustments:
             pb = style_button(QPushButton("Open Air Wing Config Dialog"), "primary")
+            if fog:
+                pb.setToolTip(
+                    "Edit both air wings, including enemy squadrons hidden by espionage."
+                )
             pb.clicked.connect(self.open_awcd)
             pb.setMaximumWidth(300)
             layout = QHBoxLayout()
