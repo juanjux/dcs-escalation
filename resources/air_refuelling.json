@@ -157,7 +157,6 @@
   "Su-33": {"air_refuel_type":"probe"},
   "Su-34": {"air_refuel_type":"probe"},
   "Su-35S": {"air_refuel_type":"probe"},
-  "Su-35S-AG": {"air_refuel_type":"probe"},
   "Su-57": {"air_refuel_type":"probe"},
   "Tornado GR4": {"air_refuel_type":"probe"},
   "Tornado IDS": {"air_refuel_type":"probe"},

@@ -40,6 +40,10 @@ class AirWing:
                 state["player"] = Player.RED
 
         self.__dict__.update(state)
+        # Switch back to ordinary replacement semantics after the save reader
+        # has combined lists for aircraft variants that now share a key.
+        self.squadrons = defaultdict(list, self.squadrons)
+        self.squadron_defs = defaultdict(list, self.squadron_defs)
 
     def claim_squadron_def(self, squadron: Squadron) -> None:
         """Mark this squadron's preset taken again, after putting the squadron back."""

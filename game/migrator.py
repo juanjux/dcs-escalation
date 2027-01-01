@@ -219,6 +219,8 @@ class Migrator:
                         )
 
     def _update_flights(self) -> None:
+        from pydcs_extensions import su35s
+
         to_remove = []
         for f in self.game.db.flights.objects.values():
             try_set_attr(f, "frequency")
@@ -233,6 +235,13 @@ class Migrator:
                 to_remove.append(f.id)
             for m in f.roster.members:
                 try_set_attr(m, "livery", None)
+                if f.unit_type.dcs_unit_type is su35s.Su_35S:
+                    m.properties.pop("ApplyWheelChocks", None)
+                    pod = m.loadout.pylons.get(5)
+                    if pod is not None and su35s.obsolete_pod(5, pod.clsid):
+                        m.loadout = m.loadout.clone()
+                        del m.loadout.pylons[5]
+                        m.loadout.pylon_settings.pop(5, None)
         for fid in to_remove:
             self.game.db.flights.remove(fid)
 

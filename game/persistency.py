@@ -4,6 +4,7 @@ import hashlib
 import logging
 import pickle
 import shutil
+from collections import defaultdict
 from datetime import date
 from pathlib import Path
 from typing import Optional, TYPE_CHECKING, Any
@@ -27,6 +28,26 @@ if TYPE_CHECKING:
 _dcs_saved_game_folder: Optional[str] = None
 _prefer_liberation_payloads: bool = False
 _server_port: int = 16880
+
+
+class _SavedAircraftLists(defaultdict[Any, list[Any]]):
+    """Keep both air wing lists when two saved aircraft keys now compare equal."""
+
+    def __setitem__(self, key: Any, value: list[Any]) -> None:
+        # Pickle inserts the keys before AirWing.__setstate__ can see them.
+        if key in self and getattr(key, "variant_id", None) == "Su-35S Flanker-M":
+            self[key].extend(value)
+        else:
+            super().__setitem__(key, value)
+
+    def __reduce__(self) -> Any:
+        return defaultdict(list, self).__reduce__()
+
+
+def _saved_defaultdict(*args: Any) -> Any:
+    if args == (list,):
+        return _SavedAircraftLists(list)
+    return defaultdict(*args)
 
 
 # fmt: off
@@ -64,6 +85,8 @@ class MigrationUnpickler(pickle.Unpickler):
     """Custom unpickler to migrate campaign save-files for when components have been moved"""
 
     def find_class(self, module: Any, name: str) -> Any:
+        if module == "collections" and name == "defaultdict":
+            return _saved_defaultdict
         if module == "game.settings.settings" and name in REMOVED_CLASSES:
             return RemovedEnum
 
@@ -365,6 +388,9 @@ class MigrationUnpickler(pickle.Unpickler):
     
     def _handle_misc(self, module: str, name: str) -> Any:
         """Handle migrations for mods"""
+        if module == "pydcs_extensions.su35s.su35s" and name == "Su_35S_AG":
+            return pydcs_extensions.su35s.Su_35S
+
         if module == "pydcs_extensions.f4b.f4b":
             return pydcs_extensions.f4
 

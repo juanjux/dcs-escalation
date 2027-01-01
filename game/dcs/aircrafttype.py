@@ -15,7 +15,7 @@ from dcs.unitpropertydescription import UnitPropertyDescription
 from dcs.unittype import FlyingType
 from dcs.weapons_data import weapon_ids
 
-from pydcs_extensions import eurofighter, f16_pobit
+from pydcs_extensions import eurofighter, f16_pobit, su35s
 
 from game.ato import FlightType
 from game.dcs.afaccapabilities import capabilities_for
@@ -326,6 +326,11 @@ class AircraftType(UnitType[Type[FlyingType]]):
         return self.variant_id if self.variant_id == f16_pobit.VARIANT else self.dcs_id
 
     def supports_payload(self, pylons: dict[int, Any]) -> bool:
+        if self.dcs_unit_type is su35s.Su_35S:
+            return not any(
+                su35s.obsolete_pod(p.get("num", n), p["CLSID"])
+                for n, p in pylons.items()
+            )
         if self.dcs_id == eurofighter.Eurofighter.id:
             return all(
                 eurofighter.supports_store(p.get("num", n), p["CLSID"])
@@ -564,6 +569,7 @@ class AircraftType(UnitType[Type[FlyingType]]):
     def _migrator() -> Dict[str, str]:
         return {
             "F-15E Strike Eagle (AI)": "F-15E Strike Eagle",
+            "Su-35S Flanker-M (A-G)": "Su-35S Flanker-M",
             "[CH] Tu-95MSM": "Tu-95MS Bear-H",
             "[CH] Mi-28N AH": "Mi-28N Havoc",
             # Anubis' C-130 mod is gone; a save that flew it reads the stock

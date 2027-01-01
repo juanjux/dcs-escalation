@@ -24,12 +24,19 @@ radios:
   intra_flight: R-800
   inter_flight: R-800
 tasks:
-  DEAD: 550
+  Anti-ship: 200
+  BAI: 700
   BARCAP: 700
+  CAS: 700
+  DEAD: 550
   Escort: 700
   Fighter sweep: 800
   Intercept: 850
+  OCA/Aircraft: 820
+  OCA/Runway: 650
+  SEAD: 500
   SEAD Escort: 550
+  Strike: 650
   TARCAP: 700
 secondary_tasks:
   - DEAD
