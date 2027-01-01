@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator, Optional, TYPE_CHECKING, Type, Dict, Any
 
 from dcs.unittype import FlyingType
-from pydcs_extensions import eurofighter, f16_pobit, syntax_typhoon
+from pydcs_extensions import eurofighter, f16_pobit, su35s, syntax_typhoon
 
 from game.ato.flighttype import AGENT_TASKS, FlightType
 from game.ato.reconloadout import equipment, recon_pylons
@@ -327,6 +327,7 @@ class Loadout:
                 in (
                     eurofighter.Eurofighter.id,
                     f16_pobit.DCS_ID,
+                    su35s.Su_35S.id,
                     syntax_typhoon.SYN_TyphoonFGR4.id,
                 )
                 and not aircraft.supports_payload(payload["pylons"])
@@ -578,7 +579,7 @@ class Loadout:
                     for n, p in pylons.items()
                 ):
                     continue
-                if dcs_unit_type is syntax_typhoon.SYN_TyphoonFGR4:
+                if dcs_unit_type in (syntax_typhoon.SYN_TyphoonFGR4, su35s.Su_35S):
                     aircraft_variant = variant or next(
                         AircraftType.for_dcs_type(dcs_unit_type)
                     )

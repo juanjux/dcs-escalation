@@ -36,7 +36,7 @@ def payload_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
         ("Su-30MKI", "Retribution Antiship"),
         ("Su-30MKM", "Retribution Antiship"),
         ("Su-30SM", "Retribution Antiship"),
-        ("Su-35S-AG", "Retribution Antiship"),
+        ("Su-35S", "Retribution Antiship"),
         ("sh2f", "Antiship"),
     ],
 )
