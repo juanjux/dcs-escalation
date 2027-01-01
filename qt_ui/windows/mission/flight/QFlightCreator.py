@@ -537,7 +537,7 @@ class QFlightCreator(QDialog):
         if task is FlightType.RECON:
             candidates.append(loadouts[0].name)
         else:
-            candidates.extend(Loadout.default_loadout_names_for(task))
+            candidates.extend(Loadout.default_loadout_names_for(task, ac_type))
         for name in candidates:
             index = self.loadout_selector.findText(name)
             if index != -1:

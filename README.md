@@ -420,7 +420,7 @@ previous map view and campaign controls are restored when selection ends.
   ([#183](https://github.com/juanjux/dcs-escalation/pull/183))
 
 ## Modding & data
-- **F-16V PoBIT** (3.5.5). Enable it in the campaign mod list to add a selectable variant to factions flying the Block 50. It shares the DCS Block 50 cockpit and payload file. Install the matching PoBIT modules on each DCS machine, including **Beast Loadouts** for the extra rack options. **PoBIT Familiarization** fits AUX Type 1 and PIDS+. For PIDS+ or PIDSU, leave stations 3 and 7 empty or use compatible stores. Selecting **Clean** removes the rack.
+- **F-16V PoBIT** (3.5.6). Enable it in the campaign mod list to add a selectable variant to factions flying the Block 50. It shares the DCS Block 50 cockpit and has its own **PoBIT** presets with AIM-120D3s. Install the matching PoBIT modules on each DCS machine, including **Beast Loadouts** for the extra rack options. **PoBIT Familiarization** fits AUX Type 1 and PIDS+. For PIDS+ or PIDSU, leave stations 3 and 7 empty or use compatible stores. Selecting **Clean** removes the rack.
 - **F-15EX Eagle II, F-15C EG (Golden Eagle) and Eurofighter Typhoon** mod aircraft.
   F-15EX v3.0 includes the EX, EX with CFTs and IA variants as air-to-air fighters only; install the mod's generated external models and hooks separately.
   ([#31](https://github.com/juanjux/dcs-escalation/pull/31),

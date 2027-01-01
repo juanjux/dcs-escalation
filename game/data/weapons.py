@@ -113,6 +113,27 @@ class Weapon:
 
     _by_clsid: ClassVar[dict[str, Weapon]] = {}
     _loaded: ClassVar[bool] = False
+    _jsow_a1: ClassVar[bool] = False
+
+    @classmethod
+    def set_installation(cls, directory: str) -> None:
+        """The optional JSOW replacement keeps the stock single and rack IDs."""
+        cls._jsow_a1 = False
+        if not directory:
+            return
+        path = Path(directory) / "CoreMods/aircraft/AircraftWeaponPack/glide_bombs.lua"
+        try:
+            definitions = path.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            return
+        cls._jsow_a1 = (
+            re.search(
+                r"(?m)^[ \t]*AGM_154A\s*=\s*\{[^{}]*?"
+                r'^[ \t]*user_name\s*=\s*_\(\s*"AGM-154A-1"\s*\)',
+                definitions,
+            )
+            is not None
+        )
 
     def __str__(self) -> str:
         return self.name
@@ -143,6 +164,15 @@ class Weapon:
 
     @property
     def name(self) -> str:
+        if self._jsow_a1 and self.clsid in {
+            "{AGM-154A}",
+            "{BRU55_2*AGM-154A}",
+            "{BRU57_2*AGM-154A}",
+        }:
+            return (
+                self.pydcs_data["name"].partition("AGM-154A")[0]
+                + "AGM-154A-1 - JSOW (unitary)"
+            )
         return self.pydcs_data["name"]
 
     @property
@@ -166,8 +196,11 @@ class Weapon:
         # Update any existing models with new data on load.
         updated = Weapon.with_clsid(state["clsid"])
         if updated is not None:
-            # A saved cached payload can still contain the old CLSID after migration.
-            if updated.clsid != state["clsid"]:
+            # Saved payloads can cache a migrated CLSID or an older PoBIT label.
+            if (
+                updated.clsid != state["clsid"]
+                or updated.clsid in f16_pobit.stations_by_clsid
+            ):
                 state.pop("pydcs_data", None)
             state.update(updated.__dict__)
         self.__dict__.update(state)

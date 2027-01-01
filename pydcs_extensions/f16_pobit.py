@@ -1,4 +1,4 @@
-"""Selectable stores from the F-16V PoBIT 3.5.5 mission-editor catalogue."""
+"""Selectable stores from the F-16V PoBIT 3.5.6 mission-editor catalogue."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from dcs.weapons_data import weapon_ids
 from .f16i_idf.f16i_idf import F16IDFPylon4, F16IDFPylon6
 
 VARIANT = "F-16V PoBIT"
-VERSION = "3.5.5"
+VERSION = "3.5.6"
 DCS_ID = "F-16C_50"
 AUX = "{F16V_aux_02}"
 PIDS = "{F16V_pids_plus_EWNS}"
@@ -21,6 +21,7 @@ PIDS_CONFLICT_MESSAGE = (
     "ACMI pods, LAU-88 racks or explicit Clean selections from stations 3 and 7."
 )
 CFT = "{F16V_cft_03}"
+CFT2 = "{POBIT_F16V_CFT2}"
 
 # The IDF extension can add these stores to the same pydcs Block 50 at runtime.
 idf_stores = {
@@ -66,9 +67,13 @@ def _store(
 _store(AUX, "AUX Type 1 - landing drag chute", 0, (14,))
 for number in (2, 3):
     _store(f"{{POBIT_F16V_AUX_TYPE{number}}}", f"AUX Type {number}", 0, (14,))
-_store(
-    CFT, "Conformal tanks - 1388 kg fuel (3060 lb)", 408.2 + 3060 * 0.45359237, (13,)
-)
+for number, tank in enumerate((CFT, CFT2), 1):
+    _store(
+        tank,
+        f"CFT{number} - Conformal tanks - 1388 kg fuel (3060 lb)",
+        408.2 + 3060 * 0.45359237,
+        (13,),
+    )
 _store("{F16V_aaq13_pod}", "AN/AAQ-13 navigation pod", 204.6, (10,))
 _pids_defaults = {
     "F16V_PIDS_L_CHAFF": 60,
@@ -121,10 +126,8 @@ def pids_load(
     return chaff, flare, saved
 
 
-for model in ("D", "C7"):
-    _store(
-        f"{{POBIT_F16V_AIM120{model}}}", f"AIM-120{model}", 161.48, (1, 2, 3, 7, 8, 9)
-    )
+for model, label in (("D", "AIM-120D3"), ("C7", "AIM-120C-7")):
+    _store(f"{{POBIT_F16V_AIM120{model}}}", label, 161.48, (1, 2, 3, 7, 8, 9))
 _store("{POBIT_F16V_AIM2000}", "AIM-2000 IRIS-T", 112.49090776, (1, 2, 3, 7, 8, 9))
 
 gbu12: Any = weapon_ids["{DB769D48-67D7-42ED-A2BE-108D566C8B1E}"]
@@ -140,19 +143,19 @@ for suffix, name, weight, mounts, options in (
         outer_wing,
         ljdam_settings,
     ),
-    ("GBU54", "GBU-54 LJDAM", 241, wing, ljdam_settings),
-    ("BRU57_2_GBU54", "BRU-57 - 2 x GBU-54 LJDAM", 573, wing, ljdam_settings),
+    ("GBU54", "GBU-54/B LJDAM", 241, wing, ljdam_settings),
+    ("BRU57_2_GBU54", "BRU-57 - 2 x GBU-54/B LJDAM", 573, wing, ljdam_settings),
     ("TER9_3_GBU38", "TER-9/A - 3 x GBU-38 JDAM", 770.6, wing, jdam["settings"]),
-    ("TER9_3_GBU54", "TER-9/A - 3 x GBU-54 LJDAM", 770.6, wing, ljdam_settings),
+    ("TER9_3_GBU54", "TER-9/A - 3 x GBU-54/B LJDAM", 770.6, wing, ljdam_settings),
     ("BRU57_2_GBU12", "BRU-57 - 2 x GBU-12", 645, wing, gbu12["settings"]),
 ):
     _store(f"{{POBIT_F16V_{suffix}}}", name, weight, mounts, options)
 
-for sdb in (39, 53):
+for sdb, label in ((39, "GBU-39/B SDB"), (53, "GBU-53/B SDB II")):
     for count in range(1, 5):
         _store(
             f"{{F16V_BRU61_{count}*GBU{sdb}}}",
-            f"BRU-61/A - {count} x GBU-{sdb}/B",
+            f"BRU-61/A - {count} x {label}",
             145 + 130 * count,
             outer_wing,
             laser_settings if sdb == 53 else None,

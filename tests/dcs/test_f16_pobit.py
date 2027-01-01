@@ -1,4 +1,4 @@
-"""PoBIT and the stock Viper share one DCS ID and one preset file."""
+"""PoBIT and the stock Viper share a DCS ID but have separate defaults."""
 
 import json
 import pickle
@@ -136,8 +136,72 @@ def test_catalogue_and_shared_preset_isolation() -> None:
     assert not mod.supports_payload(
         {15: {"CLSID": pobit.PIDS}, 3: {"CLSID": "LAU_88_AGM_65H_3"}}
     )
-    tank_fuel = external_fuel(pobit.CFT)
-    assert tank_fuel is not None and tank_fuel.pounds == pytest.approx(3060, abs=1)
+    for tank in (pobit.CFT, pobit.CFT2):
+        tank_fuel = external_fuel(tank)
+        assert tank_fuel is not None and tank_fuel.pounds == pytest.approx(3060, abs=1)
+
+
+def test_pobit_presets_and_defaults_are_variant_specific() -> None:
+    stock = AircraftType.named(STOCK)
+    mod = AircraftType.named(pobit.VARIANT)
+    aim_c = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"
+    aim_d = "{POBIT_F16V_AIM120D}"
+    presets = {item.name: item for item in Loadout.iter_for_aircraft(mod)}
+    roles = {task.value.casefold(): task for task in FlightType}
+    names = {name for name in presets if name.startswith("PoBIT ") and name != PRESET}
+    assert len(names) == 14
+    for name in names:
+        label = name.removeprefix("PoBIT ")
+        task = roles[label.casefold()]
+        original = presets[f"Retribution {label}"]
+        expected = {
+            n: aim_d if w.clsid == aim_c else w.clsid
+            for n, w in original.pylons.items()
+            if w
+        }
+        assert aim_d in expected.values()
+        selected = Loadout.default_for_task_and_aircraft(task, F_16C_50, variant=mod)
+        assert selected.name == name
+        assert {n: w.clsid for n, w in selected.pylons.items() if w} == expected
+        assert all(
+            w.name == "AIM-120D3"
+            for w in selected.pylons.values()
+            if w and w.clsid == aim_d
+        )
+
+    for base in (stock, AircraftType.named("F-2A")):
+        assert names.isdisjoint(item.name for item in Loadout.iter_for_aircraft(base))
+        default = Loadout.default_for_task_and_aircraft(
+            FlightType.BARCAP, F_16C_50, variant=base
+        )
+        assert default.name == "Retribution BARCAP"
+        assert any(w and w.clsid == aim_c for w in default.pylons.values())
+
+    for task, fallback in (
+        (FlightType.INTERCEPTION, "PoBIT BARCAP"),
+        (FlightType.ARMED_RECON, "PoBIT CAS"),
+    ):
+        assert (
+            Loadout.default_for_task_and_aircraft(task, F_16C_50, variant=mod).name
+            == fallback
+        )
+    set_default_loadout_override(
+        mod.payload_key, FlightType.BARCAP, "Retribution BARCAP"
+    )
+    assert (
+        Loadout.default_for_task_and_aircraft(
+            FlightType.BARCAP, F_16C_50, variant=mod, use_player_override=True
+        ).name
+        == "Retribution BARCAP"
+    )
+
+
+def test_saved_pobit_store_refreshes_the_label_and_keeps_the_id() -> None:
+    clsid = "{POBIT_F16V_AIM120D}"
+    saved = object.__new__(Weapon)
+    saved.__setstate__({"clsid": clsid, "pydcs_data": {"name": "AIM-120D"}})
+    assert saved.name == "AIM-120D3"
+    assert saved.clsid == clsid
 
 
 def test_beast_loadouts_are_variant_specific_even_for_shared_stores() -> None:
@@ -201,7 +265,7 @@ def test_pobit_and_idf_keep_their_own_stations() -> None:
         }
         assert set(stations) == set(range(1, 16))
         assert not (stations[4] | stations[6]) & pobit.idf_stores
-        assert stations[13] == {pobit.CFT}
+        assert stations[13] == {pobit.CFT, pobit.CFT2}
         assert not mod.supports_payload({13: {"CLSID": "ALQ_184"}})
     finally:
         eject_F16I()
@@ -236,10 +300,11 @@ def test_player_aircraft_serializes_its_optional_equipment(
     unit.pylons.clear()
     payload = {
         1: "{POBIT_F16V_AIM120C7}",
+        9: "{POBIT_F16V_AIM120D}",
         3: "{F16V_BRU61_4*GBU53}",
         4: "{GBU-38}",
         10: "{F16V_aaq13_pod}",
-        13: pobit.CFT,
+        13: pobit.CFT2 if selector == pobit.PIDSU else pobit.CFT,
         14: pobit.AUX,
         15: selector,
     }

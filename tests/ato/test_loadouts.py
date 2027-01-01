@@ -19,7 +19,7 @@ def test_saved_default_is_only_used_by_player_side(
     monkeypatch.setattr(
         Loadout,
         "default_loadout_names_for",
-        classmethod(lambda cls, task: iter(["Built-in"])),
+        classmethod(lambda cls, task, variant: iter(["Built-in"])),
     )
     set_default_loadout_override("TestJet", FlightType.BARCAP, "Player preset")
     unit_type: Any = MagicMock(id="TestJet")
@@ -51,7 +51,7 @@ def test_unavailable_player_default_falls_back(
     monkeypatch.setattr(
         Loadout,
         "default_loadout_names_for",
-        classmethod(lambda cls, task: iter(["Built-in"])),
+        classmethod(lambda cls, task, variant: iter(["Built-in"])),
     )
     unit_type: Any = MagicMock(id="TestJet")
     unit_type.loadout_by_name.side_effect = lambda name: (
@@ -78,7 +78,7 @@ def test_unscoped_default_does_not_read_player_preferences(
     monkeypatch.setattr(
         Loadout,
         "default_loadout_names_for",
-        classmethod(lambda cls, task: iter(["Built-in"])),
+        classmethod(lambda cls, task, variant: iter(["Built-in"])),
     )
     unit_type: Any = MagicMock(id="TestJet")
     unit_type.loadout_by_name.return_value = []
