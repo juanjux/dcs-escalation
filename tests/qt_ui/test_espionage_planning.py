@@ -132,34 +132,41 @@ def test_espionage_respects_air_wing_cheat_setting(
     tabs.close()
 
 
-@pytest.mark.parametrize(
-    "fog,cheat,own_only",
-    [(True, True, True), (False, True, False), (True, False, False)],
-)
-def test_air_wing_editor_limits_only_in_campaign_adjustments(
-    app: QApplication, fog: bool, cheat: bool, own_only: bool
+@pytest.mark.parametrize("fog", [True, False])
+def test_air_wing_cheat_edits_both_sides_without_replanning(
+    app: QApplication, fog: bool
 ) -> None:
     def coalition(player: Player) -> Mock:
-        side = Mock(player=player, game=NS(turn=0))
+        side = Mock(player=player, game=NS(turn=1))
         side.faction.name = player.name
         side.air_wing = NS(squadrons={}, iter_squadrons=lambda: [])
         return side
 
     blue, red = coalition(Player.BLUE), coalition(Player.RED)
-    red_squadrons = red.air_wing.squadrons
     game: Any = NS(
-        turn=0,
+        turn=1,
         settings=Settings(espionage_enabled=fog, enable_air_wing_adjustments=True),
         blue=blue,
+        red=red,
         coalitions=(blue, red),
         theater=NS(control_points_for=lambda player: []),
     )
-    dialog = AirWingConfigurationDialog(game, True, None, cheat=cheat)
-    assert list(dialog.by_coalition) == ([blue] if own_only else [blue, red])
-    assert dialog.coalition_switch.isHidden() is own_only
+    dialog = AirWingConfigurationDialog(game, True, None, cheat=True)
+    assert dialog.current.coalition is blue
+    assert not dialog.coalition_switch.isHidden()
+    red_button = dialog.coalition_switch.group.button(1)
+    assert red_button is not None
+    red_button.click()
+    assert dialog.current.coalition is red
+    card = Mock()
+    aircraft = Mock()
+    dialog.current.cards[aircraft].append(card)
     dialog.accept()
-    if own_only:
-        assert red.air_wing.squadrons is red_squadrons
+    assert red.air_wing.squadrons[aircraft] == [card.apply.return_value]
+    assert aircraft not in blue.air_wing.squadrons
+    blue.initialize_turn.assert_not_called()
+    red.initialize_turn.assert_not_called()
+    assert game.settings.espionage_enabled is fog
 
 
 def test_inventory_does_not_query_the_red_wing(app: QApplication) -> None:

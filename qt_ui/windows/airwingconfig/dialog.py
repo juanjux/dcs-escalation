@@ -42,7 +42,6 @@ from game.campaignloader.campaignairwingconfig import (
 )
 from game.coalition import Coalition
 from game.dcs.aircrafttype import AircraftType
-from game.espionage import visible_coalitions
 from game.persistency import airwing_dir
 from game.squadrons import Squadron
 from game.theater import ControlPoint
@@ -553,10 +552,7 @@ class AirWingConfigurationDialog(QDialog):
 
         self.tabs: list[AirWingConfigurationTab] = []
         self.by_coalition: dict[Coalition, AirWingConfigurationTab] = {}
-        # Campaign setup still configures both sides. During play, only build
-        # editable tabs for visible wings since accepting applies every tab.
-        coalitions = visible_coalitions(game) if cheat else game.coalitions
-        for coalition in coalitions:
+        for coalition in game.coalitions:
             tab = AirWingConfigurationTab(coalition, game, aircraft_present, cheat)
             self.tabs.append(tab)
             self.by_coalition[coalition] = tab
@@ -658,7 +654,6 @@ class AirWingConfigurationDialog(QDialog):
         self.coalition_switch.selection_changed.connect(self.show_tab)
         self.coalition_switch.setFixedWidth(170)
         row.addWidget(self.coalition_switch)
-        self.coalition_switch.setVisible(len(self.tabs) > 1)
 
         self.totals_row = QHBoxLayout()
         self.totals_row.setSpacing(18)
