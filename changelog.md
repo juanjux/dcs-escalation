@@ -174,6 +174,7 @@
 * **[UI]** Double-clicking a log entry that names a base or site moves the map to it, without zooming.
 
 ## Fixes
+* **[Air Wing]** Allow adjustments to friendly squadrons while espionage hides the enemy air wing.
 * **[Strike]** Keep custom F-15E points when the assigned site has no surviving units.
 * **[GeneraLLM]** Preserve the OPFOR air plan when a targeted site changes.
 * **[OPFOR API]** Keep armor and SAM route previews responsive and reduce repeated off-road validation.

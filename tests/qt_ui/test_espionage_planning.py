@@ -1,3 +1,5 @@
+from copy import deepcopy
+from pathlib import Path
 from types import SimpleNamespace as NS
 from typing import Any
 from unittest.mock import Mock
@@ -14,7 +16,8 @@ from game.theater import Player
 from qt_ui.models import GameModel
 from qt_ui.simcontroller import SimController
 from qt_ui.widgets.ato import QAirTaskingOrderPanel
-from qt_ui.windows.AirWingDialog import AirInventoryView
+from qt_ui.windows.AirWingConfigurationDialog import AirWingConfigurationDialog
+from qt_ui.windows.AirWingDialog import AirInventoryView, AirWingTabs
 from qt_ui.windows.GameUpdateSignal import GameUpdateSignal
 from qt_ui.windows.settings.QSettingsWindow import AutoSettingsGroup, QSettingsWidget
 
@@ -93,6 +96,70 @@ def test_map_refresh_is_reversible_and_only_sent_on_change(
     assert sent[-1].new_flights == {flight}
     assert not sent[-1].deleted_flights
     assert game.red.ato.packages[0].flights == [flight]
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_espionage_respects_air_wing_cheat_setting(
+    app: QApplication, tmp_path: Path, enabled: bool
+) -> None:
+    from game import persistency
+    from game.factions import FACTIONS
+
+    persistency.setup(str(tmp_path), False, 16897)
+    blue = NS(
+        faction=deepcopy(FACTIONS["USA 2005"]),
+        air_wing=NS(size=0, iter_squadrons=lambda: []),
+        ato=AirTaskingOrder(),
+    )
+
+    def coalition(player: Player) -> Any:
+        assert player.is_blue
+        return blue
+
+    model = GameModel(None, SimController(None))
+    game: Any = NS(
+        settings=Settings(espionage_enabled=True, enable_air_wing_adjustments=enabled),
+        theater=NS(),
+        coalition_for=coalition,
+        air_wing_for=lambda player: coalition(player).air_wing,
+    )
+    model.game = game
+    tabs = AirWingTabs(model)
+    labels = [tabs.tabText(i) for i in range(tabs.count())]
+    assert ("Cheats" in labels) is enabled
+    assert "Squadrons OPFOR" not in labels
+    assert "Faction OPFOR" not in labels
+    tabs.close()
+
+
+@pytest.mark.parametrize(
+    "fog,cheat,own_only",
+    [(True, True, True), (False, True, False), (True, False, False)],
+)
+def test_air_wing_editor_limits_only_in_campaign_adjustments(
+    app: QApplication, fog: bool, cheat: bool, own_only: bool
+) -> None:
+    def coalition(player: Player) -> Mock:
+        side = Mock(player=player, game=NS(turn=0))
+        side.faction.name = player.name
+        side.air_wing = NS(squadrons={}, iter_squadrons=lambda: [])
+        return side
+
+    blue, red = coalition(Player.BLUE), coalition(Player.RED)
+    red_squadrons = red.air_wing.squadrons
+    game: Any = NS(
+        turn=0,
+        settings=Settings(espionage_enabled=fog, enable_air_wing_adjustments=True),
+        blue=blue,
+        coalitions=(blue, red),
+        theater=NS(control_points_for=lambda player: []),
+    )
+    dialog = AirWingConfigurationDialog(game, True, None, cheat=cheat)
+    assert list(dialog.by_coalition) == ([blue] if own_only else [blue, red])
+    assert dialog.coalition_switch.isHidden() is own_only
+    dialog.accept()
+    if own_only:
+        assert red.air_wing.squadrons is red_squadrons
 
 
 def test_inventory_does_not_query_the_red_wing(app: QApplication) -> None:
