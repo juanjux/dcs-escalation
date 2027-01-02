@@ -128,6 +128,18 @@ def _set(state: _Scenario, ids: list[Any], index: int = 1) -> schemas.OpResult:
     return planner.set_package_prerequisites(state.game, "red", index, ids)
 
 
+@pytest.mark.parametrize("name", ["GPS Jammer (Red)", "EWR 55G6"])
+def test_dead_site_prerequisite(state: _Scenario, name: str) -> None:
+    from game.dcs.groundunittype import GroundUnitType
+
+    target: Any = state.source.target
+    target.groups[0].units[0].unit_type = GroundUnitType.named(name)
+    assert not _set(state, [state.provider.id]).ok  # SEAD
+    state.provider.flight_type = FlightType.DEAD
+    assert _set(state, [state.provider.id]).ok
+    assert state.follow.prerequisite_flights == [state.provider.id]
+
+
 def test_replace_read_and_clear_prerequisites(state: _Scenario) -> None:
     other = state.package("Other", 10)
     sweep = state.flight(other, FlightType.SWEEP)

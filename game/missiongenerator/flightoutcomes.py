@@ -28,9 +28,11 @@ if TYPE_CHECKING:
     from .luagenerator import LuaGenerator
 
 
-def objective_ids(target: object, exported: dict[int, int]) -> list[int] | None:
+def objective_ids(
+    target: object, exported: dict[int, int], flight_type: FlightType = FlightType.DEAD
+) -> list[int] | None:
     """None means the scenario cannot certify completion. [] means already complete."""
-    tagged = objective_units(target)
+    tagged = objective_units(target, flight_type)
     if not tagged:
         return None
     alive = [unit.id for unit in tagged if unit.alive]
@@ -84,7 +86,7 @@ def inject(generator: LuaGenerator) -> None:
         if flight.flight_type is FlightType.SWEEP:
             sweeps[str(key)] = sweep_zone(flight)
             continue
-        ids = objective_ids(flight.package.target, exported)
+        ids = objective_ids(flight.package.target, exported, flight.flight_type)
         if ids is None:
             continue
         success = TriggerOnce(

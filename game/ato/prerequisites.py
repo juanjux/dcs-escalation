@@ -19,15 +19,23 @@ OBJECTIVE_FLIGHTS = {FlightType.DEAD, FlightType.SEAD}
 ELIGIBLE = OBJECTIVE_FLIGHTS | {FlightType.SWEEP}
 
 
-def objective_units(target: object) -> list[TheaterUnit]:
+def objective_units(
+    target: object, flight_type: FlightType = FlightType.DEAD
+) -> list[TheaterUnit]:
+    """Keep destroyed components in the selection so guards never replace them."""
     from game.data.radar_db import SELF_CONTAINED_AIR_DEFENCES, UNITS_WITH_RADAR
     from game.data.units import TRACKING_RADAR_CLASSES, UnitClass
     from game.theater import TheaterGroundObject
+    from game.theater.theatergroundobject import LAUNCHER_CLASSES
 
     if not isinstance(target, TheaterGroundObject):
         return []
     tagged = []
     integrated = []
+    jammers = []
+    early_warning = []
+    search = []
+    has_launcher = False
     for unit in target.units:
         try:
             kind = unit.unit_type
@@ -35,6 +43,15 @@ def objective_units(target: object) -> list[TheaterUnit]:
             continue
         if kind is None:
             continue
+        if flight_type is FlightType.DEAD:
+            if getattr(kind, "gps_jamming", None):
+                jammers.append(unit)
+            elif kind.unit_class is UnitClass.EARLY_WARNING_RADAR:
+                early_warning.append(unit)
+            elif kind.unit_class is UnitClass.SEARCH_RADAR:
+                search.append(unit)
+            elif kind.unit_class in LAUNCHER_CLASSES:
+                has_launcher = True
         if kind.unit_class in TRACKING_RADAR_CLASSES:
             tagged.append(unit)
         elif (
@@ -43,9 +60,12 @@ def objective_units(target: object) -> list[TheaterUnit]:
             and kind.dcs_unit_type in UNITS_WITH_RADAR
         ):
             integrated.append(unit)
-    # Standalone radar SHORAD can be an objective in its own right. Sites with
-    # tracking components still use those components for their completion check.
-    return tagged or integrated
+    # Site slots are interchangeable. A jammer takes precedence over its guards,
+    # and a SAM still depends on its tracking components. The EWR layout can
+    # substitute a standalone search radar when the faction has no dedicated EWR.
+    if has_launcher:
+        search = []
+    return jammers or tagged or early_warning or integrated or search
 
 
 def outcome_flag(key: UUID) -> str:
@@ -194,11 +214,16 @@ def validate(
             if flight.package is package:
                 raise ValueError("A package cannot depend on one of its own flights.")
             if flight.flight_type in OBJECTIVE_FLIGHTS and not objective_units(
-                flight.package.target
+                flight.package.target, flight.flight_type
             ):
+                required_equipment = (
+                    "a tracking radar, an early warning radar or a GPS jammer"
+                    if flight.flight_type is FlightType.DEAD
+                    else "a tracking radar"
+                )
                 raise ValueError(
-                    f"{flight_name(flight)} needs an assigned objective with a tracking "
-                    "radar in the campaign catalogue to serve as a prerequisite."
+                    f"{flight_name(flight)} needs an assigned objective with "
+                    f"{required_equipment} in the campaign catalogue to serve as a prerequisite."
                 )
             graph.add(package, flight.package)
             sources.setdefault(package, []).append(flight)

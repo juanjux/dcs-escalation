@@ -18,33 +18,48 @@ from game.ato.prerequisites import (
 from game.db import Database
 
 
-def test_generated_objective_conditions(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "emitters",
+    [
+        None,
+        ("GPS Jammer (Red)", "GPS Jammer (Blue)"),
+        ("EWR 55G6", "EWR AN/FPS-117 Radar"),
+    ],
+    ids=["sam", "jammer", "ewr"],
+)
+def test_generated_objective_conditions(
+    tmp_path: Path, emitters: tuple[str, str] | None
+) -> None:
     from zipfile import ZipFile
     from dcs import Mission, lua
     from dcs.terrain import Caucasus
+    from dcs.vehicles import AirDefence
     from game.data.units import UnitClass
+    from game.dcs.groundunittype import GroundUnitType
     from game.missiongenerator.flightoutcomes import inject, objective_ids
     from game.missiongenerator.luagenerator import LuaGenerator
     from game.theater.theatergroundobject import SamGroundObject
 
     source, dependent = packages = [package("Source", 1), package("Follow", 2)]
     provider = flight(source, FlightType.DEAD)
-    add(dependent, provider, packages)
     target: Any = object.__new__(SamGroundObject)
     target.name = "Example"
     source.target = target
+    if emitters:
+        kinds: list[Any] = [GroundUnitType.named(name) for name in emitters]
+        kinds.append(next(GroundUnitType.for_dcs_type(AirDefence.CHAP_PantsirS1)))
+    else:
+        kinds = [
+            SimpleNamespace(unit_class=UnitClass.TRACK_RADAR),
+            SimpleNamespace(unit_class=UnitClass.SEARCH_TRACK_RADAR),
+            SimpleNamespace(unit_class=UnitClass.SEARCH_RADAR),
+        ]
     units = [
-        SimpleNamespace(id=i, unit_type=SimpleNamespace(unit_class=kind), alive=True)
-        for i, kind in enumerate(
-            (
-                UnitClass.TRACK_RADAR,
-                UnitClass.SEARCH_TRACK_RADAR,
-                UnitClass.SEARCH_RADAR,
-            ),
-            1,
-        )
+        SimpleNamespace(id=i, unit_type=kind, alive=True)
+        for i, kind in enumerate(kinds, 1)
     ]
     target.groups = [SimpleNamespace(units=units[:1]), SimpleNamespace(units=units[1:])]
+    add(dependent, provider, packages)
     unit_map: Any = SimpleNamespace(
         aircraft={"Demo #1": SimpleNamespace(flight=provider)},
         theater_objects={
@@ -77,7 +92,9 @@ def test_generated_objective_conditions(tmp_path: Path) -> None:
     assert str(provider.id) in start["actions"][1]["text"]
     assert "Demo #1" in start["actions"][1]["text"]
     assert objective_ids(target, {1: 101}) is None
-    units[0].alive = units[1].alive = False
+    units[0].alive = False
+    assert objective_ids(target, {2: 102, 3: 103}) == [102]
+    units[1].alive = False
     assert objective_ids(target, {}) == []
     target.groups = []
     assert objective_ids(target, {}) is None
@@ -438,6 +455,27 @@ def test_untargeted_sead_cannot_be_selected() -> None:
     with pytest.raises(ValueError, match="assigned objective"):
         add(b, provider, packages)
     assert b.prerequisite_flights == []
+
+
+def test_dead_accepts_standalone_search_radar_only_as_an_ewr() -> None:
+    from game.ato.prerequisites import objective_units
+    from game.data.units import UnitClass
+
+    target = package("Radar", 1).target
+    units = target.groups[0].units
+    units[0].unit_type.unit_class = UnitClass.SEARCH_RADAR
+    assert objective_units(target, FlightType.DEAD) == units
+    assert not objective_units(target, FlightType.SEAD)
+    units.append(
+        SimpleNamespace(unit_type=SimpleNamespace(unit_class=UnitClass.LAUNCHER))
+    )
+    assert not objective_units(target, FlightType.DEAD)
+    units[:] = [
+        SimpleNamespace(
+            unit_type=SimpleNamespace(unit_class=UnitClass.ELECTRONIC_WARFARE)
+        )
+    ]
+    assert not objective_units(target, FlightType.DEAD)
 
 
 def test_integrated_radar_shorad_can_be_a_prerequisite() -> None:
