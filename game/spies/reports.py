@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from game.espionage import BaseReport, InventoryReport, planning_fog
+from game.espionage import BaseReport, InventoryReport, planning_fog, reports_for
 from game.spies.service import Agent, Service, is_base, owner, service
 from game.squadrons.experience import SaveCompatible
 from game.theater.player import Player
@@ -79,12 +79,12 @@ def command_report(
     return max(records, key=lambda d: (d.turn, d.level)) if records else None
 
 
-def known_connection(game: Game | None, site: Any) -> str:
+def known_connection(game: Game | None, site: Any, viewer: Player = Player.BLUE) -> str:
     if game is not None and getattr(game, "spy_service", None):
         observations = [
             (d.turn, d.connections[site.id])
             for (side, _), d in service(game).reports.items()
-            if side.is_blue and site.id in d.connections
+            if side == viewer and d.turn <= game.turn and site.id in d.connections
         ]
         if observations:
             return max(observations)[1]
@@ -106,11 +106,7 @@ def command_history(game: Game, metric: str) -> dict[int, float]:
 def _observe_base(game: Game, side: Player, cp: Any, d: Dossier) -> None:
     from game.aircraftmaintenance import base_jobs
 
-    reports = (
-        game.base_reports
-        if side.is_blue
-        else game.high_command_for(side).intelligence.reports
-    )
+    reports = reports_for(game, side)
     old = reports.get(cp.id)
     if (
         old

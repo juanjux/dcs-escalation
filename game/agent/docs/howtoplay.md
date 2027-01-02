@@ -357,6 +357,38 @@ you lose if they capture yours. Think in terms of a campaign, not a single turn.
   what red can detect of blue (via your radars/EWR and what last mission revealed).
   Plan with the intel you have; don't assume perfect knowledge of blue.
 
+### Espionage and reconnaissance
+
+When `turn_context.espionage.enabled` is true, **missing enemy data means unknown**.
+Map locations and threat rings remain visible. Use each enemy base's `intel` for
+observations and their age in turns. A partial report tells you nothing about
+unobserved categories. Check `GET /espionage` (MCP `espionage`) for your full
+roster, eligible sites, private news and intelligence, including High Command
+rewards. An agent keeps revealed information current while stationed there.
+After the last one leaves, the report ages like a reconnaissance snapshot.
+
+1. Check `exfiltration_due` before allocating transports. An exposed agent has
+   one turn for recovery. Use `POST /espionage/flight` (MCP `plan_spy_flight`)
+   with `agent_id` and a helicopter `squadron_id` from that agent's
+   `transport_ids`. Omit `site_id` so the flight goes to the smoke.
+2. The two most experienced agents at a friendly base provide automatic
+   counterintelligence. Look for idle agents before spending `price_millions`
+   to recruit with `POST /espionage/buy` (MCP `buy_spy`, field `base_id`).
+   Pilot informants stay at their base.
+3. Use `POST /espionage/move` (MCP `move_spy`) with `agent_id` and either
+   `site_id` or both `lat` and `lng` in degrees. You can redirect a journey.
+   Check `reserved` against `site_cap` before sending more agents to an enemy site.
+4. For air infiltration, use the same flight endpoint with an enemy `site_id`
+   and a transport based with the agent. Both flight types accept
+   `escort_squadron_id` and `escort_count` (default 2). The response identifies
+   the new package and flights. Delete the package to release the agent.
+   Scheduling a flight does not guarantee delivery or rescue.
+5. To refresh a base report without an agent, use `POST /packages` with the
+   enemy base as `target_id` and a flight with `task` set to `RECON`, `count`
+   set to 1 and a `squadron_id` from `recon_squadron_ids`. The observer must
+   pass within 3 nm below cloud, return safely and stop for 30 seconds. Check
+   your news and dated report next turn.
+
 ## 3. Your forces
 
 ### Automatic ground purchases

@@ -141,6 +141,26 @@ def edit_waypoint(body: schemas.WaypointEditRequest) -> schemas.OpResult:
     )
 
 
+@router.get("/espionage", operation_id="ai_espionage")
+def espionage(side: str = "red") -> dict:
+    return service.espionage(side)
+
+
+@router.post("/espionage/buy", operation_id="ai_buy_spy")
+def buy_spy(body: schemas.SpyPurchase) -> dict:
+    return service.spy_order(body.side, body)
+
+
+@router.post("/espionage/move", operation_id="ai_move_spy")
+def move_spy(body: schemas.SpyMove) -> dict:
+    return service.spy_order(body.side, body)
+
+
+@router.post("/espionage/flight", operation_id="ai_plan_spy_flight")
+def plan_spy_flight(body: schemas.SpyFlight) -> dict:
+    return service.spy_order(body.side, body)
+
+
 @router.get("/high_command", operation_id="ai_high_command")
 def high_command(side: str = "red", history: int = 20) -> dict:
     """Your High Command: the requests it has given you (what each asks, the target id

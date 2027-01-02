@@ -308,7 +308,8 @@ def after_planning(game: Game, events: GameUpdateEvents) -> None:
         return
     network = service(game)
     locations = sites(game)
-    _red_orders(game, network, locations)
+    if not game.settings.opfor_ai_enabled:
+        _red_orders(game, network, locations)
     events.agent_movements_changed = True
     refresh_live(game)
     for site in locations.values():

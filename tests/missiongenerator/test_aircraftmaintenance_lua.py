@@ -143,6 +143,19 @@ def test_recon_confirmation_is_private_for_players_and_logged_for_ai(
         assert message[1] == 7 and "RECON DATA DOWNLOADED: Harbour" in message[2]
 
 
+def test_opfor_observer_pass_is_recorded_privately(vm: Any) -> None:
+    vm.execute("""
+        logged = false
+        function MISSION_LOG_RECON_RECORDED() logged = true end
+        function plane:getPlayerName() return nil end
+        area={x=30,z=40,ceiling=11,radius=50,token="red",base="Harbour",enemy_coalition=2}
+        ESCALATION_AIRCRAFT_MAINTENANCE.recon={tracked=area}
+        EscalationAircraftMaintenance.poll()
+    """)
+    assert state(vm)["recon_pass"] == "red"
+    assert not vm.globals().logged
+
+
 def test_recon_download_restarts_only_after_another_stop(vm: Any) -> None:
     vm.execute("""
         private = {}

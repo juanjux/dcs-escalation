@@ -126,13 +126,16 @@ class Service(SaveCompatible):
             for a in self.agents
         )
 
+    def record_news(self, turn: int, side: Player, text: str) -> None:
+        self.news.append((turn, side, text))
+        self.news = self.news[-200:]
+
     def notify(
         self, game: Game, side: Player, text: str, site: Any, agent: Agent
     ) -> None:
         from game.notifications import post, CampaignNotice
 
-        self.news.append((game.turn, side, text))
-        self.news = self.news[-200:]
+        self.record_news(game.turn, side, text)
         if side.is_blue:
             post(
                 game,

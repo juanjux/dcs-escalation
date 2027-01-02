@@ -14,6 +14,7 @@ means 0. The one-time docs (start/howtoplay) are exempt — only per-turn data i
 from __future__ import annotations
 
 import math
+from dataclasses import asdict
 from typing import Any, TYPE_CHECKING
 
 from dcs.mapping import Point as DcsPoint
@@ -22,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from game.highcommand.pricing import price as purchase_price, site_price
 from game.income import Income
+from game.espionage import planning_fog, report_for
 from game.resale import ground_object_sale_value, resale_value
 from game.health import HealthStatus
 from game.persistentdamage import health_report
@@ -108,6 +110,7 @@ class EconomyView(BaseModel):
 
 
 class ControlPointView(BaseModel):
+    intel: dict[str, Any] | None = None
     id: str
     name: str
     type: str
@@ -425,6 +428,7 @@ class IadsView(BaseModel):
 
     advanced: bool  # false = Skynet is not wiring power/comms, so only the sites matter
     nodes: list[IadsNodeView]
+    observation: dict[str, Any] | None = None
 
 
 class NavalView(BaseModel):
@@ -499,8 +503,8 @@ class TurnForcesView(BaseModel):
     """
 
     turn: int
-    blue_aircraft: int
-    blue_vehicles: int
+    blue_aircraft: int | None = None
+    blue_vehicles: int | None = None
     red_aircraft: int
     red_vehicles: int
     blue_air_lost: int | None = None
@@ -601,6 +605,7 @@ class GroundMovementContextView(BaseModel):
 
 
 class TurnContextView(BaseModel):
+    espionage: dict[str, Any] | None = None
     side: str
     situation: SituationView
     economy: EconomyView
@@ -833,6 +838,39 @@ def build_control_point(
 ) -> ControlPointView:
     # Mirror game/server/leaflet.py: build a terrain-aware Point before converting.
     ll = DcsPoint(cp.position.x, cp.position.y, game.theater.terrain).latlng()
+    if planning_fog(game) and cp.captured != viewer:
+        # Do not query live stock, runway or transfer state on a hidden base.
+        report = report_for(game, cp, viewer) if viewer is not None else None
+        intel: dict[str, Any] = {"known": report is not None}
+        if report is not None:
+            for key, observation in (
+                ("squadrons", report.squadrons),
+                ("ground", report.ground),
+            ):
+                if observation.source != "Unknown":
+                    intel[key] = {
+                        **asdict(observation),
+                        "age": observation.age(game.turn),
+                    }
+            if report.airfield is not None:
+                intel["airfield"] = {
+                    **asdict(report.airfield),
+                    "turn": report.squadrons.turn,
+                }
+            if report.transfers is not None:
+                intel["transfers"] = {
+                    "turn": report.ground.turn,
+                    "rows": [asdict(t) for t in report.transfers],
+                }
+        return ControlPointView(
+            id=str(cp.id),
+            name=cp.name,
+            type=cp.cptype.name,
+            owner=cp.captured.value.lower(),
+            pos=[_r(ll.lat), _r(ll.lng)],
+            links=[str(n.id) for n in getattr(cp, "connected_points", [])] or None,
+            intel=intel,
+        )
     sqns = sum(1 for _ in cp.squadrons)
     park = _parking(cp)
     armor = getattr(getattr(cp, "base", None), "armor", None)
@@ -1042,7 +1080,9 @@ def _unit_composition(tgo) -> dict[str, int] | None:
     return comp or None
 
 
-def _build_target(game: Game, tgo, kind: str, task: str) -> TargetView:
+def _build_target(
+    game: Game, tgo, kind: str, task: str, *, restricted_to: Player | None = None
+) -> TargetView:
     ll = DcsPoint(tgo.position.x, tgo.position.y, game.theater.terrain).latlng()
     threat = None
     max_range = getattr(tgo, "max_threat_range", None)
@@ -1060,6 +1100,23 @@ def _build_target(game: Game, tgo, kind: str, task: str) -> TargetView:
             detection = int(rng.nautical_miles) if rng else None
         except Exception:
             detection = None
+    if restricted_to is not None:
+        from game.spies.reports import known_connection
+
+        # Map symbols and range rings are public. The network, condition,
+        # inventory and placement of a site's supporting base are not.
+        return TargetView(
+            id=str(tgo.id),
+            name=tgo.name,
+            kind=kind,
+            suggested_task=task,
+            pos=[_r(ll.lat), _r(ll.lng)],
+            category=getattr(tgo, "category", None) if kind == "building" else None,
+            base=known_connection(game, tgo, restricted_to) if kind != "ship" else None,
+            group_id=str(tgo.control_point.id) if kind == "ship" else None,
+            threat_nm=threat or None,
+            detection_nm=detection or None,
+        )
     group_id = None
     composition = None
     if kind == "ship":
@@ -1273,22 +1330,45 @@ def build_targets(game: Game, side: str) -> list[TargetView]:
     player = player_for_side(side)
     finder = ObjectiveFinder(game, player)
     targets: list[TargetView] = []
+    viewer = player if planning_fog(game) else None
     for sam in finder.enemy_air_defenses():
-        targets.append(_build_target(game, sam, "sam", "DEAD"))
+        targets.append(_build_target(game, sam, "sam", "DEAD", restricted_to=viewer))
     for ship in finder.enemy_ships():
-        targets.append(_build_target(game, ship, "ship", "ANTISHIP"))
+        targets.append(
+            _build_target(game, ship, "ship", "ANTISHIP", restricted_to=viewer)
+        )
     for building in finder.strike_targets():
-        targets.append(_build_target(game, building, "building", "STRIKE"))
+        targets.append(
+            _build_target(game, building, "building", "STRIKE", restricted_to=viewer)
+        )
     # Motorpools are their own finder: strike_targets() only yields buildings, so
     # without this the LLM could not see (or hit) the enemy's undeployed armor
     # reserve that the human player and the built-in AI commander both target.
-    for motorpool in finder.motorpool_targets():
-        targets.append(_build_target(game, motorpool, "motorpool", "BAI"))
+    if planning_fog(game):
+        # An empty depot must look like an occupied one. Its presence in the
+        # list cannot depend on the size of the reserve.
+        for cp in game.theater.control_points_for(player.opponent):
+            for site in cp.ground_objects:
+                if site.category == "motorpool":
+                    ll = site.position.latlng()
+                    targets.append(
+                        TargetView(
+                            id=str(site.id),
+                            name=site.name,
+                            kind="motorpool",
+                            suggested_task="BAI",
+                            pos=[_r(ll.lat), _r(ll.lng)],
+                        )
+                    )
+    else:
+        for motorpool in finder.motorpool_targets():
+            targets.append(_build_target(game, motorpool, "motorpool", "BAI"))
     # Convoys and cargo ships: the human player attacks these from a base's "Departing
     # Convoys" tab, one Attack button each. They are reinforcements in transit -- killing
     # one denies the destination the units before they ever deploy, which is cheaper than
     # fighting them at the front.
-    targets.extend(_build_transport_targets(game, player))
+    if not planning_fog(game):
+        targets.extend(_build_transport_targets(game, player))
     for front in game.theater.conflicts():
         friendly_cp = front.red_cp if player.is_red else front.blue_cp
         enemy_cp = front.blue_cp if player.is_red else front.red_cp
@@ -1678,9 +1758,17 @@ def build_turn_context(game: Game, side: str = "red") -> TurnContextView:
 
     side = side.lower()
     coalition = coalition_for_side(game, side)
+    spy_summary = None
+    if planning_fog(game) and player_for_side(side).is_red:
+        from game.agent.espionage import summary
+        from game.spies.reports import refresh_live
+
+        spy_summary = summary(game)
+        refresh_live(game, Player.RED)
     targets = build_targets(game, side)
     return TurnContextView(
         side=side,
+        espionage=spy_summary,
         situation=build_situation(game),
         economy=build_economy(game, side),
         control_points=[
@@ -1883,6 +1971,22 @@ def build_prev_turns(game: Game, n: int = 3) -> list[TurnForcesView]:
     for i in range(start, len(data)):
         td = data[i]
         loss = losses_by_turn.get(i, {})
+        if planning_fog(game):
+            # Keep own losses. Opposing totals are dated command reports in
+            # /espionage, never the live statistics archive.
+            out.append(
+                TurnForcesView(
+                    turn=i,
+                    red_aircraft=td.enemy_units.aircraft_count,
+                    red_vehicles=td.enemy_units.vehicles_count,
+                    red_air_lost=loss.get("red_air_lost") or None,
+                    red_air_crashed=loss.get("red_air_crashed") or None,
+                    red_ground_lost=loss.get("red_ground_lost") or None,
+                    red_air_lost_by_type=loss.get("red_air_lost_by_type") or None,
+                    red_sites_lost=loss.get("red_sites_lost") or None,
+                )
+            )
+            continue
         out.append(
             TurnForcesView(
                 turn=i,
@@ -2078,6 +2182,12 @@ def build_iads(game: Game, side: str) -> IadsView:
 
     player = player_for_side(side)
     network = game.theater.iads_network
+    if planning_fog(game):
+        intel = game.high_command_for(player).intelligence
+        snapshot = None
+        if intel.network_turn is not None and intel.network_turn <= game.turn:
+            snapshot = {"turn": intel.network_turn, "sites": intel.network}
+        return IadsView(advanced=network.advanced_iads, nodes=[], observation=snapshot)
     nodes: list[IadsNodeView] = []
     for node in network.nodes:
         tgo = node.group.ground_object

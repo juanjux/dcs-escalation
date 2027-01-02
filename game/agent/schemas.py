@@ -285,6 +285,31 @@ class TransferGroundRequest(BaseModel):
     by_air: bool = False
 
 
+class SpyPurchase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    side: str = "red"
+    base_id: UUID
+
+
+class SpyMove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    side: str = "red"
+    agent_id: UUID
+    site_id: UUID | None = None
+    lat: FiniteFloat | None = Field(default=None, ge=-90, le=90)
+    lng: FiniteFloat | None = Field(default=None, ge=-180, le=180)
+
+
+class SpyFlight(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    side: str = "red"
+    agent_id: UUID
+    squadron_id: UUID
+    site_id: UUID | None = None
+    escort_squadron_id: UUID | None = None
+    escort_count: StrictInt = Field(default=2, ge=1)
+
+
 class GroundMovementRequest(BaseModel):
     """Preview an existing armor detachment or deploy counted base stock."""
 

@@ -1021,7 +1021,7 @@ class Squadron:
         if task is FlightType.RECON and (
             not self.settings.espionage_enabled
             or self.location.is_offmap
-            or not self.player.is_blue
+            or self.player.is_neutral
         ):
             return False
         if task.is_afac:

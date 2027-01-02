@@ -22,6 +22,7 @@ from game.highcommand.pricing import (
     price as purchase_price,
 )
 from game.ato.flighttype import FlightType
+from game.espionage import planning_fog
 from game.ato import prerequisites
 from game.commander.missionproposals import EscortType, ProposedFlight, ProposedMission
 from game.commander.packagefulfiller import PackageFulfiller
@@ -65,6 +66,8 @@ _TASK_ALIASES = {
 def _flight_type(name: str) -> FlightType:
     raw = name.strip()
     key = raw.upper().replace(" ", "_").replace("-", "_")
+    if key in ("AGENT_INFILTRATION", "AGENT_EXFILTRATION"):
+        raise ValueError("Use /espionage/flight to assign an agent and a transport.")
     try:
         return FlightType[key]
     except KeyError:
@@ -473,6 +476,8 @@ def resolve_target(game: Game, target_id: str) -> MissionTarget:
     # Convoys and cargo ships carry no id of their own, so they are addressed by the
     # generated name turn_context reports -- the same handle the player's "Departing
     # Convoys" Attack button acts on.
+    if planning_fog(game):
+        raise ValueError(f"no target with id {target_id!r}")
     for coalition in (game.blue, game.red):
         for transports in (
             coalition.transfers.convoys,
@@ -482,6 +487,27 @@ def resolve_target(game: Game, target_id: str) -> MissionTarget:
                 if transport.name == str(target_id):
                     return transport
     raise ValueError(f"no target with id {target_id!r}")
+
+
+def _check_recon_target(
+    game: Game, side: str, spec: schemas.PackageSpec, target: MissionTarget
+) -> None:
+    """Only missions over an opposing airfield or FOB can return a base report."""
+    for flight in spec.flights:
+        if flight.task.strip().upper() not in (
+            FlightType.RECON.name,
+            FlightType.RECON.value.upper(),
+        ):
+            continue
+        from game.theater.controlpoint import Airfield, Fob
+
+        if not planning_fog(game):
+            raise ValueError("Reconnaissance requires Espionage.")
+        if (
+            not isinstance(target, (Airfield, Fob))
+            or target.captured != views.player_for_side(side).opponent
+        ):
+            raise ValueError("Choose an enemy airfield or FOB for Reconnaissance.")
 
 
 def _coerce(spec: Union[schemas.PackageSpec, dict]) -> schemas.PackageSpec:
@@ -693,6 +719,7 @@ def create_packages(
             try:
                 target = resolve_target(game, spec.target_id)
                 target_name = getattr(target, "name", spec.target_id)
+                _check_recon_target(game, side, spec, target)
                 # Partial by default: pre-check each flight and keep only the fillable ones,
                 # so one unfillable flight (no free aircraft / out of range / escort w/o
                 # parent) doesn't discard the whole package — it's dropped + reported instead.
@@ -808,6 +835,7 @@ def evaluate_package(
     try:
         target = resolve_target(game, spec.target_id)
         target_name = getattr(target, "name", spec.target_id)
+        _check_recon_target(game, side, spec, target)
         proposed = [
             ProposedFlight(
                 _flight_type(f.task),
