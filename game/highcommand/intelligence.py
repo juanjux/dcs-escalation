@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Iterator
 from uuid import UUID
 
-from game.espionage import BaseReport, planning_fog, report_for
+from game.espionage import BaseReport, planning_fog, report_for, reports_for
 from game.squadrons.experience import SaveCompatible
 
 if TYPE_CHECKING:
@@ -59,16 +59,7 @@ def network_report(game: Game, side: Player) -> tuple[tuple[str, str, str, str],
 
 
 def _previous(game: Game, side: Player, cp: ControlPoint) -> BaseReport | None:
-    if side.is_blue:
-        return report_for(game, cp)
-    report = game.high_command_for(side).intelligence.reports.get(cp.id)
-    if (
-        report
-        and cp.last_capture_turn is not None
-        and cp.last_capture_turn >= report.squadrons.turn
-    ):
-        return None
-    return report
+    return report_for(game, cp, side)
 
 
 def report_targets(game: Game, side: Player) -> Iterator[ControlPoint]:
@@ -85,11 +76,7 @@ def report_targets(game: Game, side: Player) -> Iterator[ControlPoint]:
 def observe(game: Game, side: Player, cp: ControlPoint) -> None:
     previous = _previous(game, side, cp)
     report = BaseReport.observe(game, cp, game.turn, source="High Command")
-    reports = (
-        game.base_reports
-        if side.is_blue
-        else game.high_command_for(side).intelligence.reports
-    )
+    reports = reports_for(game, side)
     reports[cp.id] = replace(
         report, previous=replace(previous, previous=None) if previous else None
     )
@@ -129,6 +116,10 @@ def intelligence_view(game: Game, side: Player) -> dict[str, Any]:
         dossiers = [
             dict(
                 site=d.name,
+                site_id=str(key),
+                category=d.category,
+                level=d.level,
+                age=game.turn - d.turn,
                 turn=d.turn,
                 live=d.active,
                 details=d.details,
@@ -136,22 +127,21 @@ def intelligence_view(game: Game, side: Player) -> dict[str, Any]:
                 buildings=d.buildings,
                 statistics=d.statistics,
             )
-            for (recipient, _), d in network.reports.items()
-            if recipient == side
+            for (recipient, key), d in network.reports.items()
+            if recipient == side and d.level and d.turn <= game.turn
         ]
         if dossiers:
             result["agent_reports"] = dossiers
-    if intel.network_turn is not None:
+    if intel.network_turn is not None and intel.network_turn <= game.turn:
         result["sigint"] = {"turn": intel.network_turn, "sites": intel.network}
     if intel.plan_turn == game.turn:
         result["enemy_plan"] = {"turn": game.turn, "packages": air_plan(game, side)}
-    reports = game.base_reports if side.is_blue else intel.reports
+    reports = reports_for(game, side)
     if reports:
         observations = {
             cp.name: asdict(report)
             for cp in game.theater.control_points_for(side.opponent)
             if (report := _previous(game, side, cp)) is not None
-            and report.squadrons.source in ("High Command", "Spy")
         }
         if observations:
             result["reports"] = observations

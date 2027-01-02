@@ -223,6 +223,7 @@ def capabilities() -> dict:
         "docs": "GET /retribution-ai/start and /howtoplay (full briefing)",
         "reads": [
             "turn_context",
+            "espionage (own agents, sites, transport choices, news and intelligence)",
             "settings",
             "packages",
             "map/image (rendered PNG strategic map — both sides' SAM/naval umbrellas)",
@@ -248,6 +249,9 @@ def capabilities() -> dict:
             " each asks, turns left and prize; your tickets, effects, loans and history)",
         ],
         "writes": [
+            "espionage/buy (recruit at a friendly base)",
+            "espionage/move (send or redirect an agent to a site or GPS position)",
+            "espionage/flight (plan Agent Infiltration or Agent Exfiltration with optional escort)",
             "packages (create; each flight may set squadron_id + loadout; package may set tot_minutes + prerequisite_flight_ids)",
             "packages/evaluate (dry-run a package's TOT, no commit)",
             "payload/validate (check a {pylon: clsid} loadout is valid for an airframe)",
@@ -282,6 +286,29 @@ def capabilities() -> dict:
             "high_command/spend (spend a ticket on the picks made)",
         ],
     }
+
+
+@opfor_only
+def espionage(side: str = "red") -> dict:
+    from game.agent.espionage import overview
+
+    return _movement_call(lambda game, _: overview(game))
+
+
+@opfor_order
+def spy_order(
+    side: str, request: schemas.SpyPurchase | schemas.SpyMove | schemas.SpyFlight
+) -> dict:
+    from game.agent.espionage import issue
+
+    if request.side.lower() != OPFOR_SIDE:
+        raise SideNotAllowedError("Only OPFOR agents can receive orders.")
+
+    def apply(game: Game, commands: Any) -> dict:
+        commands.require_planning(game)
+        return issue(game, request)
+
+    return _movement_call(apply)
 
 
 @opfor_only

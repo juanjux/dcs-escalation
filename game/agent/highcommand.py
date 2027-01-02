@@ -7,6 +7,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional, Sequence
 
 from game.agent import schemas, views
+from game.espionage import planning_fog
+from game.spies.reports import known_connection
+from game.theater.player import Player
 from game.highcommand.describe import (
     asked,
     preview,
@@ -88,7 +91,14 @@ def _request(game: Game, order: Order, count: int) -> dict:
     else:
         target = tgos[0] if tgos else None
         base = tgos[0].control_point.name if tgos else ""
-    done, detail = taken_when(order, motorpool, units_standing(tgos), base)
+    fog = planning_fog(game)
+    if fog and order.task is None and target is not None:
+        base = known_connection(game, target, Player.RED)
+    done, detail = taken_when(
+        order, motorpool, 0 if fog else units_standing(tgos), base
+    )
+    if fog and order.task is None and not motorpool:
+        detail = "while the site is still the enemy's"
     view: dict[str, Any] = {
         "objective": order.objective,
         "kind": order.kind,
@@ -99,7 +109,8 @@ def _request(game: Game, order: Order, count: int) -> dict:
         "difficulty": order.difficulty,
         "importance": order.importance,
         "turns_left": order.turns_left(game.turn),
-        "why": order.justification,
+        # Even a runway request can quote the aircraft based there or its income.
+        "why": "" if fog else order.justification,
     }
     if order.prize is not None:
         view["prize"] = {"line": order.prize.line, "ticket": order.prize.ticket}

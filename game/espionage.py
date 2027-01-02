@@ -7,6 +7,8 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Iterator
 from uuid import UUID
 
+from game.theater.player import Player
+
 if TYPE_CHECKING:
     from game import Game
     from game.ato import Flight
@@ -210,12 +212,18 @@ class BaseReport:
         )
 
 
-def report_for(game: Game | None, cp: ControlPoint) -> BaseReport | None:
-    if game is None or not planning_fog(game) or not cp.captured.is_red:
+def reports_for(game: Game, side: Player) -> dict[UUID, BaseReport]:
+    if side.is_blue:
+        return game.base_reports
+    return game.high_command_for(side).intelligence.reports
+
+
+def report_for(
+    game: Game | None, cp: ControlPoint, side: Player = Player.BLUE
+) -> BaseReport | None:
+    if game is None or not planning_fog(game) or cp.captured != side.opponent:
         return None
-    if not game.base_reports:
-        return None
-    report = game.base_reports.get(cp.id)
+    report = reports_for(game, side).get(cp.id)
     if report is None or report.squadrons.turn > game.turn:
         return None
     captured = cp.last_capture_turn
@@ -241,10 +249,10 @@ def commit_recon(game: Game, debriefing: Debriefing) -> None:
     outcomes: dict[ControlPoint, str] = {}
     for name, aircraft in debriefing.unit_map.aircraft.items():
         flight = aircraft.flight
-        if flight.flight_type is not FlightType.RECON or not flight.blue.is_blue:
+        if flight.flight_type is not FlightType.RECON or flight.blue.is_neutral:
             continue
         cp = flight.package.target
-        if not isinstance(cp, ControlPoint) or not cp.captured.is_red:
+        if not isinstance(cp, ControlPoint) or cp.captured != flight.blue.opponent:
             continue
         outcomes.setdefault(
             cp, "No pass recorded within the observation area below cloud."
@@ -258,7 +266,7 @@ def commit_recon(game: Game, debriefing: Debriefing) -> None:
             or recovery.killed
             or recovery.ejected
             or name in lost
-            or recovery.landing_coalition == 1
+            or recovery.landing_coalition == (1 if flight.blue.is_blue else 2)
             or recovery.health == 0
         ):
             if outcomes[cp]:
@@ -271,13 +279,24 @@ def commit_recon(game: Game, debriefing: Debriefing) -> None:
     delivery = game.turn + 1
     debriefing.recon_reports = []
     for base, reason in outcomes.items():
+        side = base.captured.opponent
         if not reason:
-            previous = report_for(game, base)
+            previous = report_for(game, base, side)
             report = BaseReport.observe(game, base, delivery)
             if previous is not None:
                 # Keep two observations. Never compare a report with live inventory.
                 report = replace(report, previous=replace(previous, previous=None))
-            game.base_reports[base.id] = report
+            reports_for(game, side)[base.id] = report
+        if side.is_red:
+            from game.spies.service import service
+
+            service(game).record_news(
+                delivery,
+                side,
+                f"Reconnaissance at {base.name}: {reason or 'Report delivered.'}",
+            )
+            continue
+        if not reason:
             debriefing.recon_reports.append(
                 (base.name, report.squadrons.total, report.ground.total)
             )

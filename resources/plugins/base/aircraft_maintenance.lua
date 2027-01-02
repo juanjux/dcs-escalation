@@ -98,7 +98,7 @@ local function confirmRecon(object, area)
         local text = "RECON RECORDED: " .. area.base
             .. "\nReturn to base. Land and stop for 30 seconds to deliver the report."
         trigger.action.outTextForUnit(object:getID(), text, 20, false)
-    elseif MISSION_LOG_RECON_RECORDED then
+    elseif area.enemy_coalition ~= 2 and MISSION_LOG_RECON_RECORDED then
         MISSION_LOG_RECON_RECORDED(object, area.base, area.token)
     end
 end
@@ -203,7 +203,7 @@ function M.sample(name, object)
             and not state.ejected and not state.killed then
         if now - state.stopped_since >= 30 then state.recovered = true end
         if not oldRecovered and area and state.recon_pass == area.token
-                and state.landing_coalition ~= 1
+                and state.landing_coalition ~= (area.enemy_coalition or 1)
                 and (state.recovered or downloadStarted[name] ~= state.stopped_since) then
             downloadStarted[name] = state.stopped_since
             local ok, err = pcall(confirmDownload, object, area, state.recovered)

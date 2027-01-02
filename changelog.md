@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[GeneraLLM]** Manage OPFOR spies and reconnaissance through REST or MCP with fog of war.
 * **[Mods]** Update the Su-35S to v2.0.63b CWS and migrate A-G squadrons to the multirole variant.
 * **[Map]** Hover over a front line to see the two bases it connects.
 * **[Espionage]** Track travelling agents on the map. Each travels in a single jeep and dies if it is destroyed.

@@ -37,6 +37,10 @@ tool/resource of the same name.
    `GET /settings`, `GET /human_notes`, `GET /high_command`; optionally
    `GET /map/image`).
 3. Check existing plan: `GET /packages?side=red` (resume / avoid duplicates).
+   If `turn_context.espionage.enabled`, read `GET /espionage` before assigning aircraft.
+   Check for extractions due this turn. Missing enemy information means unknown.
+   In this mode `prev_turns` shows your own totals and losses. `iads` provides
+   dated SIGINT when available. See `espionage.intelligence` for site reports.
 4. Decide intent (concentrate on 1–3 objectives), then apply (see Plan below):
    create packages, set stances, buy/transfer, move ships / adjust waypoints. Keep
    package **TOTs within `Desired mission duration`** (from `/settings`) — actions
@@ -61,6 +65,11 @@ tool/resource of the same name.
   `repairs` (YOUR damaged SAMs/buildings/runways you can pay to fix with `POST /repair`),
   and optional `ground_movement` (YOUR reserve groups, SAM/radar sites and saved journeys).
 - `GET /prev_turns?n=1` — after-action of prior turns (losses, who-killed-what, captures)
+- `GET /espionage` — red agents, urgent extractions, sites, eligible squadrons, reports and news.
+- `POST /espionage/buy` — recruit at a friendly land base with `base_id`.
+- `POST /espionage/move` — send or redirect `agent_id` to `site_id` or to `lat` and `lng`.
+- `POST /espionage/flight` — assign `agent_id` and `squadron_id`. Include `site_id` only for
+  infiltration. Optional `escort_squadron_id` and `escort_count`. Plan RECON via `POST /packages`.
 - `GET /packages?side=red` — current packages/flights and optional `prerequisite_flight_ids`.
   Use the returned flight `id` values to link packages.
 - `GET /waypoints/{flight_id}` — a flight's waypoints

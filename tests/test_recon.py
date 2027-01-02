@@ -89,6 +89,29 @@ def _pass(s: Any, name: str = "lead") -> dict[str, Any]:
     )
 
 
+def test_red_observer_delivers_only_to_its_own_side(sortie: Any) -> None:
+    from game.highcommand.intelligence import Intelligence
+    from game.spies.service import Service
+
+    game, cp = sortie.game, sortie.cp
+    game.blue = game.red
+    game.spy_service = Service(last_turn=game.turn)
+    intelligence = Intelligence()
+    game.high_command_for = lambda side: NS(intelligence=intelligence)
+    sortie.flight.blue = Player.RED
+    cp.captured = Player.BLUE
+    assert _commit(sortie, _pass(sortie)) == []  # Landed at a hostile field.
+    assert not intelligence.reports
+    assert _commit(sortie, dict(_pass(sortie), landing_coalition=1)) == []
+    assert not game.base_reports
+    assert report_for(game, cp, Player.RED) is None
+    game.turn += 1
+    report = report_for(game, cp, Player.RED)
+    assert report and report.squadrons.total == 4 and report.ground.total == 5
+    assert report_for(game, cp) is None
+    assert all(side == Player.RED for _, side, _ in game.spy_service.news)
+
+
 def test_report_keeps_based_squadrons_after_their_last_loss(sortie: Any) -> None:
     game, cp = sortie.game, sortie.cp
     cp.squadrons[0].owned_aircraft = 0
@@ -200,10 +223,13 @@ def test_only_eligible_flights_deliver_reports(sortie: Any, change: str) -> None
 
 
 @pytest.mark.parametrize("clear", [False, True])
+@pytest.mark.parametrize("side", [Player.BLUE, Player.RED])
 def test_generated_telemetry_only_watches_observers_without_workshops(
-    sortie: Any, clear: bool
+    sortie: Any, clear: bool, side: Player
 ) -> None:
     lua = pytest.importorskip("lupa.lua51").LuaRuntime()
+    sortie.flight.blue = side
+    sortie.cp.captured = side.opponent
     if clear:
         sortie.game.conditions.weather.clouds = None
     mission = Mission(Caucasus())
@@ -216,6 +242,7 @@ def test_generated_telemetry_only_watches_observers_without_workshops(
     config = lua.globals().ESCALATION_AIRCRAFT_MAINTENANCE
     assert set(config.units.values()) == {"lead", "wing"}
     area = config.recon.lead
+    assert area.enemy_coalition == (1 if side.is_blue else 2)
     assert area.x == 100 and area.z == -80 and area.radius == 5556
     assert area.ceiling == (False if clear else 1111)
     assert area.token == _pass(sortie)["recon_pass"]

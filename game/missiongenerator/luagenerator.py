@@ -175,17 +175,18 @@ class LuaGenerator:
         if planning_fog(self.game):
             for name, aircraft in self.unit_map.aircraft.items():
                 flight = aircraft.flight
-                if (
-                    flight.flight_type is not FlightType.RECON
-                    or not flight.blue.is_blue
-                ):
+                if flight.flight_type is not FlightType.RECON or flight.blue.is_neutral:
                     continue
                 cp = flight.package.target
-                if not isinstance(cp, ControlPoint) or not cp.captured.is_red:
+                if (
+                    not isinstance(cp, ControlPoint)
+                    or cp.captured != flight.blue.opponent
+                ):
                     continue
                 clouds = self.game.conditions.weather.clouds
                 recon[name] = {
                     "token": recon_token(self.game, flight, cp),
+                    "enemy_coalition": 1 if flight.blue.is_blue else 2,
                     "base": cp.name,
                     "x": cp.position.x,
                     "z": cp.position.y,

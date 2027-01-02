@@ -252,6 +252,30 @@ def validate_plan(side: str = "red") -> dict:
 
 
 @_tool()
+def espionage(side: str = "red") -> dict:
+    """Own agents, sites, available transports, alerts and dated intelligence."""
+    return service.espionage(side)
+
+
+@_tool()
+def buy_spy(request: schemas.SpyPurchase) -> dict:
+    """Recruit an agent at an allied land base."""
+    return service.spy_order(request.side, request)
+
+
+@_tool()
+def move_spy(request: schemas.SpyMove) -> dict:
+    """Move or redirect an agent to a site_id or lat and lng."""
+    return service.spy_order(request.side, request)
+
+
+@_tool()
+def plan_spy_flight(request: schemas.SpyFlight) -> dict:
+    """Use a listed transport. Supply site_id for insertion, omit it for recovery."""
+    return service.spy_order(request.side, request)
+
+
+@_tool()
 def capabilities() -> dict:
     """A manifest of the reads/writes this OPFOR-AI API offers (see howtoplay for detail)."""
     return service.capabilities()

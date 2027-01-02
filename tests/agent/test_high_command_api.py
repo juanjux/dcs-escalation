@@ -111,6 +111,17 @@ def _game() -> Any:
     )
 
 
+def test_fog_hides_unit_counts_connections_and_base_justifications() -> None:
+    game = _game()
+    game.settings.espionage_enabled = True
+    game.command.orders[1].justification = "Home to 17 aircraft"
+    site, runway = api.high_command(game, "red")["requests"]
+    assert site["base"] == "Base unknown"
+    assert "3 units" not in site["done_when"]
+    assert not site["why"] and not runway["why"]
+    assert runway["base"] == "Mount Pleasant"
+
+
 def test_the_read_carries_what_each_request_asks_and_where_to_strike() -> None:
     read = api.high_command(_game(), "red")
 
