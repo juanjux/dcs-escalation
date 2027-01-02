@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import pytest
 from dcs import Mission
@@ -78,6 +79,46 @@ def test_contact_sources_are_separate_from_live_positions(f10: bool) -> None:
     settings.external_views_allowed = False
     generator._inject_live_map(session, config)
     assert not session.entries and not session.member_keys and not session.contacts
+
+
+def test_live_map_starts_with_quoted_group_names(tmp_path: Path) -> None:
+    lua = pytest.importorskip("lupa.lua51").LuaRuntime()
+    mission = Mission()
+    position = Point(0, 0, mission.terrain)
+    contact = 'infantry|81|17|MANPADS SA-18 Igla "Grouse"|'
+    formation = r'Convoy "West"\truck'
+    front = mission.vehicle_group(
+        mission.country("Russia"), contact, Unarmed.Ural_375, position
+    )
+    mission.vehicle_group(
+        mission.country("USA"), formation, Unarmed.Ural_375, position, group_size=2
+    )
+    settings = SimpleNamespace(
+        map_coalition_visibility=Views.All, external_views_allowed=True
+    )
+    game: Any = SimpleNamespace(settings=settings)
+    generator = LuaGenerator(game, mission, MissionData())
+    config = {"registry": {"groups": [{"name": contact}]}, "frontlineMapGroups": []}
+    generator._inject_live_map(LiveFlightSession(), config)
+
+    path = tmp_path / "live.miz"
+    mission.save(str(path))
+    with ZipFile(path) as archive:
+        lua.execute(archive.read("mission").decode())
+        lua.execute(archive.read("l10n/DEFAULT/dictionary").decode())
+    lua.execute("""
+        function getValueDictByKey(key) return dictionary[key] or key end
+        function a_do_script(code) assert(loadstring(code))() end
+        EscalationLiveFlights = {start = function(_, g, _, _, c, f)
+            groups, contacts, formations = g, c, f
+        end}
+    """)
+    for action in lua.globals().mission.trig.actions.values():
+        if "EscalationLiveFlights.start" in action:
+            lua.execute(action)
+    assert list(lua.globals().groups.values()) == [formation]
+    assert dict(lua.globals().contacts) == {contact: front.id}
+    assert dict(lua.globals().formations) == {formation: True}
 
 
 def test_lua_exports_only_current_blue_reports_without_following_or_renewing() -> None:

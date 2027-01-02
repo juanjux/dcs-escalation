@@ -1,18 +1,23 @@
 """Serialize generated script settings with the pydcs Lua writer."""
 
+from collections.abc import Iterable
 from typing import Any
 
 from dcs.lua import dumps
 
 
-def _table_values(value: Any) -> Any:
-    # pydcs otherwise writes the Python tuple representation into the script.
-    if isinstance(value, (tuple, list)):
-        return [_table_values(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _table_values(item) for key, item in value.items()}
-    return value
-
-
 def dump_config(config: Any) -> str:
-    return str(dumps(_table_values(config)))
+    # pydcs escapes string values but inserts dictionary keys verbatim. Use
+    # its scalar writer for both so quoted group names survive Lua lookups.
+    items: Iterable[tuple[Any, Any]]
+    if isinstance(config, (tuple, list)):
+        items = enumerate(config, 1)
+    elif isinstance(config, dict):
+        keys = list(config)
+        if not all(isinstance(key, int) for key in keys):
+            keys.sort(key=str)
+        items = ((key, config[key]) for key in keys)
+    else:
+        return str(dumps(config))
+    fields = (f"[{dumps(key)}]={dump_config(value)}" for key, value in items)
+    return "{" + ",".join(fields) + "}"
