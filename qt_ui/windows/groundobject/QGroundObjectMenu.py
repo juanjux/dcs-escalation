@@ -258,7 +258,11 @@ class QGroundObjectMenu(QDialog):
             if target_card is not None:
                 body.addWidget(target_card)
             body.addWidget(self._heading())
-            if self.ground_object.is_iads and not self._friendly:
+            if (
+                self.ground_object.is_iads
+                and self.ground_object.groups
+                and not self._friendly
+            ):
                 body.addWidget(self._mfd_switch())
         body.addStretch()
         order_line = self._high_command_line()
