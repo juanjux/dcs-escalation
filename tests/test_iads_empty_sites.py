@@ -119,6 +119,39 @@ def test_capture_keeps_links_and_redeployment_reactivates(configured: bool) -> N
 
 
 @pytest.mark.parametrize("category", ["aa", "ewr"])
+def test_neutral_reservation_has_a_summary_without_an_iads_state(category: str) -> None:
+    obj = site("BATTERY", category)
+    obj.control_point.captured = Player.NEUTRAL
+    network = IadsNetwork(True)
+    network.initialize_network(iter([obj]))
+    node = network.node_for_tgo(obj)
+    assert node is not None and node.is_empty_site
+    assert network.state_map.status_for(obj) is None
+
+    for enabled in (True, False):
+        picture = describe(obj, network, plugin_enabled=enabled)
+        assert picture.verdict == "EMPTY"
+        assert "No units" in picture.summary
+        assert picture.links == ()
+
+    obj.control_point.captured = Player.BLUE
+    network.update_tgo(obj, GameUpdateEvents())
+    assert describe(obj, network).status is not None
+
+
+def test_neutral_site_with_equipment_is_not_reported_as_empty() -> None:
+    obj = site("BATTERY")
+    obj.control_point.captured = Player.NEUTRAL
+    deploy(obj)
+    network = IadsNetwork(True)
+    network.initialize_network(iter([obj]))
+    picture = describe(obj, network)
+    assert picture.verdict == "NEUTRAL"
+    assert "outside" in picture.summary
+    assert picture.links == ()
+
+
+@pytest.mark.parametrize("category", ["aa", "ewr"])
 def test_existing_save_restores_empty_sites_once(category: str) -> None:
     sam, tower = site("BATTERY", category), site("TOWER", "comms", 1000)
     deploy(tower, IadsRole.CONNECTION_NODE)

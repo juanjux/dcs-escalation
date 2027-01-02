@@ -24,6 +24,7 @@ from game.theater.iadsnetwork.iadsstate import (
     mains_are_up,
     own_generator,
 )
+from game.theater.player import Player
 
 if TYPE_CHECKING:
     from game.theater.iadsnetwork.iadsnetwork import IadsNetwork, IadsNetworkNode
@@ -79,6 +80,9 @@ class IadsLink:
 class NoNetwork(Enum):
     """Why a site has no network behind it, when it has none."""
 
+    NEUTRAL = "neutral"
+    NEUTRAL_EMPTY = "empty neutral site"
+
     #: Skynet is switched off in the options, so nothing is networked this campaign.
     PLUGIN_OFF = "plugin off"
 
@@ -90,6 +94,8 @@ class NoNetwork(Enum):
 
 
 _WITHOUT_A_NETWORK = {
+    NoNetwork.NEUTRAL: "This neutral site is outside both coalitions' IADS networks.",
+    NoNetwork.NEUTRAL_EMPTY: "No units are deployed at this neutral site.",
     NoNetwork.PLUGIN_OFF: (
         "Skynet is switched off in the options: no site is networked this campaign."
     ),
@@ -125,6 +131,10 @@ class IadsPicture:
     def verdict(self) -> str:
         if self.status is None and self.headline is not None:
             return "INFRASTRUCTURE"
+        if self.off is NoNetwork.NEUTRAL_EMPTY:
+            return "EMPTY"
+        if self.off is NoNetwork.NEUTRAL:
+            return "NEUTRAL"
         if self.off is NoNetwork.STANDALONE:
             return "STANDALONE"
         if self.off is not None:
@@ -156,6 +166,11 @@ def describe(
     network knows nothing about the air tasking order. ``plugin_enabled`` is the
     skynetiads plugin option, for the same reason.
     """
+    # Neutral sites can have reserved nodes, but neither side's state map
+    # assigns them a status. An empty emplacement has no radar of its own.
+    if tgo.control_point.captured is Player.NEUTRAL:
+        reason = NoNetwork.NEUTRAL if tgo.groups else NoNetwork.NEUTRAL_EMPTY
+        return IadsPicture(None, off=reason)
     if not plugin_enabled:
         return IadsPicture(None, off=NoNetwork.PLUGIN_OFF)
     if not network.nodes:
