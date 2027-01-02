@@ -466,6 +466,33 @@ def test_native_ground_sensors_and_exact_launcher_radar_pairs() -> None:
     assert sam["radars"] == [correct.name]
 
 
+@pytest.mark.parametrize("ultimate,expected", [(False, 70000), (True, 30000)])
+def test_sampt_ceiling_matches_campaign_mod_in_imac_and_afac(
+    ultimate: bool, expected: int
+) -> None:
+    from pydcs_extensions.highdigitsams import SAM_SAMPT_MLT_Launcher_Block_2
+
+    s = scenario()
+    s.data.high_digit_sams_ultimate = ultimate
+    launcher = s.mission.vehicle_group(
+        s.mission.country("Russia"),
+        "SAMP/T",
+        SAM_SAMPT_MLT_Launcher_Block_2,
+        Point(20000, 0, s.mission.terrain),
+    )
+    data = imac.configure(s.generator, dict(imac.DEFAULTS))
+    registry = collect_registry(
+        s.mission,
+        MissionData(high_digit_sams_ultimate=ultimate),
+        enabled=True,
+        unit_map=s.unit_map,
+    )
+    assert data is not None and registry is not None
+    for threats in (data["threats"], registry["airDefenseThreats"]):
+        threat = next(t for t in threats if t["name"] == launcher.units[0].name)
+        assert threat["ceiling"] == expected
+
+
 @pytest.mark.parametrize("tracking", [False, True])
 def test_hq22_search_radar_alone_does_not_satisfy_imac_or_afac(tracking: bool) -> None:
     s = scenario()

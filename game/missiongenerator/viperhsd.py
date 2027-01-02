@@ -12,7 +12,7 @@ from shapely.geometry import LineString, Point
 from game.ato.flightwaypointtype import FlightWaypointType as WP
 from game.data.units import ANTI_AIR_UNIT_CLASSES, UnitClass
 from game.theater.player import Player
-from .afacthreats import VERIFIED_CEILINGS
+from .afacthreats import verified_ceiling
 
 if TYPE_CHECKING:
     from dcs import Mission
@@ -134,7 +134,13 @@ def collect(mission: Mission, registry: UnitMap) -> list[Threat]:
     return list(sites.values())
 
 
-def points(threats: list[Threat], side: Player, flight: Any) -> list[dict[str, Any]]:
+def points(
+    threats: list[Threat],
+    side: Player,
+    flight: Any,
+    *,
+    high_digit_sams_ultimate: bool = False,
+) -> list[dict[str, Any]]:
     target = getattr(getattr(flight, "package", None), "target", None)
     route = [
         (wp.position.x, wp.position.y)
@@ -167,7 +173,10 @@ def points(threats: list[Threat], side: Player, flight: Any) -> list[dict[str, A
             "def_num": 1,
             "text": site.label,
             "radius": site.radius,
-            "alt": VERIFIED_CEILINGS.get(site.type_id, 9144),
+            "alt": verified_ceiling(
+                site.type_id, high_digit_sams_ultimate=high_digit_sams_ultimate
+            )
+            or 9144,
             "elev": 0,
             "ring": True,
         }

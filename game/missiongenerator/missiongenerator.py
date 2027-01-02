@@ -91,7 +91,11 @@ class MissionGenerator:
         self.mission = Mission(game.theater.terrain)
         self.unit_map = UnitMap()
 
-        self.mission_data = MissionData()
+        # Both factions use the same mod selection from the campaign wizard.
+        mods = game.blue.faction.mod_settings
+        self.mission_data = MissionData(
+            high_digit_sams_ultimate=bool(mods and mods.high_digit_sams_ultimate)
+        )
 
         self.radio_registry = RadioRegistry()
         self.tacan_registry = TacanRegistry()

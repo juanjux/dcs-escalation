@@ -291,4 +291,11 @@ def test_mod_ceiling_matches_installed_weapon(
         block = source.split("declare_weapon(", 1)[0]
         match = re.search(r"\bH_max\s*=\s*([\d.eE+-]+)", block)
         assert match is not None, source_file
-        assert VERIFIED_CEILINGS[type_name] == float(match.group(1)), source_file
+        # Auranis uses Database/Weapon, Ultimate uses Database/Weapons.
+        ultimate = (
+            source_file.parents[2].name == "HighDigitSAMs"
+            and source_file.parent.name == "Weapons"
+        )
+        data = envelope(type_name, high_digit_sams_ultimate=ultimate)
+        assert data is not None
+        assert data["ceiling"] == float(match.group(1)), source_file
