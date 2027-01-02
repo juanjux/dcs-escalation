@@ -1,6 +1,7 @@
 ﻿# Escalation v1.0.0
 
 ## Features/Improvements
+* **[ATO]** Packages can wait for a DEAD flight to destroy a GPS jammer or early warning radar site.
 * **[GeneraLLM]** Manage OPFOR spies and reconnaissance through REST or MCP with fog of war.
 * **[Mods]** Update the Su-35S to v2.0.63b CWS and migrate A-G squadrons to the multirole variant.
 * **[Map]** Hover over a front line to see the two bases it connects.

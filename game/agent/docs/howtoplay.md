@@ -753,11 +753,15 @@ an existing package with `POST /packages/{index}/prerequisites`; send `[]` to re
 them all. These are flight IDs, not package indices. Forward references to packages
 that have not been created are not supported.
 
-Eligible prerequisite flights are DEAD/SEAD against a catalogue objective with
-tracking radars, or SWEEP. DEAD/SEAD success requires destruction of all of that
-objective's missile-guidance radars; temporary suppression is insufficient. Every
-flight in the dependent package waits at **Wait for DEAD/Fighter Sweep** until all
-selected prerequisites succeed. Any prerequisite failure sends the package home.
+Eligible prerequisite flights are DEAD, SEAD and SWEEP. For a SAM site, DEAD and
+SEAD require destruction of all tracking radars. DEAD can also require the
+destruction of all GPS jammers at a jamming site or all early warning radars at
+an EWR site. Surviving guards do not delay success. Temporary suppression is
+insufficient.
+
+Every flight in the dependent package waits at **Wait for DEAD/Fighter Sweep**
+until all selected prerequisites succeed. Any prerequisite failure sends the
+package home.
 Several prerequisites and chains of packages are supported. Deleting a prerequisite
 flight removes its links from the remaining packages.
 
