@@ -1583,7 +1583,14 @@ def cartridge(
     if isinstance(profile, ViperCartridge) and hsd_threats:
         from .viperhsd import points
 
-        threats = points(hsd_threats, player, flight)
+        threats = points(
+            hsd_threats,
+            player,
+            flight,
+            high_digit_sams_ultimate=getattr(
+                mission_data, "high_digit_sams_ultimate", False
+            ),
+        )
         if threats:
             data["MPD"].update(mirror_THREAT_PTS=False, THREAT_PTS=threats)
     return {"name": name, "type": aircraft, "data": data}

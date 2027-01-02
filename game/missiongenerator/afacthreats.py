@@ -81,7 +81,7 @@ VERIFIED_CEILINGS = {
     "S-300VM 9A83ME ln": 30000,
     "SAMPT_MLT_Blk1": 20000,
     "SAMPT_MLT_Blk1NT": 25000,
-    "SAMPT_MLT_Blk2": 70000,
+    "SAMPT_MLT_Blk2": 70000,  # High Digit SAMs 2.1.0
     # CH Military Asset Pack USA 1.5.0 / Germany 1.5.0: individual FIM92 files.
     # LAV-AD/Skyranger guns and vehicle machine guns all have lower ceilings.
     "CH_USInfantry_FIM92": 4800,
@@ -135,8 +135,17 @@ VERIFIED_CEILINGS = {
 }
 
 
+def verified_ceiling(type_name: str, *, high_digit_sams_ultimate: bool) -> int | None:
+    # Ultimate's ASTER-30-2.lua uses the same launcher ID as the original mod.
+    if high_digit_sams_ultimate and type_name == "SAMPT_MLT_Blk2":
+        return 30000
+    return VERIFIED_CEILINGS.get(type_name)
+
+
 @cache
-def envelope(type_name: str) -> dict[str, Any] | None:
+def envelope(
+    type_name: str, *, high_digit_sams_ultimate: bool = False
+) -> dict[str, Any] | None:
     native = vehicle_map.get(type_name)
     if native is None:
         return None
@@ -154,7 +163,12 @@ def envelope(type_name: str) -> dict[str, Any] | None:
         and native not in vars(AirDefence).values()
     ):
         return None
-    return {"radius": radius, "ceiling": VERIFIED_CEILINGS.get(type_name)}
+    return {
+        "radius": radius,
+        "ceiling": verified_ceiling(
+            type_name, high_digit_sams_ultimate=high_digit_sams_ultimate
+        ),
+    }
 
 
 def radar_support(unit: Any, group: Any, unit_map: Any) -> dict[str, Any]:

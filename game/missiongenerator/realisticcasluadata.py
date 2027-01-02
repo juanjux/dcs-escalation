@@ -425,6 +425,7 @@ def collect_registry(
             "Realistic CAS requires UnitMap to distinguish SAM objectives from frontline SAMs"
         )
     disabled = disabled_iads_units(iads_network, unit_map)
+    ultimate = getattr(mission_data, "high_digit_sams_ultimate", False)
     result: dict[str, Any] = {
         "schemaVersion": 1,
         "groups": [],
@@ -589,7 +590,11 @@ def collect_registry(
                                 )
                             )
                             threat = (
-                                None if packed and not reactive else envelope(unit.type)
+                                None
+                                if packed and not reactive
+                                else envelope(
+                                    unit.type, high_digit_sams_ultimate=ultimate
+                                )
                             )
                             if threat is not None:
                                 threat = dict(threat)

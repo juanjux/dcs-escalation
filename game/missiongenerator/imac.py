@@ -363,6 +363,7 @@ def _threats(generator: Any, result: dict[str, Any]) -> None:
     if mapping is None:
         raise ValueError("IMAC requires UnitMap for coalition-known SAM intelligence")
     disabled = disabled_iads_units(generator.game.theater.iads_network, mapping)
+    ultimate = getattr(generator.mission_data, "high_digit_sams_ultimate", False)
     settings = generator.game.settings
     fog = settings.plugin_option_or("realisticcas", False)
     armor = fog and settings.plugin_option_or("realisticcas.includeArmorGroups", False)
@@ -377,7 +378,7 @@ def _threats(generator: Any, result: dict[str, Any]) -> None:
                     and group.name in generator.mission_data.frontline_visibility_groups
                 )
                 for unit in group.units:
-                    threat = envelope(unit.type)
+                    threat = envelope(unit.type, high_digit_sams_ultimate=ultimate)
                     entry = mapping.theater_objects.get(unit.name)
                     if threat is None:
                         continue

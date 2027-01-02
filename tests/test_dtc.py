@@ -1462,6 +1462,21 @@ def test_viper_exports_every_registered_mod_air_defence_family() -> None:
     assert {"HQ17A", "SAMPT_MLT_Blk1", "S-400 51P6A ln", "CH_SkySabre"} <= covered
 
 
+@pytest.mark.parametrize("ultimate,expected", [(False, 70000), (True, 30000)])
+def test_viper_sampt_altitude_matches_campaign_mod(
+    ultimate: bool, expected: int
+) -> None:
+    from game.missiongenerator.viperhsd import Threat
+
+    data = _tankers()
+    data.high_digit_sams_ultimate = ultimate
+    data.hsd_threats = [
+        Threat(Player.RED, "SAMP/T", (1000, 2000), 200000, "SAMPT_MLT_Blk2", "SAM")
+    ]
+    card = dtc.cartridge(_game(), Player.BLUE, "F-16C_50", "test", mission_data=data)
+    assert card["data"]["MPD"]["THREAT_PTS"][0]["alt"] == expected
+
+
 def test_viper_custom_points_prioritize_target_and_route_before_slot_limit() -> None:
     from game.missiongenerator.viperhsd import Threat
     from game.ato.flightwaypointtype import FlightWaypointType as WP

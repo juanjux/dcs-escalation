@@ -115,3 +115,4 @@ class MissionData:
     frontline_visibility_groups: set[str] = field(default_factory=set)
     hsd_threats: list[Threat] = field(default_factory=list)
     dead_target_offsets: dict[UUID, int] = field(default_factory=dict)
+    high_digit_sams_ultimate: bool = False
